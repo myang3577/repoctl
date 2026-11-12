@@ -24,18 +24,7 @@ pub(crate) fn print(
         }
     }
     for result in results {
-        let outcome = &result.outcome;
-        if outcome.passed && outcome.stdout.is_empty() && outcome.stderr.is_empty() {
-            continue;
-        }
-        let name = selections[result.selection].tool.name;
-        writeln!(out, "== {name} ({})", result.detail)?;
-        for text in [&outcome.stdout, &outcome.stderr] {
-            out.write_all(text)?;
-            if text.last().is_some_and(|last| *last != b'\n') {
-                writeln!(out)?;
-            }
-        }
+        print_run(out, selections[result.selection].tool.name, result)?;
     }
     let mut failed = !problems.is_empty();
     for (index, selection) in selections.iter().enumerate() {
@@ -51,4 +40,20 @@ pub(crate) fn print(
         writeln!(out, "repoctl: failed")?;
     }
     Ok(failed)
+}
+
+/// Prints one run under its header. A run that passes and prints nothing has no header.
+fn print_run(out: &mut impl Write, name: &str, result: &RunResult) -> io::Result<()> {
+    let outcome = &result.outcome;
+    if outcome.passed && outcome.stdout.is_empty() && outcome.stderr.is_empty() {
+        return Ok(());
+    }
+    writeln!(out, "== {name} ({})", result.detail)?;
+    for text in [&outcome.stdout, &outcome.stderr] {
+        out.write_all(text)?;
+        if text.last().is_some_and(|last| *last != b'\n') {
+            writeln!(out)?;
+        }
+    }
+    Ok(())
 }
