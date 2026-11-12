@@ -76,3 +76,52 @@ fn a_manifest_that_is_not_valid_toml_is_an_error() -> TestResult {
     assert!(error.is_some_and(|fatal| fatal.to_string().contains("not valid TOML")));
     Ok(())
 }
+
+/// The marker directories for a list of paths. These markers read no file.
+fn found(markers: &Markers, names: &[&str]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let files: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
+    let directories =
+        directories(markers, &files, std::path::Path::new(".")).map_err(|e| e.to_string())?;
+    Ok(directories
+        .iter()
+        .map(|directory| directory.display().to_string())
+        .collect())
+}
+
+#[test]
+fn a_package_root_has_no_package_json_in_a_parent_directory() -> TestResult {
+    let names = [
+        "package.json",
+        "packages/a/package.json",
+        "tools/package.json",
+        "tools/x/src/a.ts",
+    ];
+    assert_eq!(found(&Markers::PackageRoot, &names)?, [""]);
+    Ok(())
+}
+
+#[test]
+fn packages_without_a_root_package_json_are_separate_roots() -> TestResult {
+    let names = [
+        "app/package.json",
+        "app/inner/package.json",
+        "web/package.json",
+    ];
+    assert_eq!(found(&Markers::PackageRoot, &names)?, ["app", "web"]);
+    Ok(())
+}
+
+#[test]
+fn a_file_name_marker_is_each_directory_with_the_file() -> TestResult {
+    let names = [
+        "tsconfig.json",
+        "app/tsconfig.json",
+        "app/src/a.ts",
+        "b/tsconfig.base.json",
+    ];
+    assert_eq!(
+        found(&Markers::FileName("tsconfig.json"), &names)?,
+        ["", "app"]
+    );
+    Ok(())
+}

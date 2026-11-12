@@ -13,7 +13,10 @@ pub(super) const OXFMT: Tool = Tool {
         version: "0.78.0",
         runtime: &[],
     },
-    globs: &["**/*.md"],
+    globs: &[
+        "**/*.md", "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js", "**/*.mjs",
+        "**/*.cjs", "**/*.jsx",
+    ],
     scope: Scope::Files,
     prefix: "",
     check: &["oxfmt", "--check", CONFIG],

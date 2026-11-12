@@ -12,6 +12,7 @@ mod report;
 mod run;
 mod select;
 mod tools;
+mod tsconfig;
 
 use std::io::{self, Write};
 use std::process::ExitCode;

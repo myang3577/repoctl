@@ -20,6 +20,9 @@ pub(super) fn render(tool: &Tool, config: &Config, exceptions: &Exceptions) -> R
         return Ok(config.content.to_owned());
     }
     let name = tool.name;
+    if config.path.ends_with(".json") || config.path.ends_with(".jsonc") {
+        return super::render_json::render(name, config, &rules);
+    }
     let mut expected: Table = config.content.parse().map_err(|error| {
         Fatal::one(format!("the embedded config of {name} is invalid: {error}"))
     })?;

@@ -77,6 +77,11 @@ pub(crate) enum Markers {
     /// The roots of Cargo projects: a `Cargo.toml` with a `[workspace]` table, or a
     /// `Cargo.toml` that has no workspace above it.
     CargoRoot,
+    /// The roots of Node packages: a `package.json` that has no `package.json` in a parent
+    /// directory. A workspace is one root, and its packages are not roots.
+    PackageRoot,
+    /// Each directory that has a file with this name, such as `tsconfig.json`.
+    FileName(&'static str),
 }
 
 /// An exception kind that changes the generated config of a tool.
@@ -93,6 +98,8 @@ pub(crate) enum Extension {
 pub(crate) enum ProjectCheck {
     /// The `[workspace.lints]` or `[lints]` table of each Cargo project.
     CargoLints,
+    /// The compiler options of each `tsconfig.json` directory, from `tsc --showConfig`.
+    TsConfig,
 }
 
 /// Where the executable of a tool comes from.

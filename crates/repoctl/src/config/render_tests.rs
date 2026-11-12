@@ -195,8 +195,17 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
             };
             let rendered = render_all(TOOLS, &exceptions).map_err(|e| e.to_string())?;
             let text = &rendered[tool.name];
-            assert!(text.parse::<Table>().is_ok(), "{key}");
-            assert!(text.starts_with("# repoctl generates this file."), "{key}");
+            let json = tool
+                .config
+                .as_ref()
+                .is_some_and(|config| config.path.ends_with("json"));
+            if json {
+                assert!(super::render_json::parse(text).is_ok(), "{key}");
+                assert!(text.starts_with("// repoctl generates this file."), "{key}");
+            } else {
+                assert!(text.parse::<Table>().is_ok(), "{key}");
+                assert!(text.starts_with("# repoctl generates this file."), "{key}");
+            }
         }
     }
     Ok(())
