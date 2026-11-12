@@ -14,6 +14,16 @@ fn tool(name: &str) -> Option<&'static Tool> {
 }
 
 #[test]
+fn typos_respects_binary_exclusions_in_check_and_fix() -> Result<(), &'static str> {
+    let typos = tool("typos").ok_or("typos is not in the tool table")?;
+    assert!(typos.check.contains(&"--force-exclude"));
+    let fix = typos.fix.ok_or("typos has no fixer")?;
+    assert!(fix.contains(&"--write-changes"));
+    assert!(fix.contains(&"--force-exclude"));
+    Ok(())
+}
+
+#[test]
 fn names_are_unique() {
     let names: HashSet<&str> = TOOLS.iter().map(|tool| tool.name).collect();
     assert_eq!(names.len(), TOOLS.len());

@@ -599,7 +599,9 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **rustfmt:** the generated `rustfmt.toml` sets `edition = "2024"` and
   `style_edition = "2024"` for each project, because rustfmt reads a file that it gets
   directly as edition 2015. A project on an older edition gets the 2024 parse and style.
-- **typos:** repoctl passes `--isolated` with `--config`. Without it, typos still reads a
+- **typos:** both check and fix pass `--force-exclude`. Without it, explicit file paths
+  bypass the tool's binary exclusions, and `--write-changes` can corrupt binary assets.
+  repoctl passes `--isolated` with `--config`. Without it, typos still reads a
   `_typos.toml` of a parent or a subdirectory. The base config accepts `CPY` and `CPY001`, because the
   generated ruff config of a Python repository ignores the ruff rule `CPY001`.
 - **cargo-deny:** repoctl runs `check licenses bans sources`. The advisory check is off,
