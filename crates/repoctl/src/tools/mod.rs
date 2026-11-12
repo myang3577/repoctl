@@ -50,6 +50,9 @@ pub(crate) struct Tool {
     pub(crate) project_check: Option<ProjectCheck>,
     /// Paths that must exist in the working directory before the tool runs.
     pub(crate) setup: &'static [Setup],
+    /// Directories that a `Directory` tool gets as extra arguments after its command, only
+    /// when they exist in the working directory, such as `src` for a `src` layout.
+    pub(crate) optional_paths: &'static [&'static str],
 }
 
 /// A path that a step of the project creates, and that a tool needs.

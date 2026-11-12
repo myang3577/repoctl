@@ -89,3 +89,11 @@ fn vulture_installs_through_uv() {
     };
     assert!(runtime.iter().any(|package| package.name == "uv"));
 }
+
+#[test]
+fn only_deptry_gets_the_src_directory_when_it_exists() {
+    for tool in TOOLS {
+        let expected: &[&str] = if tool.name == "deptry" { &["src"] } else { &[] };
+        assert_eq!(tool.optional_paths, expected, "{}", tool.name);
+    }
+}

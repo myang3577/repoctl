@@ -29,6 +29,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const STRUCTLINT: Tool = Tool {
@@ -48,6 +49,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const TYPOS: Tool = Tool {
@@ -86,6 +88,7 @@ pub(super) const TYPOS: Tool = Tool {
     extension: Some(Extension::Words),
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const GITLEAKS: Tool = Tool {
@@ -120,6 +123,7 @@ pub(super) const GITLEAKS: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const JSCPD: Tool = Tool {
@@ -147,6 +151,7 @@ pub(super) const JSCPD: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const LYCHEE: Tool = Tool {
@@ -171,4 +176,5 @@ pub(super) const LYCHEE: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };

@@ -29,6 +29,7 @@ pub(super) const RUSTFMT: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CLIPPY: Tool = Tool {
@@ -76,6 +77,7 @@ pub(super) const CLIPPY: Tool = Tool {
     extension: None,
     project_check: Some(ProjectCheck::CargoLints),
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CARGO_MACHETE: Tool = Tool {
@@ -101,6 +103,7 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CARGO_DENY: Tool = Tool {
@@ -135,4 +138,5 @@ pub(super) const CARGO_DENY: Tool = Tool {
     extension: Some(Extension::Licenses),
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
