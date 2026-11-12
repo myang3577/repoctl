@@ -43,7 +43,7 @@ flowchart TD
   B --> C[git check-attr:<br/>remove generated]
   C --> D[Match globs<br/>and markers]
   D --> E[Selected tools]
-  E --> F[Write config files<br/>to the cache]
+  E --> F[Check generated<br/>config files]
   F --> G[mise x tool@version<br/>-- command files]
   G --> H[Capture output]
   H --> I[Print under headers<br/>in table order]
@@ -55,7 +55,7 @@ One run has these steps:
 1. Find the repository root and list its files.
 2. Remove generated and vendored files.
 3. Select each tool whose globs or markers match.
-4. Write the config file of each selected tool to the cache directory.
+4. Check that the generated config file of each selected tool is up to date.
 5. Run the selected tools in parallel. mise installs a missing tool first.
 6. Print the output of each tool under a header, in table order.
 7. Print a summary, and exit with 0, 1, or 2.
@@ -149,10 +149,13 @@ enum Scope {
 struct Config {
     /// The file content. `include_str!` embeds it in the binary.
     content: &'static str,
-    /// The file name in the cache, such as "ruff.toml".
-    file_name: &'static str,
+    /// The path in the working directory where the tool finds the file by
+    /// default, such as "ruff.toml".
+    path: &'static str,
     /// The flag before the path, such as "--config".
     flag: &'static str,
+    /// Other config files that the tool can read, such as ".ruff.toml".
+    others: &'static [&'static str],
 }
 
 struct Setup {
@@ -180,8 +183,9 @@ Tool {
     fix: Some(&["ruff", "check", "--fix"]),
     config: Some(Config {
         content: include_str!("configs/ruff.toml"),
-        file_name: "ruff.toml",
+        path: "ruff.toml",
         flag: "--config",
+        others: &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"],
     }),
     setup: &[],
 }
@@ -264,7 +268,7 @@ mise x <package>@<version> -- <command> <config flag> <config path> <files>
 For example:
 
 ```text
-mise x ruff@0.14.0 -- ruff check --no-fix --config ~/.cache/repoctl/0.1.0/ruff.toml a.py b.py
+mise x ruff@0.14.0 -- ruff check --no-fix --config ruff.toml a.py b.py
 ```
 
 mise installs the tool when it is missing, then runs it. The installed tool stays in
@@ -351,43 +355,52 @@ paths to walk.
 
 repoctl owns the settings of each tool. A project cannot weaken them.
 
-1. **Config files.** The `configs/` directory of the crate has one file for each tool
-   that has a config file. `include_str!` embeds each file in the binary. Before a run,
-   repoctl writes each needed file to `<user cache>/repoctl/<repoctl version>/`. It
-   passes the path with the flag of the tool, such as `ruff --config <path>`.
-2. **Project config files are ignored.** A tool that gets an explicit config path does
-   not read the config files of the project. This was tested with ruff 0.14.0: with
+1. **Generated config files.** The `configs/` directory of the crate has one file for
+   each tool that has a config file. `include_str!` embeds each file in the binary.
+   repoctl adds the entries of the exception file, and writes the result to `path` in
+   the working directory of the tool. The first line says that repoctl generates the
+   file, when the file format has comments.
+2. **The files are committed.** Each repository commits its generated files. Then
+   editors, agents, and direct tool runs, such as `ruff check`, use the same settings
+   as `repoctl check`. This is also true in a new clone and in CI.
+3. **Drift check.** `repoctl fix` writes the generated files. `repoctl check` compares
+   each file with the content that repoctl would write. A missing or different file
+   is a failure, with exit status 1, under the header `== repoctl`. A manual edit to a
+   generated file therefore fails the check.
+4. **Explicit config path.** repoctl still passes the path with the flag of the tool,
+   such as `ruff --config ruff.toml`. Then a config file in a subdirectory cannot
+   replace the settings in a repoctl run. This was tested with ruff 0.14.0: with
    `--config <path>`, ruff ignored a root `ruff.toml` and a nested `ruff.toml`.
-3. **Project config files that repoctl cannot replace.** Some tools always read a
-   project file. repoctl then checks the file, and fails when the file is less strict
+5. **Other config files stop the run.** A file in `others` at any place in the
+   repository stops the run with exit status 1, except the generated file itself. For
+   example, a `ruff.toml` in a subdirectory or a `[tool.ruff]` table in a
+   `pyproject.toml` is a failure. Without this rule, an editor would use the nested
+   file, and its results would differ from `repoctl check`.
+6. **Project files that repoctl cannot generate.** Some tools read a file that the
+   project owns. repoctl then checks the file, and fails when the file is less strict
    than the settings of repoctl:
-   - **rustfmt:** repoctl passes its config with `--config-path`. A `rustfmt.toml` or
-     `.rustfmt.toml` in the project stops the run.
    - **tsc:** repoctl runs `tsc --showConfig` in each directory with a
      `tsconfig.json`. The embedded file `configs/tsconfig.json` holds the required
      compiler options, such as `"strict": true`. An option with a different value
      stops the run.
-   - **Clippy:** see item 5.
+   - **Rust lints:** Clippy reads lint levels from the `[workspace.lints]` or `[lints]`
+     table of `Cargo.toml`. repoctl checks that the table has each lint level of
+     repoctl, at the same or a higher level. It also checks that each workspace
+     member has `[lints] workspace = true`. The lint levels are not passed as flags,
+     so rust-analyzer and a direct `cargo clippy` use the same levels. An
+     `#[expect(..., reason = "...")]` attribute in the code still applies to one
+     item.
 
-   A new tool that reads a project file needs one of these two methods: an explicit
-   config path that replaces the project file, or a check of the project file.
-4. **Flags.** A tool without a config file gets its settings as flags in the `check`
-   and `fix` commands of its entry.
-5. **Rust lints.** Clippy reads lint levels from the `[lints]` table of the project
-   `Cargo.toml`. repoctl adds its lint levels as flags after `--`, such as
-   `cargo clippy --workspace --all-targets --locked -- -D clippy::pedantic`. An
-   `#[expect(..., reason = "...")]` attribute in the code still applies to one item.
-   repoctl also reads the `[lints]` and `[workspace.lints]` tables of each
-   `Cargo.toml`. A lint that repoctl denies, with a lower level in a table, stops the
-   run. This is the same rule as item 3.
-6. **Exceptions.** repoctl adds the entries of the exception file to the generated
-   config files before it writes them. For example, a word entry goes into the
-   `extend-words` table of the typos config.
+   A new tool that reads a project file needs one of these two methods: a generated
+   file, or a check of the project file.
+7. **Flags.** A tool without a config file gets its settings as flags in the `check`
+   and `fix` commands of its entry. An editor does not see these flags, so a tool
+   with a config file is preferred.
 
 ## Exceptions
 
 The exception file holds the settings that must differ between projects. The
-proposed name is `repoctl.toml`, in the repository root.
+name is `repoctl.toml`, in the repository root.
 
 The file has a fixed schema. repoctl reads it with the `serde` and `toml` crates, and
 rejects unknown keys. Each entry must have a `reason` that is not empty.
@@ -411,7 +424,7 @@ reason = "Raw third-party data must stay unchanged"
 ```
 
 The file cannot turn off a rule for the full project, and it cannot change a
-structlint limit. Generated code uses `.gitattributes`. The schema is open decision 1.
+structlint limit. Generated code uses `.gitattributes`.
 
 Settings that are the same in each project are in repoctl, not in the exception file.
 For example, ruff allows `assert` in test files in each project.
@@ -475,8 +488,8 @@ code. A later version can run some fixers in parallel. See
    ```
 
 3. A release changes the tool versions and the settings together. To upgrade, a
-   project changes one version. An agent fixes the new failures in the same pull
-   request.
+   project changes one version and runs `repoctl fix`, which writes the new generated
+   files. An agent fixes the new failures in the same pull request.
 4. A `task deps:update` task in this repository shows the latest version of each
    `Managed` tool with `mise latest <package>`. The table is then updated by hand.
 
@@ -502,7 +515,7 @@ This list comes from the tools of tft-ai. Each new tool needs a maturity check b
 it is added.
 
 The language table starts with these entries. **Bold** tools are not in tft-ai and
-are open decision 2. Each new tool needs a maturity check before it is added.
+are open decision 1. Each new tool needs a maturity check before it is added.
 
 | Category | Rust | Python | TypeScript, JavaScript | Markdown |
 | --- | --- | --- | --- | --- |
@@ -556,9 +569,7 @@ a YAML linter. oxfmt also formats YAML, TOML, and JSON.
 
 ## Open decisions
 
-1. **Exception file.** The name, the format, and the allowed entries. The
-   recommendation is the schema in [Exceptions](#exceptions).
-2. **New tools.** The bold tools in [Initial tool coverage](#initial-tool-coverage):
+1. **New tools.** The bold tools in [Initial tool coverage](#initial-tool-coverage):
    - oxfmt formats Markdown. It is already the TypeScript formatter.
    - deptry finds unused and missing Python dependencies.
    - osv-scanner audits the lockfiles of all three languages, in place of the
@@ -596,8 +607,16 @@ These options are accepted for a later version. They are not in the plan.
   `# Panics` sections and with Python multi-line docstrings.
 - **Cohesion metrics such as LCOM:** they are complex and give many false results on
   Rust modules and test files.
-- **Shared config files that each project copies:** copies drift. tft-ai has two
-  different copies of its Clippy lint table.
+- **Config files that each project copies by hand:** copies drift. tft-ai has two
+  different copies of its Clippy lint table. repoctl generates the files and checks
+  them on each run.
+- **Config files only in a user cache:** editors and direct tool runs do not see
+  them, so their results differ from `repoctl check`.
+- **Clippy lint levels as command flags:** rust-analyzer and a direct `cargo clippy`
+  do not see them.
+- **Tool config files of the project for the `rules` entries:** repoctl would need a
+  parser for each format to find settings that weaken a rule, and the files cannot
+  require a reason. The exception file adds entries to the generated files.
 - **lefthook or another hook manager:** it is a second tool to pin and configure in
   each project. repoctl already selects the tools and the files, so the hook is one
   command.
