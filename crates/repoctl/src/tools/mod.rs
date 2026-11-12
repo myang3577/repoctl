@@ -8,6 +8,8 @@ mod table;
 #[cfg(test)]
 mod languages_tests;
 #[cfg(test)]
+mod python_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use languages::{Coverage, LANGUAGES, Language, check_covered, detected};

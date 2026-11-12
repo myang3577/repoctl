@@ -56,8 +56,8 @@ fn a_valid_file_is_read() -> TestResult {
     assert_eq!(parsed.skips[0].path, "data/");
     assert_eq!(parsed.rules.len(), 1);
     assert_eq!(parsed.rules[0].key, "a.b");
-    assert_eq!(parsed.rules_of("demo").count(), 1);
-    assert_eq!(parsed.rules_of("other").count(), 0);
+    assert_eq!(parsed.rules_of(&["demo"]).count(), 1);
+    assert_eq!(parsed.rules_of(&["other"]).count(), 0);
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,16 +6,25 @@ use crate::select::Selection;
 
 /// Returns one problem for each file in `files` that a selected tool reads as a config
 /// file, except the generated file of the same tool. Such a file can weaken the
-/// settings of repoctl.
+/// settings of repoctl. Tools that share a generated file share their other config files,
+/// so only the first of them reports.
 pub(crate) fn check_others(
     root: &Path,
     selections: &[Selection<'_>],
     files: &[PathBuf],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    let mut reported = HashSet::new();
     for selection in selections {
         let tool = selection.tool;
         let generated = selection.config_files();
+        let mut new = false;
+        for path in &generated {
+            new |= reported.insert(path.clone());
+        }
+        if !new && !generated.is_empty() {
+            continue;
+        }
         for entry in tool.others {
             let (name, table) = match entry.split_once(':') {
                 Some((name, table)) => (name, Some(table)),

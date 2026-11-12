@@ -62,9 +62,11 @@ impl Exceptions {
             .any(|skip| skip.tool == tool && skip.covers(file))
     }
 
-    /// The rules of one tool, in file order.
-    pub(crate) fn rules_of<'a>(&'a self, tool: &'a str) -> impl Iterator<Item = &'a Rule> {
-        self.rules.iter().filter(move |rule| rule.tool == tool)
+    /// The rules of the named tools, in file order.
+    pub(crate) fn rules_of<'a>(&'a self, tools: &'a [&str]) -> impl Iterator<Item = &'a Rule> {
+        self.rules
+            .iter()
+            .filter(move |rule| tools.contains(&rule.tool.as_str()))
     }
 }
 
