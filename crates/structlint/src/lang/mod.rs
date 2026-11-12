@@ -64,7 +64,7 @@ pub(crate) struct Syntax {
     pub(crate) elses: Kinds,
     /// Branches that add 1 with no nesting increment, such as Python `elif`.
     pub(crate) flat_branches: Kinds,
-    /// Conditions that add 1 and do not nest, such as comprehension `if` clauses.
+    /// Kinds that add 1 and do not nest: comprehension `if` clauses and Rust let chains.
     pub(crate) flat: Kinds,
     /// `break` and `continue`. They add 1 only with a label.
     pub(crate) jumps: Kinds,

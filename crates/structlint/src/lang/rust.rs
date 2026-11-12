@@ -13,7 +13,7 @@ pub(super) const SYNTAX: Syntax = Syntax {
     ifs: &["if_expression"],
     elses: &["else_clause"],
     flat_branches: &[],
-    flat: &[],
+    flat: &["let_chain"],
     jumps: &["break_expression", "continue_expression"],
     logical: &["binary_expression"],
     logical_operators: &["&&", "||"],

@@ -115,3 +115,20 @@ impl S {
     assert_eq!(complexities("a.rs", text)?, [1, 1]);
     Ok(())
 }
+
+#[test]
+fn let_chain_is_one_run_of_a_logical_operator() -> TestResult {
+    let text = r"
+fn f(x: Option<u8>, y: Option<u8>, c: bool) -> u8 {
+    if let Some(a) = x
+        && let Some(b) = y
+        && c
+    {
+        return a + b;
+    }
+    0
+}
+";
+    assert_eq!(complexities("a.rs", text)?, [2]);
+    Ok(())
+}

@@ -34,7 +34,8 @@ Definitions:
 - **Cognitive complexity:** the definition in G. Ann Campbell's white paper
   [Cognitive Complexity](https://www.sonarsource.com/docs/CognitiveComplexity.pdf).
   Recursion is not counted, because a call cannot be resolved from syntax alone.
-  Rust `let ... else` counts as an `else`, and a Python comprehension `if` adds 1.
+  Rust `let ... else` counts as an `else`, a Rust let chain counts as one run of `&&`,
+  and a Python comprehension `if` adds 1.
 
 Files and extensions:
 
