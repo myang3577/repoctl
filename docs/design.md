@@ -438,7 +438,9 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    is a failure, with exit status 1, under the header `== repoctl`, with one line for
    each file and the fix `run repoctl fix`. The tools still run. A manual edit to a
    generated file therefore fails the check. A change of line endings only is not
-   drift, because a Git checkout on Windows can change them. `repoctl fix` first
+   drift, because a Git checkout on Windows can change them. The root `.gitattributes`
+   sets `eol=lf` for the embedded files, and repoctl also writes and compares the
+   embedded content with LF. `repoctl fix` first
    writes the generated files, then runs the fix commands one at a time, then runs
    `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.
 4. **Explicit config path.** repoctl still passes the path with the flag of the tool,

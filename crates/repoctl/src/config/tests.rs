@@ -180,3 +180,28 @@ fn a_file_that_cannot_be_read_is_a_problem() -> TestResult {
     assert!(problems[0].starts_with("cannot read pyproject.toml"));
     Ok(())
 }
+
+#[test]
+fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let tool = Tool {
+        config: Some(Config {
+            content: "# repoctl generates this file.\r\na = 1\r\n",
+            path: "demo.toml",
+            flag: "--config",
+        }),
+        ..TOOL
+    };
+    write(dir.path(), &selection(&tool)).map_err(|e| e.to_string())?;
+    assert_eq!(
+        fs::read_to_string(dir.path().join("demo.toml"))?,
+        "# repoctl generates this file.\na = 1\n"
+    );
+    assert_eq!(check_drift(dir.path(), &selection(&tool)).len(), 0);
+    fs::write(
+        dir.path().join("demo.toml"),
+        "# repoctl generates this file.\r\na = 1\r\n",
+    )?;
+    assert_eq!(check_drift(dir.path(), &selection(&tool)).len(), 0);
+    Ok(())
+}

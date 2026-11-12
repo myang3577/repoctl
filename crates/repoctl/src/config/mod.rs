@@ -23,8 +23,7 @@ pub(crate) fn check_drift(root: &Path, selections: &[Selection<'_>]) -> Vec<Stri
         };
         let name = selection.tool.name;
         match fs::read_to_string(root.join(config.path)) {
-            // A checkout on Windows can change the line endings of a file.
-            Ok(text) if text.replace("\r\n", "\n") == config.content => {}
+            Ok(text) if lf(&text) == lf(config.content) => {}
             Ok(_) => problems.push(format!(
                 "{} differs from the generated file of {name}. Run `repoctl fix`.",
                 config.path
@@ -44,8 +43,14 @@ pub(crate) fn write(root: &Path, selections: &[Selection<'_>]) -> Result<()> {
         let Some(config) = &selection.tool.config else {
             continue;
         };
-        fs::write(root.join(config.path), config.content)
+        fs::write(root.join(config.path), lf(config.content))
             .map_err(|error| Fatal::one(format!("cannot write {}: {error}", config.path)))?;
     }
     Ok(())
+}
+
+/// A Git checkout on Windows can change the line endings of a file, also of the
+/// embedded content. The generated files always have LF.
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
