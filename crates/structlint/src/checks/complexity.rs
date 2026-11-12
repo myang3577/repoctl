@@ -101,6 +101,7 @@ impl Scorer<'_> {
             let header = cursor
                 .field_name()
                 .is_some_and(|field| HEADER_FIELDS.contains(&field));
+            let field = cursor.field_name();
             let kind = child.kind();
             let alternative =
                 self.syntax.elses.contains(&kind) || self.syntax.flat_branches.contains(&kind);
@@ -109,18 +110,39 @@ impl Scorer<'_> {
             } else {
                 nesting + 1
             };
-            total += self.visit(child, level);
+            total += if self.is_guard_else(node, field) && !self.is_else_if(child) {
+                1 + self.visit(child, nesting + 1)
+            } else {
+                self.visit(child, level)
+            };
             if !cursor.goto_next_sibling() {
                 return total;
             }
         }
     }
 
+    /// Returns whether `field` of `node` holds a block of an `else` that is not an
+    /// `else` clause.
+    fn is_guard_else(&self, node: Node<'_>, field: Option<&str>) -> bool {
+        field.is_some_and(|field| {
+            self.syntax
+                .guard_elses
+                .iter()
+                .any(|pair| *pair == (node.kind(), field))
+        })
+    }
+
     fn is_else_if(&self, node: Node<'_>) -> bool {
         self.syntax.ifs.contains(&node.kind())
-            && node
-                .parent()
-                .is_some_and(|parent| self.syntax.elses.contains(&parent.kind()))
+            && node.parent().is_some_and(|parent| {
+                self.syntax.elses.contains(&parent.kind())
+                    || self.syntax.guard_elses.iter().any(|(kind, field)| {
+                        *kind == parent.kind()
+                            && parent
+                                .child_by_field_name(field)
+                                .is_some_and(|child| child.id() == node.id())
+                    })
+            })
     }
 
     fn wraps_if(&self, node: Node<'_>) -> bool {
@@ -198,5 +220,5 @@ fn has_label(node: Node<'_>) -> bool {
     }
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
-        .any(|child| child.kind() == "label")
+        .any(|child| matches!(child.kind(), "label" | "label_name"))
 }

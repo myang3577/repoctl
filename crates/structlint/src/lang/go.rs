@@ -1,0 +1,37 @@
+use super::{Syntax, no_docstrings};
+
+pub(super) const SYNTAX: Syntax = Syntax {
+    functions: &["function_declaration", "method_declaration"],
+    closures: &["func_literal"],
+    branches: &[
+        "if_statement",
+        "for_statement",
+        "expression_switch_statement",
+        "type_switch_statement",
+        "select_statement",
+    ],
+    ifs: &["if_statement"],
+    elses: &[],
+    flat_branches: &[],
+    flat: &[],
+    jumps: &["break_statement", "continue_statement", "goto_statement"],
+    logical: &["binary_expression"],
+    logical_operators: &["&&", "||"],
+    transparent: &["parenthesized_expression"],
+    guard_elses: &[("if_statement", "alternative")],
+    comments: &["comment"],
+    doc_prefixes: &["//", "/*"],
+    not_doc_prefixes: &[],
+    doc_targets: &[
+        "package_clause",
+        "function_declaration",
+        "method_declaration",
+        "type_declaration",
+        "var_declaration",
+        "const_declaration",
+    ],
+    directive_prefixes: &["//go:", "//nolint"],
+    doc_adjacent: true,
+    suites: &[],
+    docstrings: no_docstrings,
+};

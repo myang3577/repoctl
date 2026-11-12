@@ -63,6 +63,8 @@ pub(super) const SYNTAX: Syntax = Syntax {
         "type_alias_declaration",
         "variable_declaration",
     ],
+    directive_prefixes: &[],
+    doc_adjacent: false,
     suites: &["describe", "suite"],
     docstrings: no_docstrings,
 };

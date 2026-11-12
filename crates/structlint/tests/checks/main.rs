@@ -2,6 +2,8 @@
 
 mod attributes;
 mod comments;
+mod comments_go;
+mod complexity_go;
 mod complexity_python;
 mod complexity_rust;
 mod complexity_typescript;
@@ -9,6 +11,7 @@ mod directories;
 mod file_list;
 mod files;
 mod functions;
+mod functions_go;
 
 use std::error::Error;
 use std::path::Path;

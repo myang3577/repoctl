@@ -23,6 +23,8 @@ pub(super) const SYNTAX: Syntax = Syntax {
     doc_prefixes: &["///", "//!", "/**", "/*!"],
     not_doc_prefixes: &["////", "/***", "/**/"],
     doc_targets: &[],
+    directive_prefixes: &[],
+    doc_adjacent: false,
     suites: &[],
     docstrings: no_docstrings,
 };
