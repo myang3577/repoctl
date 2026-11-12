@@ -22,8 +22,8 @@ Thus the rules can be strict. The goal is clean code, not a low number of failur
    repository. The project does not list them.
 4. **Fixed rules.** The settings are the same in each project. A project can add a
    small number of exceptions, and each exception has a reason.
-5. **Output for agents.** All tools report in one format. Each failed rule tells the
-   agent the fix that the rule expects.
+5. **Native output.** Each tool prints its own output, unchanged. repoctl adds a
+   header line before each tool and a summary at the end.
 6. **Two commands.** `repoctl fix` applies all formatters and automatic fixes.
    `repoctl check` reports what remains and changes no file.
 7. **All languages.** The design must let a new language be added with no change to
@@ -161,9 +161,9 @@ flowchart TD
   C -- yes --> E[mise x tool@version<br/>installs on first use]
   E --> F[Run with fixed flags]
   B --> G[structlint<br/>in process]
-  F --> H[Parse the output]
-  H --> I[One output format]
-  G --> I
+  F --> H[Native output<br/>under a header]
+  G --> H
+  H --> I[Summary of<br/>each tool]
 ```
 
 ### Tool table
@@ -179,9 +179,8 @@ language. Each entry has:
 | `globs` | The files that the tool checks |
 | `check` | The command that reports problems and changes no file |
 | `fix` | The command that changes files, or none |
-| `parser` | The parser that reads the tool output |
 
-A new tool is one new entry and one parser. The runner logic does not change.
+A new tool is one new entry. The runner logic does not change.
 
 ### Detection
 
@@ -224,19 +223,34 @@ lint. See [Open decisions](#open-decisions) item 6.
 
 ### Output
 
-Each problem prints as one line:
+repoctl prints the output of each tool unchanged, under a header line:
 
 ```text
-path:line: tool/rule: message
+== ruff check (12 files)
+<the output of ruff>
 ```
 
-After the problems, repoctl prints one `help:` line for each violated rule that has a
-known fix, as structlint does now.
+After the last tool, repoctl prints the result of each selected tool, from its exit
+status:
 
-Each parser reads the JSON output of its tool where the tool has one. Where a tool has
-no JSON output, the parser reads its text output, and a test pins the format.
+```text
+ruff: failed
+structlint: passed
+typos: passed
+```
 
-Exit status: 0 with no problems, 1 with problems, and 2 on an error.
+repoctl does not parse the output of a tool. The reasons:
+
+1. Agents know the native formats of common tools well.
+2. Native output has more context than one line, such as the code, the suggested
+   change, and a link to the rule documentation.
+3. A parser breaks when a tool upgrade changes its output. With no parsers, there is
+   no such maintenance.
+
+structlint keeps its `help:` lines. The other tools have their own fix hints.
+
+Exit status: 0 when all tools pass, 1 when a tool fails, and 2 on an error of repoctl
+itself, such as a tool that cannot install.
 
 ### Commands
 
@@ -272,14 +286,13 @@ no exceptions. The file format is open: see [Open decisions](#open-decisions) it
 ## Implementation plan
 
 1. Add the `repoctl` crate: the tool table, detection, and `check` with structlint in
-   process. Output passes through unchanged.
+   process, the headers, and the summary.
 2. Add one `Managed` tool, ruff, through `mise x`. This step verifies the install path.
-3. Add the output parsers and the one output format.
-4. Add `fix`.
-5. Add the project exception file.
-6. Add the tools of each language, one language in each pull request. Start from the
+3. Add `fix`.
+4. Add the project exception file.
+5. Add the tools of each language, one language in each pull request. Start from the
    settings in tft-ai.
-7. Publish the first release. Then move tft-ai and poe-ai to repoctl, one repository
+6. Publish the first release. Then move tft-ai and poe-ai to repoctl, one repository
    at a time.
 
 ## Initial tool coverage
@@ -304,8 +317,7 @@ These facts are not verified. The implementation plan tests each of them early.
 1. `mise x <tool>@<version>` installs a tool that is not in a `mise.toml`.
 2. mise can install repoctl from a private GitHub repository. The `github` backend
    needs a token for a private repository.
-3. Each tool has an output format that a parser can read reliably.
-4. The first run in a new environment can be slow, because each tool installs then.
+3. The first run in a new environment can be slow, because each tool installs then.
 
 ## Open decisions
 
@@ -331,8 +343,11 @@ These facts are not verified. The implementation plan tests each of them early.
 
 ## Appendix: Rejected decisions
 
-- **hk as the runner:** repoctl needs one output format for agents and no extra
-  configuration language. hk shows the output of each tool unchanged and needs Pkl.
+- **hk as the runner:** hk needs Pkl as an extra configuration language in each
+  project. It also leaves the install of each tool to the project, and repoctl
+  installs each tool through `mise x` only when the tool runs.
+- **One output format for all tools:** it needs a parser for each tool, and a tool
+  upgrade can break the parser. The native output also has more context for agents.
 - **Trunk:** a company controls it, each repository needs a `trunk.yaml`, and its
   shared plugin repositories must be public.
 - **MegaLinter:** each run starts a Docker container of several gigabytes. This is too
