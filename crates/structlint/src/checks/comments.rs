@@ -35,8 +35,9 @@ pub(super) fn check(path: &Path, source: &Source<'_>, limits: &Limits, out: &mut
         .flat_map(|comment| comment.start_row..=comment.end_row)
         .collect();
     for row in rows {
-        let width = source.lines.get(row).map_or(0, |line| line.chars().count());
-        if width > limits.comment_width {
+        let line = source.lines.get(row).copied().unwrap_or_default();
+        let width = line.chars().count();
+        if width > limits.comment_width && !ends_with_url(line, limits.comment_width) {
             out.push(Diagnostic {
                 path: path.to_path_buf(),
                 line: Some(row + 1),
@@ -48,6 +49,17 @@ pub(super) fn check(path: &Path, source: &Source<'_>, limits: &Limits, out: &mut
             });
         }
     }
+}
+
+/// Returns whether the line ends with a URL that starts within `limit`. A URL cannot
+/// wrap, so no edit can make such a line shorter than the URL.
+fn ends_with_url(line: &str, limit: usize) -> bool {
+    let line = line.trim_end();
+    let Some(last) = line.split_whitespace().next_back() else {
+        return false;
+    };
+    let start = line.chars().count() - last.chars().count();
+    last.contains("://") && start < limit
 }
 
 /// Groups comments on adjacent rows. Returns the first row and line count of each.

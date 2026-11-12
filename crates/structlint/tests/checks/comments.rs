@@ -120,3 +120,27 @@ fn wide_code_lines_without_comments_pass() -> TestResult {
     assert_eq!(rules("a.rs", &text)?, []);
     Ok(())
 }
+
+#[test]
+fn line_that_ends_with_a_url_passes() -> TestResult {
+    let url = format!("https://example.com/{}", "x".repeat(100));
+    let alone = format!("// {url}\nfn a() {{}}\n");
+    assert_eq!(rules("a.rs", &alone)?, []);
+    let reference = format!("/// [paper]: {url}\nfn a() {{}}\n");
+    assert_eq!(rules("a.rs", &reference)?, []);
+    Ok(())
+}
+
+#[test]
+fn url_that_starts_after_the_limit_fails() -> TestResult {
+    let text = format!("// {} https://example.com\nfn a() {{}}\n", "x".repeat(97));
+    assert_eq!(rules("a.rs", &text)?, [(Rule::CommentWidth, Some(1))]);
+    Ok(())
+}
+
+#[test]
+fn wide_line_with_a_url_in_the_middle_fails() -> TestResult {
+    let text = format!("// https://example.com {}\nfn a() {{}}\n", "x".repeat(97));
+    assert_eq!(rules("a.rs", &text)?, [(Rule::CommentWidth, Some(1))]);
+    Ok(())
+}

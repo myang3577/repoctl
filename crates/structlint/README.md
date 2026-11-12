@@ -26,6 +26,8 @@ Definitions:
   ends the block. Trailing comments count.
 - **Doc comment:** Rust `///`, `//!`, `/** */`, and `/*! */`; TypeScript `/** */`;
   and Python docstrings of modules, classes, and functions.
+- **Comment width:** a line that ends with a URL is exempt when the URL starts
+  within the limit, because a URL cannot wrap.
 - **Code line:** a line with a character outside comments and docstrings.
 - **Function:** an outermost function or method. Nested functions and closures are
   measured as part of the function that contains them.
