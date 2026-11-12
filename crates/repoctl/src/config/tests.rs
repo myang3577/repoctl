@@ -33,7 +33,7 @@ fn selection(tool: &Tool) -> Vec<Selection<'_>> {
 
 /// The drift problems of the demo tool in `root`.
 fn drift(root: &Path) -> Vec<String> {
-    check_drift(root, &selection(&TOOL), &rendered(&TOOL))
+    check_drift(root, &selection(&TOOL), &rendered(&TOOL), &[])
 }
 
 fn paths(names: &[&str]) -> Vec<PathBuf> {
@@ -89,9 +89,9 @@ fn different_line_endings_are_not_drift() -> TestResult {
 #[test]
 fn write_creates_and_overwrites_the_file() -> TestResult {
     let dir = tempfile::tempdir()?;
-    write(dir.path(), &selection(&TOOL), &rendered(&TOOL)).map_err(|e| e.to_string())?;
+    write(dir.path(), &selection(&TOOL), &rendered(&TOOL), &[]).map_err(|e| e.to_string())?;
     fs::write(dir.path().join("demo.toml"), "changed")?;
-    write(dir.path(), &selection(&TOOL), &rendered(&TOOL)).map_err(|e| e.to_string())?;
+    write(dir.path(), &selection(&TOOL), &rendered(&TOOL), &[]).map_err(|e| e.to_string())?;
     assert_eq!(
         fs::read_to_string(dir.path().join("demo.toml"))?,
         "# repoctl generates this file.\na = 1\n"
@@ -106,7 +106,8 @@ fn write_fails_in_a_missing_directory() {
         write(
             Path::new("/nonexistent-repoctl-dir"),
             &selection(&TOOL),
-            &rendered(&TOOL)
+            &rendered(&TOOL),
+            &[]
         )
         .is_err()
     );
@@ -120,10 +121,10 @@ fn a_tool_without_a_config_has_no_drift_and_no_file() -> TestResult {
         ..TOOL
     };
     assert_eq!(
-        check_drift(dir.path(), &selection(&tool), &rendered(&tool)).len(),
+        check_drift(dir.path(), &selection(&tool), &rendered(&tool), &[]).len(),
         0
     );
-    write(dir.path(), &selection(&tool), &rendered(&tool)).map_err(|e| e.to_string())?;
+    write(dir.path(), &selection(&tool), &rendered(&tool), &[]).map_err(|e| e.to_string())?;
     assert_eq!(fs::read_dir(dir.path())?.count(), 0);
     Ok(())
 }
@@ -195,13 +196,13 @@ fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResul
         config: Some(config("# repoctl generates this file.\r\na = 1\r\n")),
         ..TOOL
     };
-    write(dir.path(), &selection(&tool), &rendered(&tool)).map_err(|e| e.to_string())?;
+    write(dir.path(), &selection(&tool), &rendered(&tool), &[]).map_err(|e| e.to_string())?;
     assert_eq!(
         fs::read_to_string(dir.path().join("demo.toml"))?,
         "# repoctl generates this file.\na = 1\n"
     );
     assert_eq!(
-        check_drift(dir.path(), &selection(&tool), &rendered(&tool)).len(),
+        check_drift(dir.path(), &selection(&tool), &rendered(&tool), &[]).len(),
         0
     );
     fs::write(
@@ -209,7 +210,7 @@ fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResul
         "# repoctl generates this file.\r\na = 1\r\n",
     )?;
     assert_eq!(
-        check_drift(dir.path(), &selection(&tool), &rendered(&tool)).len(),
+        check_drift(dir.path(), &selection(&tool), &rendered(&tool), &[]).len(),
         0
     );
     Ok(())
@@ -274,11 +275,11 @@ fn a_generated_file_in_each_directory_of_a_directory_tool_is_not_another_file() 
     );
     let rendered = rendered(&tool);
     fs::create_dir(dir.path().join("sub"))?;
-    write(dir.path(), &selections, &rendered)?;
+    write(dir.path(), &selections, &rendered, &[])?;
     assert!(dir.path().join("demo.toml").is_file());
     assert!(dir.path().join("sub").join("demo.toml").is_file());
     assert_eq!(
-        check_drift(dir.path(), &selections, &rendered),
+        check_drift(dir.path(), &selections, &rendered, &[]),
         Vec::<String>::new()
     );
     Ok(())

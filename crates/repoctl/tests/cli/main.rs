@@ -6,6 +6,7 @@ mod basic;
 mod common;
 mod go;
 mod hook;
+mod knip;
 mod markdown;
 mod python;
 mod rust;

@@ -12,7 +12,7 @@ pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf
         problems.extend(skip_problem(skip, tools, files));
     }
     for rule in &exceptions.rules {
-        problems.extend(rule_problem(rule, tools));
+        problems.extend(rule_problem(rule, tools, files));
     }
     for (kind, names) in [
         ("words", &exceptions.words),
@@ -55,13 +55,70 @@ fn skip_problem(skip: &Skip, tools: &[Tool], files: &[PathBuf]) -> Option<String
     Some(format!("{shown}: no file matches. Remove the entry.{hint}"))
 }
 
-fn rule_problem(rule: &Rule, tools: &[Tool]) -> Option<String> {
+fn knip_problem(rule: &Rule, files: &[PathBuf], shown: &str) -> Option<String> {
+    let Some(values) = rule.value.as_array() else {
+        return Some(format!(
+            "{shown}: value must be an array of non-empty strings"
+        ));
+    };
+    for value in values {
+        let Some(value) = value.as_str().filter(|value| !value.trim().is_empty()) else {
+            return Some(format!(
+                "{shown}: value must be an array of non-empty strings"
+            ));
+        };
+        if rule.key == "ignoreBinaries"
+            && value.contains([
+                '*', '?', '[', ']', '{', '}', '(', ')', '!', '+', '@', '/', '\\',
+            ])
+        {
+            return Some(format!(
+                "{shown}: `{value}` must be an explicit binary name, not a pattern or path"
+            ));
+        }
+        if rule.key == "entry" {
+            let problem = entry_problem(value, files, shown);
+            if problem.is_some() {
+                return problem;
+            }
+        }
+    }
+    None
+}
+
+fn entry_problem(value: &str, files: &[PathBuf], shown: &str) -> Option<String> {
+    let path = std::path::Path::new(value);
+    if !files.iter().any(|file| file == path) || !crate::config::knip::source(path) {
+        return Some(format!(
+            "{shown}: `{value}` must name a discovered JavaScript or TypeScript file, \
+             relative to the repository root (not a glob)"
+        ));
+    }
+    let owned = files.iter().any(|file| {
+        file.file_name().is_some_and(|name| name == "package.json")
+            && file
+                .parent()
+                .is_some_and(|package| path.starts_with(package))
+    });
+    if !owned {
+        return Some(format!(
+            "{shown}: `{value}` has no discovered owning package.json"
+        ));
+    }
+    None
+}
+
+fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String> {
     let shown = format!("{FILE}: [[rules]] {} {}", rule.tool, rule.key);
     let Some(tool) = tools.iter().find(|tool| tool.name == rule.tool) else {
         return Some(format!("{shown}: unknown tool `{}`", rule.tool));
     };
     if tool.rule_keys.contains(&rule.key.as_str()) {
-        return None;
+        return if tool.name == "knip" {
+            knip_problem(rule, files, &shown)
+        } else {
+            None
+        };
     }
     let allowed = tool.rule_keys.join(", ");
     Some(format!(

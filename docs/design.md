@@ -670,7 +670,8 @@ Rules for each kind:
   exception must be removed. A `Directory` tool has no file list, so a `skip` for it also
   stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
-  list has only keys that make the tool stricter. repoctl adds the value at the dotted
+  list has keys that make the tool stricter, plus the explicit Knip entrypoint and
+  external-command declarations below. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
   not in the list, or that the embedded config of repoctl already has, stops repoctl
   with exit status 2. Several entries for the same key are merged in file order: arrays
@@ -687,6 +688,14 @@ Rules for each kind:
   value, such as `["error", {...}]`, is not merged. The oxlint keys are
   `rules.eslint/no-restricted-imports`, `rules.eslint/no-restricted-globals`, and
   `rules.typescript/no-restricted-types`.
+- **Knip:** `entry` adds exact discovered JavaScript or TypeScript paths relative to the
+  repository root, with a discovered owning `package.json`. They are assigned to the
+  deepest discovered package and supplement
+  the default root and `src` entry patterns. Plugins remain enabled. `ignoreBinaries`
+  names commands managed outside npm, such as a mise-pinned Task executable. Both keys
+  require arrays of non-empty strings and a reason, and each key can be set once.
+  Entrypoint globs and binary-name patterns are not accepted. Ordinary unused files
+  must not be declared as entrypoints. Knip's default entry-export policy is unchanged.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a
@@ -855,6 +864,22 @@ directive as unused when the rule of the directive did not run in that run, so a
 makes each valid directive fail in one of the two runs. One run with `--type-aware` and
 the runtime package `npm:oxlint-tsgolint` keeps the check for unused directives correct. The
 project needs no `oxlint` package. oxlint also lints a JavaScript file that has no `tsconfig.json`.
+
+Knip configuration is generated separately for each package root. Each discovered
+`package.json` gets a workspace with an explicit `project` list of owned JavaScript and
+TypeScript files. Empty lists remain empty; the generator does not promote every file to
+an entrypoint. Knip interprets workspace keys as globs; directory names with glob
+characters are rejected because escaping them does not preserve Knip's workspace
+discovery semantics. Source file paths are escaped as literal patterns.
+A root report filter permits only discovered files, including package
+manifests, and excludes repoctl-generated configuration files so writing them does not
+create drift. File additions and removals require regeneration, also for staged checks.
+
+Knip can add plugin project patterns and follow imports outside these lists. The report
+filter does not prevent that analysis: generated routes can still connect authored code,
+and dependencies used by imported files can still count as used. This is not a strict
+file-loading sandbox. The filter prevents reports for Git-ignored, generated, and
+vendored files without excluding owned source or package dependency findings.
 
 A project must have `typescript` and `knip` in its `node_modules` for tsc and knip, and its
 `mise.toml` must pin node. repoctl runs them as `npx --no -- <tool>` through `mise x --`. This

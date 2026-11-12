@@ -58,6 +58,41 @@ structlint is built into repoctl, so it has no version.
 | jscpd    | Duplicate code | 5.4.3   |
 | lychee   | Links          | 0.24.2  |
 
+## Knip project scope
+
+repoctl generates a Knip `project` list for each discovered Node package from its owned
+JavaScript and TypeScript files. A generated report filter excludes files outside the
+repository inventory, including Git-ignored, generated, and vendored files. Knip still
+follows imports and framework plugins: this is a report boundary, not an import sandbox.
+Dependency and binary findings from owned package manifests remain enabled.
+
+Declare additional standalone entrypoints and externally managed commands in `repoctl.toml`:
+
+```toml
+[[rules]]
+tool = "knip"
+key = "entry"
+value = ["scripts/maintenance.ts"]
+reason = "Maintenance command invoked directly by an operator."
+
+[[rules]]
+tool = "knip"
+key = "ignoreBinaries"
+value = ["task"]
+reason = "Task is pinned and installed through mise, not npm."
+```
+
+Entrypoints must be exact discovered source paths relative to the repository root, not
+globs, and each must have a discovered owning `package.json`. Workspace directory names
+with glob characters are rejected instead of applying another package's settings.
+Entrypoints supplement Knip's default entries and framework discovery; they do not disable
+import or dependency checks. Binary names must be explicit. Each key can be set once.
+Knip retains its default export policy for entrypoints. Do not declare ordinary unused
+source files as entrypoints to hide findings.
+
+Run `repoctl fix` and commit `knip.jsonc` after adding or removing repository files.
+`repoctl check --staged` checks configuration drift against the full inventory too.
+
 ## Development
 
 Install the tools with `mise install`, then run all checks:
