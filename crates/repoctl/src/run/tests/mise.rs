@@ -74,6 +74,7 @@ const JQ: Tool = Tool {
         toolchain: "jq",
         install_hint: "Pin jq in mise.toml.",
         version: &["jq", "--version"],
+        pinned: &[],
     },
     ..BUILT_IN
 };
@@ -83,6 +84,7 @@ const BROKEN_VERSION: Tool = Tool {
         toolchain: "jq",
         install_hint: "Pin jq in mise.toml.",
         version: &["jq", "--no-such-flag"],
+        pinned: &[],
     },
     ..JQ
 };

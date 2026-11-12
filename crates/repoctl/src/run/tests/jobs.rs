@@ -166,6 +166,7 @@ const PROJECT: Tool = Tool {
         toolchain: "rust",
         install_hint: "pin it",
         version: &["demo", "--version"],
+        pinned: &[],
     },
     config: None,
     check: &["demo", "run"],

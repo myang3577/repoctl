@@ -79,6 +79,7 @@ pub(super) const TSC: Tool = Tool {
         toolchain: "node",
         install_hint: TSC_PIN,
         version: &["npx", "--no", "--", "tsc", "--version"],
+        pinned: &[],
     },
     globs: &[
         "**/*.ts",
@@ -120,6 +121,7 @@ pub(super) const KNIP: Tool = Tool {
         toolchain: "node",
         install_hint: KNIP_PIN,
         version: &["npx", "--no", "--", "knip", "--version"],
+        pinned: &[],
     },
     globs: &[
         "**/*.ts",

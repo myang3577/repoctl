@@ -12,6 +12,7 @@ pub(super) const RUSTFMT: Tool = Tool {
         toolchain: "rust",
         install_hint: RUST_PIN,
         version: &["rustfmt", "--version"],
+        pinned: &[],
     },
     globs: &["**/*.rs"],
     scope: Scope::Files,
@@ -36,6 +37,7 @@ pub(super) const CLIPPY: Tool = Tool {
         toolchain: "rust",
         install_hint: RUST_PIN,
         version: &["cargo", "clippy", "--version"],
+        pinned: &[],
     },
     globs: &["**/*.rs", "**/Cargo.toml", "**/Cargo.lock"],
     scope: Scope::Directory {
