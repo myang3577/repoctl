@@ -511,25 +511,24 @@ code. A later version can run some fixers in parallel. See
 
 ## Initial tool coverage
 
-This list comes from the tools of tft-ai. Each new tool needs a maturity check before
-it is added.
-
-The language table starts with these entries. **Bold** tools are not in tft-ai and
-are open decision 1. Each new tool needs a maturity check before it is added.
+The language table starts with these entries. Most tools come from tft-ai. oxfmt for
+Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity check
+before it is added.
 
 | Category | Rust | Python | TypeScript, JavaScript | Markdown |
 | --- | --- | --- | --- | --- |
-| Format | rustfmt | ruff format | oxfmt | **oxfmt** |
+| Format | rustfmt | ruff format | oxfmt | oxfmt |
 | Lint | Clippy | ruff | oxlint | markdownlint-cli2 |
 | Type check | Clippy | ty | tsc | Not applicable |
 | Dead code | Clippy | vulture | knip | Not applicable |
-| Unused dependencies | cargo-machete | **deptry** | knip | Not applicable |
-| Dependency audit | **osv-scanner** | **osv-scanner** | **osv-scanner** | Not applicable |
+| Unused dependencies | cargo-machete | deptry | knip | Not applicable |
+| Dependency audit | osv-scanner | osv-scanner | osv-scanner | Not applicable |
 | Structure | structlint | structlint | structlint | Not applicable |
 
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
-duplicate code, and lychee for links. cargo-deny also checks Rust licenses, banned
-crates, and crate sources.
+duplicate code, and lychee for links. osv-scanner reads the lockfiles of all three
+languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
+advisory check is off, so that each advisory is reported one time.
 
 | Tool | Source |
 | --- | --- |
@@ -566,14 +565,9 @@ a YAML linter. oxfmt also formats YAML, TOML, and JSON.
    takes longer.
 3. **Tool behavior.** Some tools can read project config files even with an explicit
    config path. Each new tool needs a test for this, as ruff has.
-
-## Open decisions
-
-1. **New tools.** The bold tools in [Initial tool coverage](#initial-tool-coverage):
-   - oxfmt formats Markdown. It is already the TypeScript formatter.
-   - deptry finds unused and missing Python dependencies.
-   - osv-scanner audits the lockfiles of all three languages, in place of the
-     advisory check of cargo-deny.
+4. **Not yet tested.** The oxfmt documentation lists Markdown as a native format, and
+   osv-scanner lists the lockfiles that it reads. Neither was run on a repository of
+   this project. The pull request that adds each tool tests it on tft-ai.
 
 ## Deferred options
 

@@ -35,8 +35,8 @@ no trimming. Thus this is a risk, not a confirmed problem. The full history was 
 checked.
 
 The current mitigation is text: the `help:` lines of `file-length` and
-`directory-size` forbid trimming and names that only show the split. Two more
-mitigations are open: see [Open decisions](../design.md#open-decisions) items 4 and 5.
+`directory-size` forbid trimming and names that only show the split. The design also
+makes `file-length` count code lines only. See [Plan](../design.md#plan) step 1.
 
 ## Doc comment limit stays at 10 lines
 
