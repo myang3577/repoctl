@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::discover;
+use super::{discover, staged};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -103,5 +103,90 @@ fn handles_many_files() -> TestResult {
 fn outside_a_repository_is_an_error() -> TestResult {
     let dir = tempfile::tempdir()?;
     assert!(discover(dir.path()).is_err());
+    Ok(())
+}
+
+fn staged_names(root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    Ok(names(staged(root).map_err(|e| e.to_string())?))
+}
+
+#[test]
+fn staged_lists_added_modified_and_renamed_files_only() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    git(root, &["init", "-q"])?;
+    git(root, &["config", "user.email", "a@b.c"])?;
+    git(root, &["config", "user.name", "a"])?;
+    write(root, "kept.py", "x = 1\n")?;
+    write(root, "old_name.py", "y = 2\ny = 3\ny = 4\ny = 5\n")?;
+    write(root, "gone.py", "z = 1\n")?;
+    git(root, &["add", "."])?;
+    git(root, &["commit", "-qm", "first"])?;
+    write(root, "kept.py", "x = 2\n")?;
+    write(root, "added.py", "")?;
+    write(root, "untracked.py", "")?;
+    git(root, &["mv", "old_name.py", "new_name.py"])?;
+    git(root, &["rm", "-q", "gone.py"])?;
+    git(root, &["add", "kept.py", "added.py"])?;
+    assert_eq!(staged_names(root)?, ["added.py", "kept.py", "new_name.py"]);
+    Ok(())
+}
+
+#[test]
+fn staged_drops_generated_files() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    git(root, &["init", "-q"])?;
+    write(root, ".gitattributes", "gen.py linguist-generated\n")?;
+    write(root, "gen.py", "")?;
+    write(root, "plain.py", "")?;
+    git(root, &["add", "."])?;
+    assert_eq!(staged_names(root)?, [".gitattributes", "plain.py"]);
+    Ok(())
+}
+
+#[test]
+fn staged_in_a_subdirectory_gives_paths_from_the_root() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    git(root, &["init", "-q"])?;
+    write(root, "sub/a.py", "")?;
+    git(root, &["add", "."])?;
+    assert_eq!(staged_names(&root.join("sub"))?, ["sub/a.py"]);
+    Ok(())
+}
+
+#[test]
+fn a_staged_file_with_unstaged_changes_is_an_error() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    git(root, &["init", "-q"])?;
+    write(root, "a.py", "x = 1\n")?;
+    write(root, "b.py", "")?;
+    git(root, &["add", "."])?;
+    write(root, "a.py", "x = 2\n")?;
+    let error = staged(root).err().map(|fatal| fatal.to_string());
+    let text = error.unwrap_or_default();
+    assert!(text.contains("  a.py"), "{text}");
+    assert!(!text.contains("  b.py"), "{text}");
+    assert!(text.contains("git add"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn unstaged_changes_of_a_file_that_is_not_staged_are_fine() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    git(root, &["init", "-q"])?;
+    git(root, &["config", "user.email", "a@b.c"])?;
+    git(root, &["config", "user.name", "a"])?;
+    write(root, "a.py", "x = 1\n")?;
+    write(root, "b.py", "")?;
+    git(root, &["add", "."])?;
+    git(root, &["commit", "-qm", "first"])?;
+    write(root, "a.py", "x = 2\n")?;
+    write(root, "b.py", "y = 1\n")?;
+    git(root, &["add", "b.py"])?;
+    assert_eq!(staged_names(root)?, ["b.py"]);
     Ok(())
 }

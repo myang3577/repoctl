@@ -210,3 +210,22 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn the_rendered_content_has_lf_line_endings() -> TestResult {
+    let tool = Tool {
+        config: Some(Config {
+            content: "# repoctl generates this file.\r\na = 1\r\n",
+            path: "demo.toml",
+            flag: "--config",
+        }),
+        ..TOOL
+    };
+    let exceptions = Exceptions {
+        skips: Vec::new(),
+        rules: vec![rule("extra.banned", "[1]")?],
+    };
+    let rendered = render_all(&[tool], &exceptions).map_err(|e| e.to_string())?;
+    assert!(!rendered["demo"].contains('\r'));
+    Ok(())
+}

@@ -22,7 +22,7 @@ const DEMO: Tool = Tool {
         flag: "--config",
     }),
     others: &["demo.toml", "pyproject.toml:tool.demo"],
-    rule_keys: &[],
+    rule_keys: &["extra.banned"],
 };
 
 fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
@@ -43,6 +43,26 @@ fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::
     }
     Ok(dir)
 }
+
+fn git(root: &Path, args: &[&str]) -> TestResult {
+    assert!(
+        Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .status()?
+            .success()
+    );
+    Ok(())
+}
+
+fn staged_check(root: &Path) -> Result<(bool, String), Box<dyn std::error::Error>> {
+    let mut out = Vec::new();
+    let failed = check(&[DEMO], root, true, &mut out).map_err(|e| e.to_string())?;
+    Ok((failed, String::from_utf8(out)?))
+}
+
+const BAD: &str = "# 1\n# 2\n# 3\n# 4\nx = 1\n";
+const CONFIG: (&str, &str) = ("demo.toml", "# repoctl generates this file.\n");
 
 fn checked(root: &Path, tools: &[Tool]) -> Result<(bool, String), Box<dyn std::error::Error>> {
     let mut out = Vec::new();
@@ -158,5 +178,135 @@ fn help_and_version_print_and_succeed() -> TestResult {
         run(&[arg.to_owned()], &mut out).map_err(|e| e.to_string())?;
         assert!(String::from_utf8(out)?.starts_with(start));
     }
+    Ok(())
+}
+
+#[test]
+fn staged_checks_only_the_staged_files() -> TestResult {
+    let dir = repository(&[("good.py", "x = 1\n"), ("bad.py", BAD), CONFIG])?;
+    git(dir.path(), &["add", "good.py", "demo.toml"])?;
+    assert_eq!(
+        staged_check(dir.path())?,
+        (false, "demo: passed\n".to_owned())
+    );
+    assert!(checked(dir.path(), &[DEMO])?.0);
+    Ok(())
+}
+
+#[test]
+fn staged_with_nothing_staged_prints_nothing() -> TestResult {
+    let dir = repository(&[("bad.py", BAD), CONFIG])?;
+    assert_eq!(staged_check(dir.path())?, (false, String::new()));
+    Ok(())
+}
+
+#[test]
+fn staged_runs_the_drift_check_on_the_full_state() -> TestResult {
+    let dir = repository(&[
+        ("good.py", "x = 1\n"),
+        ("demo.toml", "# repoctl generates this file.\na = 1\n"),
+    ])?;
+    git(dir.path(), &["add", "good.py"])?;
+    let (failed, text) = staged_check(dir.path())?;
+    assert!(failed);
+    assert!(text.contains("demo.toml differs"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn staged_structlint_gets_the_full_list_for_directory_limits() -> TestResult {
+    let mut files = vec![CONFIG];
+    let names: Vec<String> = (0..16).map(|index| format!("sub/f{index}.py")).collect();
+    files.extend(names.iter().map(|name| (name.as_str(), "")));
+    let dir = repository(&[])?;
+    fs::create_dir(dir.path().join("sub"))?;
+    for (name, text) in files {
+        fs::write(dir.path().join(name), text)?;
+    }
+    git(dir.path(), &["add", "sub/f0.py", "demo.toml"])?;
+    let (failed, text) = staged_check(dir.path())?;
+    assert!(failed, "{text}");
+    assert!(text.contains("sub"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn staged_with_unstaged_changes_is_an_error() -> TestResult {
+    let dir = repository(&[("a.py", "x = 1\n"), CONFIG])?;
+    git(dir.path(), &["add", "."])?;
+    fs::write(dir.path().join("a.py"), "x = 2\n")?;
+    assert!(staged_check(dir.path()).is_err());
+    Ok(())
+}
+
+fn with_exceptions(text: &str) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    repository(&[
+        ("bad.py", BAD),
+        ("ok.py", "x = 1\n"),
+        CONFIG,
+        ("repoctl.toml", text),
+    ])
+}
+
+#[test]
+fn a_skip_removes_the_path_for_the_tool() -> TestResult {
+    let dir = with_exceptions("[[skip]]\ntool = \"demo\"\npath = \"bad.py\"\nreason = \"r\"\n")?;
+    assert_eq!(
+        checked(dir.path(), &[DEMO])?,
+        (false, "demo: passed\n".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_stale_skip_is_an_error() -> TestResult {
+    let dir = with_exceptions("[[skip]]\ntool = \"demo\"\npath = \"gone.py\"\nreason = \"r\"\n")?;
+    let error = checked(dir.path(), &[DEMO]).err().map(|e| e.to_string());
+    assert!(error.is_some_and(|text| text.contains("no file matches")));
+    let mut out = Vec::new();
+    assert!(list_selected_in(dir.path(), &mut out).is_err());
+    Ok(())
+}
+
+fn list_selected_in(root: &Path, out: &mut Vec<u8>) -> crate::error::Result<()> {
+    let inputs = super::Inputs::load(&[DEMO], root)?;
+    list_selected(&[DEMO], &inputs.files, &inputs.exceptions, out)
+}
+
+#[test]
+fn tools_applies_the_skips() -> TestResult {
+    let dir = with_exceptions("[[skip]]\ntool = \"demo\"\npath = \"bad.py\"\nreason = \"r\"\n")?;
+    let mut out = Vec::new();
+    list_selected_in(dir.path(), &mut out).map_err(|e| e.to_string())?;
+    assert_eq!(
+        String::from_utf8(out)?,
+        "demo: built in, 1 files (**/*.py)\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rule_changes_the_generated_file_and_the_drift_check() -> TestResult {
+    let dir = with_exceptions(
+        "[[rules]]\ntool = \"demo\"\nkey = \"extra.banned\"\nvalue = [\"a\"]\nreason = \"r\"\n",
+    )?;
+    fs::remove_file(dir.path().join("bad.py"))?;
+    let (failed, text) = checked(dir.path(), &[DEMO])?;
+    assert!(failed);
+    assert!(text.contains("demo.toml differs"), "{text}");
+    let mut out = Vec::new();
+    assert!(!fix(&[DEMO], dir.path(), &mut out).map_err(|e| e.to_string())?);
+    let written = fs::read_to_string(dir.path().join("demo.toml"))?;
+    assert_eq!(
+        written,
+        "# repoctl generates this file.\n\n[extra]\nbanned = [\"a\"]\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_broken_exception_file_is_an_error() -> TestResult {
+    let dir = with_exceptions("nope = 1\n")?;
+    assert!(checked(dir.path(), &[DEMO]).is_err());
     Ok(())
 }

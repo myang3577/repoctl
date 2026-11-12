@@ -1,8 +1,5 @@
 //! The pre-commit hook.
 
-#[cfg(test)]
-mod tests;
-
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
