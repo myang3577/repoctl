@@ -5,7 +5,8 @@ each repository and for each language.
 
 ## Status
 
-The repository contains one tool. The runner is not written yet.
+The repository contains one tool. The runner is not written yet. See the
+[design](docs/design.md).
 
 | Crate | Purpose | State |
 | --- | --- | --- |
