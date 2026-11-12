@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "myang3577-plugins": {
+      "source": { "source": "github", "repo": "myang3577/claude-plugins" }
+    }
+  },
+  "enabledPlugins": {
+    "devflow@myang3577-plugins": true
+  }
+}
