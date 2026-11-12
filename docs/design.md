@@ -129,7 +129,7 @@ enum Scope {
     /// repoctl appends the matching files to the command.
     Files,
     /// The tool runs one time in the directory of each marker file.
-    Project,
+    Directory,
 }
 
 struct Config {
@@ -171,7 +171,7 @@ Tool {
    already uses this crate through `ignore`.
 2. A `Files` tool is selected when at least one file matches its globs. Its file list
    is the matching files.
-3. A `Project` tool is selected when at least one file matches its markers. It runs
+3. A `Directory` tool is selected when at least one file matches its markers. It runs
    one time in the directory of each matching marker. For example, Clippy runs in
    each directory that has a `Cargo.toml` with a `[workspace]` table, or a
    `Cargo.toml` that is not part of a workspace.
@@ -226,7 +226,7 @@ paths to walk.
 ### Process details
 
 - **Working directory:** the repository root for `Files` tools, and the marker
-  directory for `Project` tools.
+  directory for `Directory` tools.
 - **File arguments:** paths are relative to the working directory. repoctl splits a
   long list into batches, so that each command line stays below the limit of the
   platform. The Windows limit is 32,767 characters, and it is the smallest.
@@ -428,8 +428,8 @@ GitHub workflows, and a YAML linter.
 These options are accepted for a later version. They are not in the plan.
 
 - **Parallel fixers with a conflict check.** Before the run, repoctl compares the file
-  sets of the selected fixers. A `Files` tool has its matching files. A `Project` tool
-  has the files in its marker directory that match its globs. A fixer waits for each
+  sets of the selected fixers. A `Files` tool has its matching files. A `Directory`
+  tool has the files in its marker directory that match its globs. A fixer waits for each
   earlier fixer in table order whose file set overlaps its own. Other fixers run at the
   same time, so fixers of different languages run in parallel. This needs no file
   locks, because the file sets are known before the run. Each tool must change only
