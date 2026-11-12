@@ -15,6 +15,13 @@ mod tests;
 pub(crate) use languages::{Coverage, detected};
 pub(crate) use table::TOOLS;
 
+/// Whether the language table assigns `name` to formatting.
+pub(crate) fn formatter(name: &str) -> bool {
+    languages::LANGUAGES
+        .iter()
+        .any(|language| matches!(&language.format, Coverage::Tools(names) if names.contains(&name)))
+}
+
 /// The placeholder in a command that repoctl replaces with the config flag and path.
 pub(crate) const CONFIG: &str = "{config}";
 

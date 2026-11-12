@@ -550,6 +550,7 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    embedded content with LF. The `others` of a tool can name a table or a key in a JSON
    file, such as `package.json:jscpd`. `repoctl fix` first
    writes the generated files, then runs the fix commands one at a time, then runs
+   the formatters again, then runs
    `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.
 4. **Explicit config path.** repoctl still passes the path with the flag of the tool,
    such as `ruff --config ruff.toml`. Then a config file in a subdirectory cannot
@@ -624,6 +625,22 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   files, and needs a second command for one mode.
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
+
+### Automatic-fix safety
+
+Oxlint 1.93.0 classifies several behavior-changing test fixes as ordinary fixes, not
+suggestions or dangerous fixes. The fix command omits only
+`vitest/consistent-test-it`, `vitest/prefer-called-with`, and
+`vitest/prefer-strict-boolean-matchers` through CLI `--allow` arguments. These arguments
+are not used by the check command. The generated lint configuration is unchanged, and
+the final check reports these rules so the developer must make a deliberate correction.
+Regression tests preserve test imports and matcher semantics and execute the tests.
+
+Fixers remain sequential. After the initial fix pass, repoctl reruns tools assigned to
+formatting in the language table, in their original table order. This final formatting
+pass handles edits made by linters, dead-code tools, or spelling fixes after formatting.
+The final check still uses the normal parallel runner and native diagnostics. A failing
+check is not hidden by a successful fixer.
 
 ## Exceptions
 

@@ -111,10 +111,19 @@ task check
 2. The tests through `cargo llvm-cov`. The task fails below 95% line coverage.
 
 Run `repoctl fix` to apply the formatters and the automatic fixes, and to write the
-generated config files. Commit them. In this repository, run
-`cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
+generated config files. Formatters run again after the other fixers so lint edits do not
+leave formatting drift. Commit the generated files.
+
 The spelling checker and fixer both use `--force-exclude` so explicit file paths
 still respect the tool's binary exclusions. The fixer must not rewrite binary assets.
+
+Oxlint 1.93.0 has three unsafe test fixes even under ordinary `--fix`:
+`vitest/consistent-test-it`, `vitest/prefer-called-with`, and
+`vitest/prefer-strict-boolean-matchers`. repoctl omits those rules from the automatic fix
+pass only. The final check still enforces them and reports any findings. Fix those
+findings manually and run the affected tests; no lint rule is disabled in check mode.
+
+In this repository, run `cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
 
 To update the tools in `mise.toml` and the crates in each `Cargo.toml` and in
 `Cargo.lock` to their latest versions, major versions included, run:

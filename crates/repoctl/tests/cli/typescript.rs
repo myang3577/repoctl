@@ -97,6 +97,78 @@ fn a_javascript_file_without_a_tsconfig_is_linted_and_does_not_fail_the_type_awa
 }
 
 #[test]
+fn lint_fixes_are_formatted_before_the_final_check() -> TestResult {
+    let source = "export function label(value) {\n  if (typeof value === \"string\") return \"yes\";\n  return \"no\";\n}\n";
+    let dir = repository(&[("main.js", source)])?;
+    fixed(dir.path())?;
+    let changed = std::fs::read_to_string(dir.path().join("main.js"))?;
+    assert!(
+        changed.contains("if (typeof value === \"string\") {\n    return \"yes\";\n  }"),
+        "{changed}"
+    );
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxfmt: passed"), "{out}");
+    fixed(dir.path())?;
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("main.js"))?,
+        changed
+    );
+    Ok(())
+}
+
+#[test]
+fn fix_preserves_test_imports_and_matchers_but_check_still_reports_the_rules() -> TestResult {
+    let source = "import { expect, it, vi } from \"vitest\";\n\nit(\"keeps call arguments meaningful\", () => {\n  const draw = vi.fn();\n  draw(1, 2);\n  expect(draw).toHaveBeenCalled();\n});\n\nit(\"keeps numeric truthiness meaningful\", () => {\n  const mask = 2;\n  expect(mask).toBeTruthy();\n});\n";
+    let dir = repository(&project_files(&[("src/safety.test.js", source)]))?;
+    let manifest = dir.path().join("package.json");
+    let mut package: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest)?)?;
+    package["devDependencies"]["vitest"] = serde_json::json!("5.0.5");
+    std::fs::write(manifest, serde_json::to_string_pretty(&package)?)?;
+    install(dir.path())?;
+    let output = repoctl(dir.path(), &["fix"])?;
+    let out = super::common::text(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{out}");
+    let changed = std::fs::read_to_string(dir.path().join("src/safety.test.js"))?;
+    assert_eq!(changed, source);
+    for rule in [
+        "vitest(consistent-test-it)",
+        "vitest(prefer-called-with)",
+        "vitest(prefer-strict-boolean-matchers)",
+    ] {
+        assert!(out.contains(rule), "{rule}: {out}");
+    }
+    let tested = Command::new("mise")
+        .args([
+            "x",
+            "--",
+            "npx",
+            "--no",
+            "--",
+            "vitest",
+            "run",
+            "src/safety.test.js",
+        ])
+        .current_dir(dir.path())
+        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
+        .output()?;
+    assert!(
+        tested.status.success(),
+        "{}{}",
+        super::common::text(&tested.stdout),
+        super::common::text(&tested.stderr)
+    );
+    let again = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(again.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/safety.test.js"))?,
+        changed
+    );
+    Ok(())
+}
+
+#[test]
 fn a_missing_node_modules_stops_the_run_with_the_hint() -> TestResult {
     let dir = repository(&project_files(&[]))?;
     let text = check_cannot_run(dir.path())?;

@@ -53,6 +53,13 @@ pub(super) const OXLINT: Tool = Tool {
         "--deny-warnings",
         "--report-unused-disable-directives-severity=error",
         "--fix",
+        // These upstream fixes can change test behavior or leave missing imports.
+        "--allow",
+        "vitest/consistent-test-it",
+        "--allow",
+        "vitest/prefer-called-with",
+        "--allow",
+        "vitest/prefer-strict-boolean-matchers",
         CONFIG,
     ]),
     config: Some(Config {
