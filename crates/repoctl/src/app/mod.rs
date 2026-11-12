@@ -179,6 +179,10 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
 fn fix_selected(selections: &[Selection<'_>], root: &Path, files: &[PathBuf]) -> Result<()> {
     let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
     run::execute(jobs, 1)?;
+    // Lint fixes can change layout after the first formatter pass.
+    let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
+    formatting.retain(|job| crate::tools::formatter(selections[job.selection].tool.name));
+    run::execute(formatting, 1)?;
     Ok(())
 }
 
