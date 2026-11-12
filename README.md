@@ -115,8 +115,10 @@ Add this entry to its `mise.toml`:
 "github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
 ```
 
-This repository is private. Supply `GITHUB_TOKEN` with read access to its contents.
-Do not commit the token. Then run:
+This repository is private. Supply `GITHUB_TOKEN` with read access to its contents
+and attestations (mise checks GitHub's artifact attestation API). A token with only
+contents access can download the asset but fail verification with HTTP 403. Do not
+commit the token. Then run:
 
 ```sh
 mise install github:myang3577/repoctl
