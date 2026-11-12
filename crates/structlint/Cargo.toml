@@ -1,9 +1,9 @@
 [package]
 name = "structlint"
 version = "0.1.0"
-edition = "2024"
+edition.workspace = true
 description = "Opinionated structure checks for Rust, Python, and TypeScript source files"
-publish = false
+publish.workspace = true
 
 [dependencies]
 ignore = "0.4.34"
@@ -15,22 +15,5 @@ tree-sitter-typescript = "0.23.2"
 [dev-dependencies]
 tempfile = "3.27.0"
 
-[lints.rust]
-missing_docs = "deny"
-unreachable_pub = "deny"
-unsafe_code = "forbid"
-unused_qualifications = "deny"
-
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-pedantic = { level = "deny", priority = -1 }
-allow_attributes = "deny"
-allow_attributes_without_reason = "deny"
-dbg_macro = "deny"
-expect_used = "deny"
-panic = "deny"
-print_stderr = "deny"
-print_stdout = "deny"
-todo = "deny"
-unimplemented = "deny"
-unwrap_used = "deny"
+[lints]
+workspace = true

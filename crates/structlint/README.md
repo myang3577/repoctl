@@ -57,44 +57,12 @@ problems, and 2 on an error.
 
 ## Development
 
-Install the tools with `mise install`, then run all checks:
-
-```sh
-task check
-```
-
-`task check` runs:
-
-1. `cargo fmt --check`.
-2. Clippy with all warnings as errors. The lints are in `Cargo.toml`.
-3. `cargo deny check` for advisories, licenses, duplicate versions, and sources, with
-   the settings in `deny.toml`. Then `cargo machete` for unused dependencies.
-4. The tests through `cargo llvm-cov`. The task fails below 95% line coverage.
-5. structlint on its own source.
-
-To update the tools in `mise.toml` and the crates in `Cargo.toml` and `Cargo.lock` to
-their latest versions, major versions included, run:
-
-```sh
-task deps:update
-```
-
-Update the action versions in `.github/workflows/structlint.yml` by hand. Find each
-latest release with `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`.
+See the [repository README](../../README.md).
 
 ## Add a language
 
-1. Add the tree-sitter grammar crate to `Cargo.toml`.
+1. Add the tree-sitter grammar crate to `crates/structlint/Cargo.toml`.
 2. Add a syntax table in `src/lang/`. It maps the grammar's node kinds to functions,
    branches, comments, and the other groups of `Syntax`.
 3. Add a `Language` variant and its file extensions in `src/lang/mod.rs`.
 4. Add complexity and comment tests for the language in `tests/checks/`.
-
-## Independence
-
-This directory does not depend on the rest of the repository, and the rest of the
-repository uses it only as a binary. It has its own Cargo workspace, lockfile, tool
-versions (`mise.toml`, Rust included), Taskfile, and CI workflow
-(`.github/workflows/structlint.yml`). To move it to its own repository, keep its
-commits limited to this directory and the workflow, then run
-`git filter-repo --subdirectory-filter tools/structlint` on a clone.

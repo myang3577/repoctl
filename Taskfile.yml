@@ -32,9 +32,9 @@ tasks:
       - cargo llvm-cov --locked --fail-under-lines 95
 
   self:
-    desc: Run structlint on its own source
+    desc: Run structlint on the source of this repository
     cmds:
-      - cargo run --locked --quiet -- .
+      - cargo run --locked --quiet -p structlint -- .
 
   deps:update:
     desc: >-
