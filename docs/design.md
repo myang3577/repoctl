@@ -993,8 +993,10 @@ Two later steps are not in this stack, and each is also one pull request:
     directories and a `PATH` without uv.
 12. **Build constraints of Go.** repoctl evaluates only `//go:build ignore`. Other build
     constraints are not evaluated. A `main` file that builds only with a tag can select
-    `deadcode ./...` and fail with `no main packages`. The fix is a test file in the
-    module.
+    `deadcode ./...` and fail with `no main packages`. A test file does not change this
+    choice, and an exception cannot skip a `Directory` tool. The fix is one of these: give the
+    file the constraint `//go:build ignore`, move it below a directory that is named
+    `testdata` or that starts with `_`, or add a `main` file that builds on all platforms.
 13. **Version of gitleaks.** gitleaks 8.19.0 deprecated `detect` and `protect`, and 8.30.1
     hides them. `gitleaks dir` scans the whole directory when it gets two or more paths.
     A new gitleaks version can remove commands or change `dir`. A version update must
