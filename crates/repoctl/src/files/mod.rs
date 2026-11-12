@@ -1,0 +1,90 @@
+//! File discovery: the repository root and the files that the tools may check.
+
+mod git;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::error::{Fatal, Result};
+
+/// Returns the root of the Git repository of the current directory.
+pub(crate) fn root() -> Result<PathBuf> {
+    let output = git::run(Path::new("."), &["rev-parse", "--show-toplevel"], &[])?;
+    let text = String::from_utf8(output)
+        .map_err(|_| Fatal::one("the repository root is not valid UTF-8"))?;
+    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// Returns the files of the repository, relative to `root` and sorted. These are the
+/// tracked files and the untracked files that Git does not ignore, without the files
+/// that exist no more and the files that `.gitattributes` marks as generated or vendored.
+pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
+    let listed = git::run(
+        root,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        &[],
+    )?;
+    let mut files = Vec::new();
+    for name in nul_separated(&listed)? {
+        // `ls-files` also lists tracked files that are deleted from the working tree.
+        if root.join(name).is_file() {
+            files.push(PathBuf::from(name));
+        }
+    }
+    files.sort();
+    files.dedup();
+    let skipped = generated_or_vendored(root, &files)?;
+    files.retain(|file| !skipped.contains(file));
+    Ok(files)
+}
+
+fn generated_or_vendored(root: &Path, files: &[PathBuf]) -> Result<HashSet<PathBuf>> {
+    let mut input = Vec::new();
+    for file in files {
+        input.extend_from_slice(file.to_string_lossy().as_bytes());
+        input.push(0);
+    }
+    let output = git::run(
+        root,
+        &[
+            "check-attr",
+            "-z",
+            "--stdin",
+            "linguist-generated",
+            "linguist-vendored",
+        ],
+        &input,
+    )?;
+    // The output is one `path`, `attribute`, `value` triple for each path and attribute.
+    let fields = nul_separated(&output)?;
+    Ok(fields
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|triple| matches!(triple[2], "set" | "true"))
+        .map(|triple| PathBuf::from(triple[0]))
+        .collect())
+}
+
+fn nul_separated(bytes: &[u8]) -> Result<Vec<&str>> {
+    let mut fields = Vec::new();
+    for field in bytes.split(|byte| *byte == 0) {
+        let text =
+            std::str::from_utf8(field).map_err(|_| Fatal::one("a file name is not valid UTF-8"))?;
+        fields.push(text);
+    }
+    // The output ends with a NUL, so the last field is empty.
+    if fields.last().is_some_and(|last| last.is_empty()) {
+        fields.pop();
+    }
+    Ok(fields)
+}

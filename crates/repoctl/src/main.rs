@@ -1,0 +1,27 @@
+//! The `repoctl` command-line interface.
+
+mod app;
+mod cli;
+mod config;
+mod error;
+mod files;
+mod report;
+mod run;
+mod select;
+mod tools;
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut stdout = io::stdout().lock();
+    match app::run(&args, &mut stdout) {
+        Ok(code) => code,
+        Err(fatal) => {
+            // A failed write to stderr cannot be reported anywhere else.
+            let _ = writeln!(io::stderr(), "repoctl: {fatal}");
+            ExitCode::from(2)
+        }
+    }
+}

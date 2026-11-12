@@ -1,0 +1,17 @@
+[package]
+name = "repoctl"
+version = "0.1.0"
+edition.workspace = true
+description = "One toolchain for all personal projects: the same checks in each repository"
+publish.workspace = true
+
+[dependencies]
+globset = "0.4.21"
+structlint = { path = "../structlint", version = "0.1.0" }
+toml = "1.2.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

@@ -8,7 +8,7 @@ tasks:
       - task: lint
       - task: deps
       - task: test
-      - task: self
+      - task: repoctl
 
   fmt:
     desc: Check formatting
@@ -31,15 +31,16 @@ tasks:
     cmds:
       - cargo llvm-cov --locked --fail-under-lines 95
 
-  self:
-    desc: Run structlint on the source of this repository
+  repoctl:
+    desc: Run repoctl on this repository
     cmds:
-      - cargo run --locked --quiet -p structlint -- .
+      - cargo run --locked --quiet -p repoctl -- check
 
   deps:update:
     desc: >-
       Update tools and crates to their latest versions, including major versions.
-      Update GitHub Actions versions by hand
+      Show the pinned and the latest version of each tool that repoctl installs.
+      The tool table is updated by hand. Update GitHub Actions versions by hand
     vars:
       TOOLS:
         sh: mise ls --local --json
@@ -47,3 +48,9 @@ tasks:
       - mise upgrade --bump {{.TOOLS | fromJson | keys | sortAlpha | join " "}}
       - cargo upgrade --incompatible
       - cargo update
+      - |
+        cargo run --locked --quiet -p repoctl -- tools --all | while read -r name package version; do
+          if [ -n "$version" ]; then
+            echo "$name: pinned $version, latest $(mise latest "$package")"
+          fi
+        done
