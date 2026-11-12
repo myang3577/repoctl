@@ -8,10 +8,10 @@ each repository and for each language.
 The runner works for structlint and ruff. The other tools in the [design](docs/design.md)
 are not added yet.
 
-| Crate | Purpose | State |
-| --- | --- | --- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works |
-| [`repoctl`](crates/repoctl/README.md) | Runner that detects the languages of a repository and runs each check | Works for structlint and ruff. `--staged`, `hook install`, and the exception file work. Other tools are planned |
+| Crate                                       | Purpose                                                                    | State                                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works                                                                                                           |
+| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check      | Works for structlint and ruff. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Development
 

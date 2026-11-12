@@ -64,23 +64,23 @@ One run has these steps:
 
 The repository is a Cargo workspace with two crates.
 
-| Crate | Kind | Purpose |
-| --- | --- | --- |
+| Crate                                          | Kind               | Purpose                                                       |
+| ---------------------------------------------- | ------------------ | ------------------------------------------------------------- |
 | [`structlint`](../crates/structlint/README.md) | Library and binary | Structure limits for Rust, Python, JavaScript, and TypeScript |
-| `repoctl` | Binary | The runner. It uses structlint as a library |
+| `repoctl`                                      | Binary             | The runner. It uses structlint as a library                   |
 
 The `repoctl` crate has these modules:
 
-| Module | Responsibility |
-| --- | --- |
-| `cli` | Parses the command line |
-| `files` | Lists the files and removes generated and vendored files |
-| `tools` | The tool table, the language table, and the embedded config files |
-| `select` | Matches the files to the tools |
-| `config` | Checks, writes, and compares the generated config files |
-| `run` | Installs the tools, builds and runs each command, and captures its output |
-| `report` | Prints the headers, the output, and the summary |
-| `exceptions` | Reads and validates the project exception file |
+| Module       | Responsibility                                                            |
+| ------------ | ------------------------------------------------------------------------- |
+| `cli`        | Parses the command line                                                   |
+| `files`      | Lists the files and removes generated and vendored files                  |
+| `tools`      | The tool table, the language table, and the embedded config files         |
+| `select`     | Matches the files to the tools                                            |
+| `config`     | Checks, writes, and compares the generated config files                   |
+| `run`        | Installs the tools, builds and runs each command, and captures its output |
+| `report`     | Prints the headers, the output, and the summary                           |
+| `exceptions` | Reads and validates the project exception file                            |
 
 ## File discovery
 
@@ -474,6 +474,7 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 
    A new tool that reads a project file needs one of these two methods: a generated
    file, or a check of the project file.
+
 7. **Flags.** A tool without a config file gets its settings as flags in the `check`
    and `fix` commands of its entry. An editor does not see these flags, so a tool
    with a config file is preferred.
@@ -487,15 +488,15 @@ The file has a fixed schema. repoctl parses it with the `toml` crate into a `tom
 and converts the table to typed entries by hand. It does not use `serde` derive, because
 derive adds a crate with a license that the project does not allow. It rejects each
 unknown key, at the top level and in each entry. Each entry must have a `reason` that is
-not empty. A missing key, a wrong type, or a blank reason stops repoctl with exit status
-2. The message has the file, the entry, and the problem.
+not empty. A missing key, a wrong type, or a blank reason stops repoctl with exit
+status 2. The message has the file, the entry, and the problem.
 
-| Entry kind | Effect | Example from tft-ai |
-| --- | --- | --- |
-| `words` | Words that typos accepts | `dota`, and Riot IDs such as `DA_HerosEntrance18` |
-| `skip` | Paths that one tool does not get | `data/snapshots/` for typos, because it is raw third-party data |
-| `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident` |
-| `rules` | Stricter rules for one tool | Clippy `disallowed-types` for `HashMap`, for replay |
+| Entry kind | Effect                                 | Example from tft-ai                                             |
+| ---------- | -------------------------------------- | --------------------------------------------------------------- |
+| `words`    | Words that typos accepts               | `dota`, and Riot IDs such as `DA_HerosEntrance18`               |
+| `skip`     | Paths that one tool does not get       | `data/snapshots/` for typos, because it is raw third-party data |
+| `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident`                               |
+| `rules`    | Stricter rules for one tool            | Clippy `disallowed-types` for `HashMap`, for replay             |
 
 ```toml
 [[words]]
@@ -562,22 +563,22 @@ pass, and other values are a failure.
 
 Exit status of repoctl:
 
-| Status | Meaning |
-| --- | --- |
-| 0 | All selected tools passed |
-| 1 | At least one tool failed |
-| 2 | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a file that no language covers, a failed install, or an exception file that is not valid |
+| Status | Meaning                                                                                                                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | All selected tools passed                                                                                                                                                                                    |
+| 1      | At least one tool failed                                                                                                                                                                                     |
+| 2      | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a file that no language covers, a failed install, or an exception file that is not valid |
 
 ## Commands
 
-| Command | Effect |
-| --- | --- |
-| `repoctl check` | Runs the `check` command of each selected tool. Changes no file |
-| `repoctl check --staged` | The same, with the files of the next commit only |
-| `repoctl fix` | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check` |
-| `repoctl tools` | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`. The version of a built-in tool is `built in` |
-| `repoctl tools --all` | Lists each tool of the table, for scripts: `<name>`, and for a `Managed` tool `<name> <package> <version>` |
-| `repoctl hook install` | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci) |
+| Command                  | Effect                                                                                                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                                                                                          |
+| `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                         |
+| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check` |
+| `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`. The version of a built-in tool is `built in`         |
+| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, and for a `Managed` tool `<name> <package> <version>`                                                                               |
+| `repoctl hook install`   | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci)                                                                                                                    |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
 same file. The table puts formatters before linters, so a linter sees the formatted
@@ -617,6 +618,7 @@ code. A later version can run some fixers in parallel. See
   `hooks` directory if it is missing, and sets the mode `0o755` on Unix. If the file
   has the same content, the command changes nothing and exits with 0. If a different
   pre-commit hook exists, the command stops with exit status 2 and does not change it.
+
 - **CI:** runs `mise install`, then `repoctl check`. The same command runs locally and
   in CI.
 
@@ -626,29 +628,29 @@ The language table starts with these entries. Most tools come from tft-ai. oxfmt
 Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity check
 before it is added.
 
-| Category | Rust | Python | TypeScript, JavaScript | Markdown |
-| --- | --- | --- | --- | --- |
-| Format | rustfmt | ruff format | oxfmt | oxfmt |
-| Lint | Clippy | ruff | oxlint | markdownlint-cli2 |
-| Type check | Clippy | ty | tsc | Not applicable |
-| Dead code | Clippy | vulture | knip | Not applicable |
-| Unused dependencies | cargo-machete | deptry | knip | Not applicable |
-| Dependency audit | osv-scanner | osv-scanner | osv-scanner | Not applicable |
-| Structure | structlint | structlint | structlint | Not applicable |
+| Category            | Rust          | Python      | TypeScript, JavaScript | Markdown          |
+| ------------------- | ------------- | ----------- | ---------------------- | ----------------- |
+| Format              | rustfmt       | ruff format | oxfmt                  | oxfmt             |
+| Lint                | Clippy        | ruff        | oxlint                 | markdownlint-cli2 |
+| Type check          | Clippy        | ty          | tsc                    | Not applicable    |
+| Dead code           | Clippy        | vulture     | knip                   | Not applicable    |
+| Unused dependencies | cargo-machete | deptry      | knip                   | Not applicable    |
+| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | Not applicable    |
+| Structure           | structlint    | structlint  | structlint             | Not applicable    |
 
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
 duplicate code, and lychee for links. osv-scanner reads the lockfiles of all three
 languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
 advisory check is off, so that each advisory is reported one time.
 
-| Tool | Source |
-| --- | --- |
-| structlint | BuiltIn |
-| rustfmt, Clippy | Project |
-| ty | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
-| oxlint | Managed. Type-aware oxlint is Project |
-| tsc, knip | Project, with the setup path `node_modules` |
-| All other tools | Managed |
+| Tool            | Source                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------- |
+| structlint      | BuiltIn                                                                                |
+| rustfmt, Clippy | Project                                                                                |
+| ty              | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
+| oxlint          | Managed. Type-aware oxlint is Project                                                  |
+| tsc, knip       | Project, with the setup path `node_modules`                                            |
+| All other tools | Managed                                                                                |
 
 Other candidates: shellcheck and shfmt for shell, actionlint for GitHub workflows, and
 a YAML linter. oxfmt also formats YAML, TOML, and JSON.

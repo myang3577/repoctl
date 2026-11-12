@@ -6,14 +6,14 @@ that match the files, and runs them with fixed versions and fixed settings. See 
 
 ## Commands
 
-| Command | Effect |
-| --- | --- |
-| `repoctl check` | Runs the `check` command of each selected tool. Changes no file |
-| `repoctl check --staged` | The same, with the files of the next commit only |
-| `repoctl fix` | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check` |
-| `repoctl tools` | Lists the selected tools, their versions, and the files that selected them |
-| `repoctl tools --all` | Lists each tool of the table, one line for each tool |
-| `repoctl hook install` | Writes the pre-commit hook, which runs `repoctl check --staged` |
+| Command                  | Effect                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                    |
+| `repoctl check --staged` | The same, with the files of the next commit only                                                   |
+| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check` |
+| `repoctl tools`          | Lists the selected tools, their versions, and the files that selected them                         |
+| `repoctl tools --all`    | Lists each tool of the table, one line for each tool                                               |
+| `repoctl hook install`   | Writes the pre-commit hook, which runs `repoctl check --staged`                                    |
 
 Run repoctl in a Git repository. It uses the tracked files and the untracked files that
 Git does not ignore. Files that `.gitattributes` marks as `linguist-generated` or
@@ -35,7 +35,7 @@ Unknown keys are errors.
 ```toml
 [[skip]]
 tool = "ruff"
-path = "data/raw/"   # a trailing "/" means a directory
+path = "data/raw/" # a trailing "/" means a directory
 reason = "Raw third-party data"
 
 [[rules]]
@@ -54,10 +54,10 @@ reason = "Use subprocess.run"
 
 ## Tools
 
-| Tool | Source | Files |
-| --- | --- | --- |
-| structlint | Built in | Rust, Python, JavaScript, and TypeScript source |
-| ruff | mise, pinned version | Python |
+| Tool       | Source               | Files                                           |
+| ---------- | -------------------- | ----------------------------------------------- |
+| structlint | Built in             | Rust, Python, JavaScript, and TypeScript source |
+| ruff       | mise, pinned version | Python                                          |
 
 repoctl installs a tool from mise when a selected file needs it. It needs
 [mise](https://mise.jdx.dev/getting-started.html) on `PATH` for these tools.
@@ -74,10 +74,10 @@ subdirectory. Commit the generated files.
 Each run that fails or prints output has a header, `== <tool> (<N> files)`, followed by
 the output of the tool. A summary line for each selected tool ends the output.
 
-| Status | Meaning |
-| --- | --- |
-| 0 | All selected tools passed |
-| 1 | A tool failed, or a generated file is not up to date |
-| 2 | repoctl could not run: no Git repository, no mise, a failed install, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
+| Status | Meaning                                                                                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | All selected tools passed                                                                                                                                  |
+| 1      | A tool failed, or a generated file is not up to date                                                                                                       |
+| 2      | repoctl could not run: no Git repository, no mise, a failed install, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
 
 Messages of status 2 go to stderr. All other output goes to stdout.

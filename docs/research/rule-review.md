@@ -9,11 +9,11 @@ lines. structlint reported 0 problems.
 
 ## The limits bind
 
-| Measure | Result |
-| --- | --- |
-| Files of 450 to 499 lines (limit 500) | 29 of 494. 18 of them are tests |
-| Files of 490 to 499 lines | 11 |
-| Directories with exactly 15 entries (limit 15) | 9 of 96 |
+| Measure                                        | Result                          |
+| ---------------------------------------------- | ------------------------------- |
+| Files of 450 to 499 lines (limit 500)          | 29 of 494. 18 of them are tests |
+| Files of 490 to 499 lines                      | 11                              |
+| Directories with exactly 15 entries (limit 15) | 9 of 96                         |
 
 Files grow until they reach a limit, and then an agent splits them. This is the
 expected behavior.
@@ -22,13 +22,13 @@ expected behavior.
 
 An agent can get below a limit with an edit that does not improve the structure:
 
-| Method | Blocked now |
-| --- | --- |
-| Join lines | Yes. The formatters split them again |
-| Delete blank lines | Mostly. The formatters keep some blank lines |
-| Delete comments or doc comments | No |
-| Delete or merge tests | No |
-| Split a file into names such as `part_2.rs` | No |
+| Method                                      | Blocked now                                  |
+| ------------------------------------------- | -------------------------------------------- |
+| Join lines                                  | Yes. The formatters split them again         |
+| Delete blank lines                          | Mostly. The formatters keep some blank lines |
+| Delete comments or doc comments             | No                                           |
+| Delete or merge tests                       | No                                           |
+| Split a file into names such as `part_2.rs` | No                                           |
 
 The history of three files near the limit showed growth through feature commits and
 no trimming. Thus this is a risk, not a confirmed problem. The full history was not
@@ -60,13 +60,13 @@ of the 197 contain `# Errors` or `# Panics`.
 
 ## Changes from this review
 
-| Commit | Change |
-| --- | --- |
-| `a01e525` | The repository is a Cargo workspace. The lints are workspace lints |
-| `545aabb` | Each violated rule prints one `help:` line with the expected fix |
-| `c12c2af` | `comment-width` exempts a line that ends with a URL |
-| `e80c516` | Files with `linguist-generated` or `linguist-vendored` in `.gitattributes` are skipped |
-| `eebc191` | A Rust let chain counts as one run of `&&` |
-| `75d076d` | `.js`, `.mjs`, `.cjs`, and `.jsx` files are checked |
+| Commit    | Change                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `a01e525` | The repository is a Cargo workspace. The lints are workspace lints                                                |
+| `545aabb` | Each violated rule prints one `help:` line with the expected fix                                                  |
+| `c12c2af` | `comment-width` exempts a line that ends with a URL                                                               |
+| `e80c516` | Files with `linguist-generated` or `linguist-vendored` in `.gitattributes` are skipped                            |
+| `eebc191` | A Rust let chain counts as one run of `&&`                                                                        |
+| `75d076d` | `.js`, `.mjs`, `.cjs`, and `.jsx` files are checked                                                               |
 | `fd13f44` | A TypeScript `/** */` comment is a doc comment only before a declaration. A `describe` callback is not a function |
-| `db389c6` | The help text asks for a file name that describes the content |
+| `db389c6` | The help text asks for a file name that describes the content                                                     |
