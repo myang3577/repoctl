@@ -22,5 +22,7 @@ pub(super) const SYNTAX: Syntax = Syntax {
     comments: &["line_comment", "block_comment"],
     doc_prefixes: &["///", "//!", "/**", "/*!"],
     not_doc_prefixes: &["////", "/***", "/**/"],
+    doc_targets: &[],
+    suites: &[],
     docstrings: no_docstrings,
 };

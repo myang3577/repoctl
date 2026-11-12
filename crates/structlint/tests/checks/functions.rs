@@ -92,3 +92,56 @@ fn jsx_in_javascript_parses() -> TestResult {
     assert_eq!(rules("a.js", text)?, []);
     Ok(())
 }
+
+/// Returns a test file with one suite that has `tests` tests of `lines` code lines.
+fn suite(call: &str, tests: usize, lines: usize) -> String {
+    let body = repeat_lines("    g();", lines - 2);
+    let test = format!("  it('works', () => {{\n{body}  }});\n");
+    format!("{call}('unit', () => {{\n{}}});\n", test.repeat(tests))
+}
+
+#[test]
+fn suite_callbacks_are_not_functions() -> TestResult {
+    for call in [
+        "describe",
+        "describe.skip",
+        "test.describe",
+        "describe.each([1])",
+        "suite",
+    ] {
+        let text = suite(call, 3, 100);
+        assert_eq!(rules("a.test.ts", &text)?, [], "{call}");
+        let functions = structlint::measure_functions(Path::new("a.test.ts"), &text)?;
+        let lines: Vec<usize> = functions.iter().map(|f| f.line).collect();
+        assert_eq!(lines, [2, 102, 202], "{call}");
+    }
+    let nested = format!(
+        "describe('all', function () {{\n{}}});\n",
+        suite("describe", 2, 100)
+    );
+    assert_eq!(rules("a.test.js", &nested)?, []);
+    Ok(())
+}
+
+#[test]
+fn tests_in_a_suite_have_the_function_limits() -> TestResult {
+    let text = suite("describe", 2, 101);
+    assert_eq!(
+        rules("a.test.ts", &text)?,
+        [
+            (Rule::FunctionLength, Some(2)),
+            (Rule::FunctionLength, Some(103))
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn other_callbacks_are_functions() -> TestResult {
+    let text = suite("register", 2, 100);
+    assert_eq!(rules("a.ts", &text)?, [(Rule::FunctionLength, Some(1))]);
+    let wrapped = format!("(() => {{\n{}}})();\n", suite("describe", 2, 100));
+    let functions = structlint::measure_functions(Path::new("a.ts"), &wrapped)?;
+    assert_eq!(functions.len(), 1);
+    Ok(())
+}

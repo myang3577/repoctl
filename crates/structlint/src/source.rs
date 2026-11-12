@@ -78,7 +78,7 @@ impl<'a> Source<'a> {
     /// Returns functions that are not inside another function.
     pub(crate) fn outermost_functions(&self) -> Vec<Node<'_>> {
         let mut found = Vec::new();
-        collect_functions(self.tree.root_node(), self.syntax, &mut found);
+        collect_functions(self.tree.root_node(), self, &mut found);
         found
     }
 
@@ -142,20 +142,53 @@ fn collect_comments<'t>(node: Node<'t>, syntax: &Syntax, found: &mut Vec<Node<'t
     }
 }
 
-fn collect_functions<'t>(node: Node<'t>, syntax: &Syntax, found: &mut Vec<Node<'t>>) {
-    if syntax.functions.contains(&node.kind()) {
+fn collect_functions<'t>(node: Node<'t>, source: &Source<'_>, found: &mut Vec<Node<'t>>) {
+    if source.syntax.functions.contains(&node.kind()) && !is_suite(node, source) {
         found.push(node);
         return;
     }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
-        collect_functions(child, syntax, found);
+        collect_functions(child, source, found);
     }
+}
+
+/// Returns whether `function` is the callback of a test suite call. A suite only
+/// groups tests, so the functions inside it are measured, not the suite.
+fn is_suite(function: Node<'_>, source: &Source<'_>) -> bool {
+    let callee = function
+        .parent()
+        .filter(|arguments| arguments.kind() == "arguments")
+        .and_then(|arguments| arguments.parent())
+        .and_then(|call| call.child_by_field_name("function"))
+        .and_then(|callee| callee.utf8_text(source.text.as_bytes()).ok());
+    callee.is_some_and(|callee| {
+        callee
+            .split(|character: char| !character.is_alphanumeric() && character != '_')
+            .any(|word| source.syntax.suites.contains(&word))
+    })
 }
 
 fn is_doc(node: Node<'_>, text: &str, syntax: &Syntax) -> bool {
     node.utf8_text(text.as_bytes())
         .is_ok_and(|comment| syntax.is_doc_comment(comment))
+        && documents(node, syntax)
+}
+
+/// Returns whether a comment is at a position where it documents code: first in the
+/// file, or directly before a declaration.
+fn documents(comment: Node<'_>, syntax: &Syntax) -> bool {
+    if syntax.doc_targets.is_empty() {
+        return true;
+    }
+    let first_in_file = comment.prev_sibling().is_none()
+        && comment
+            .parent()
+            .is_some_and(|parent| parent.parent().is_none());
+    first_in_file
+        || comment
+            .next_named_sibling()
+            .is_some_and(|next| syntax.doc_targets.contains(&next.kind()))
 }
 
 /// Marks each row that has a character outside comments and docstrings.

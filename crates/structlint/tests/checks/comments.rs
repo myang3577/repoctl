@@ -144,3 +144,39 @@ fn wide_line_with_a_url_in_the_middle_fails() -> TestResult {
     assert_eq!(rules("a.rs", &text)?, [(Rule::CommentWidth, Some(1))]);
     Ok(())
 }
+
+/// Returns a `/** */` comment of `lines` lines, indented by `indent`.
+fn jsdoc(lines: usize, indent: &str) -> String {
+    let body = repeat_lines(&format!("{indent} * doc"), lines - 2);
+    format!("{indent}/**\n{body}{indent} */\n")
+}
+
+#[test]
+fn typescript_doc_prefix_before_a_statement_is_a_normal_comment() -> TestResult {
+    let call = format!("const a = 1;\n{}f(a);\n", jsdoc(4, ""));
+    assert_eq!(rules("a.ts", &call)?, [(Rule::CommentBlock, Some(2))]);
+    let inside = format!("function f() {{\n{}  return 1;\n}}\n", jsdoc(4, "  "));
+    assert_eq!(rules("a.ts", &inside)?, [(Rule::CommentBlock, Some(2))]);
+    let last = format!("const a = 1;\n{}", jsdoc(4, ""));
+    assert_eq!(rules("a.ts", &last)?, [(Rule::CommentBlock, Some(2))]);
+    Ok(())
+}
+
+#[test]
+fn typescript_doc_comments_before_declarations_and_members() -> TestResult {
+    let doc = jsdoc(10, "  ");
+    let texts = [
+        format!("{}function f() {{}}\n", jsdoc(10, "")),
+        format!("{}import a from 'a';\nf(a);\n", jsdoc(10, "")),
+        format!("class A {{\n{doc}  x = 1;\n{doc}  m() {{}}\n}}\n"),
+        format!("enum E {{\n{doc}  A,\n{doc}  B = 2,\n}}\n"),
+        format!("interface I {{\n{doc}  p: number;\n{doc}  m(): void;\n}}\n"),
+        format!("const o = {{\n{doc}  k: 1,\n}};\n"),
+    ];
+    for text in texts {
+        assert_eq!(rules("a.ts", &text)?, [], "{text}");
+    }
+    let class = format!("class A {{\n{doc}  x = 1;\n}}\n");
+    assert_eq!(rules("a.js", &class)?, []);
+    Ok(())
+}

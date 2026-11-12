@@ -27,11 +27,17 @@ Definitions:
   ends the block. Trailing comments count.
 - **Doc comment:** Rust `///`, `//!`, `/** */`, and `/*! */`; JavaScript and
   TypeScript `/** */`; and Python docstrings of modules, classes, and functions.
+  A JavaScript or TypeScript `/** */` comment is a doc comment only when it is first
+  in the file or directly before a declaration or a member. At other positions it is
+  a normal comment.
 - **Comment width:** a line that ends with a URL is exempt when the URL starts
   within the limit, because a URL cannot wrap.
 - **Code line:** a line with a character outside comments and docstrings.
 - **Function:** an outermost function or method. Nested functions and closures are
   measured as part of the function that contains them.
+- **Test suite:** the callback of a JavaScript or TypeScript call whose name has
+  `describe` or `suite`, such as `describe`, `describe.each`, and `test.describe`.
+  A suite is not a function. The functions inside it are measured.
 - **Cognitive complexity:** the definition in G. Ann Campbell's white paper
   [Cognitive Complexity](https://www.sonarsource.com/docs/CognitiveComplexity.pdf).
   Recursion is not counted, because a call cannot be resolved from syntax alone.

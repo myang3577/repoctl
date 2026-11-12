@@ -85,6 +85,11 @@ pub(crate) struct Syntax {
     pub(crate) doc_prefixes: Kinds,
     /// Comment prefixes that look like doc comments but are not.
     pub(crate) not_doc_prefixes: Kinds,
+    /// Kinds that a doc comment can document. A comment with a doc prefix that is not
+    /// directly before one of these is a normal comment. Empty if position has no effect.
+    pub(crate) doc_targets: Kinds,
+    /// Names of test suite calls, such as `describe`. Their callbacks are not functions.
+    pub(crate) suites: Kinds,
     /// Finds string literals that act as doc comments.
     pub(crate) docstrings: for<'t> fn(Node<'t>, &mut Vec<Node<'t>>),
 }
