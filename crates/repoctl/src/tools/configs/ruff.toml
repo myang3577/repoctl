@@ -1,0 +1,12 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+line-length = 100
+
+[lint]
+select = ["ALL"]
+# COM812 conflicts with the formatter. D203 and D213 conflict with D211 and D212.
+# CPY001: the project has no copyright header policy.
+ignore = ["COM812", "CPY001", "D203", "D213"]
+
+[lint.per-file-ignores]
+# pytest uses assert, and test files are not a package.
+"**/tests/**" = ["INP001", "S101"]

@@ -1,0 +1,105 @@
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use crate::run::{Job, Work, execute};
+
+fn git(index: usize, arguments: &[&str]) -> Job<'static> {
+    let mut argv = vec![OsString::from("git")];
+    argv.extend(arguments.iter().map(OsString::from));
+    Job {
+        selection: index,
+        detail: format!("job {index}"),
+        work: Work::Process {
+            argv,
+            directory: PathBuf::from("."),
+        },
+    }
+}
+
+#[test]
+fn exit_zero_passes_and_stdout_is_captured() {
+    let results = execute(vec![git(0, &["--version"])], 1).map_err(|e| e.to_string());
+    let results = results.unwrap_or_default();
+    assert!(results[0].outcome.passed);
+    assert!(String::from_utf8_lossy(&results[0].outcome.stdout).starts_with("git version"));
+    assert_eq!(results[0].outcome.stderr.len(), 0);
+}
+
+#[test]
+fn another_exit_status_fails_and_stderr_is_captured() {
+    let results = execute(vec![git(0, &["no-such-subcommand-of-repoctl"])], 1).unwrap_or_default();
+    assert!(!results[0].outcome.passed);
+    assert_eq!(results[0].outcome.stdout.len(), 0);
+    assert_ne!(results[0].outcome.stderr.len(), 0);
+}
+
+#[test]
+fn stdout_and_stderr_are_not_mixed() {
+    let results = execute(
+        vec![git(0, &["--version"]), git(1, &["--bad-option-of-repoctl"])],
+        2,
+    )
+    .unwrap_or_default();
+    assert_ne!(results[0].outcome.stdout.len(), 0);
+    assert_eq!(results[0].outcome.stderr.len(), 0);
+    assert_eq!(results[1].outcome.stdout.len(), 0);
+    assert_ne!(results[1].outcome.stderr.len(), 0);
+}
+
+#[test]
+fn results_keep_the_order_and_the_detail_of_the_jobs() {
+    let jobs: Vec<Job<'_>> = (0..6).map(|index| git(index, &["--version"])).collect();
+    let results = execute(jobs, 3).unwrap_or_default();
+    let details: Vec<&str> = results
+        .iter()
+        .map(|result| result.detail.as_str())
+        .collect();
+    assert_eq!(
+        details,
+        ["job 0", "job 1", "job 2", "job 3", "job 4", "job 5"]
+    );
+}
+
+#[test]
+fn a_program_that_does_not_start_is_an_error_of_repoctl() {
+    let job = Job {
+        selection: 0,
+        detail: String::new(),
+        work: Work::Process {
+            argv: vec![OsString::from("repoctl-no-such-program")],
+            directory: PathBuf::from("."),
+        },
+    };
+    let error = execute(vec![job], 1).err().map(|fatal| fatal.to_string());
+    assert!(error.is_some_and(|text| text.contains("cannot run repoctl-no-such-program")));
+}
+
+#[test]
+fn an_empty_command_is_an_error() {
+    let job = Job {
+        selection: 0,
+        detail: String::new(),
+        work: Work::Process {
+            argv: Vec::new(),
+            directory: PathBuf::from("."),
+        },
+    };
+    assert!(execute(vec![job], 1).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_signal_is_a_failure() {
+    let results = execute(vec![git(0, &[])], 1).unwrap_or_default();
+    drop(results);
+    let job = Job {
+        selection: 0,
+        detail: String::new(),
+        work: Work::Process {
+            argv: ["sh", "-c", "kill -9 $$"].map(OsString::from).to_vec(),
+            directory: PathBuf::from("."),
+        },
+    };
+    let results = execute(vec![job], 1).unwrap_or_default();
+    assert!(!results[0].outcome.passed);
+}
