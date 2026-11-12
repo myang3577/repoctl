@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::run::mise::{ensure_available, install, prepare};
+use crate::run::mise::{ensure_available, install, install_args, prepare};
 use crate::select::Selection;
 use crate::tools::fixtures::BASE;
 use crate::tools::{Setup, Source, Tool};
@@ -54,7 +54,11 @@ fn a_program_that_starts_is_available() {
 
 #[test]
 fn an_install_with_a_missing_program_is_a_problem() {
-    let problem = install("repoctl-no-such-program", &std::env::temp_dir(), "a", "1");
+    let problem = install(
+        "repoctl-no-such-program",
+        &std::env::temp_dir(),
+        &[("a", "1")],
+    );
     assert!(problem.is_some_and(|text| text.starts_with("cannot run repoctl-no-such-program")));
 }
 
@@ -184,4 +188,12 @@ fn a_missing_setup_path_and_a_missing_pin_are_reported_together() -> TestResult 
     assert!(text.contains("node_modules is missing"), "{text}");
     assert!(text.contains("does not pin `jq`"), "{text}");
     Ok(())
+}
+
+#[test]
+fn a_tool_is_installed_in_one_command_with_its_runtime_packages() {
+    assert_eq!(
+        install_args(&[("uv", "0.13.7"), ("pipx:vulture", "2.16")]),
+        ["install", "uv@0.13.7", "pipx:vulture@2.16"]
+    );
 }

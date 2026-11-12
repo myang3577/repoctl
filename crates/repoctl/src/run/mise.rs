@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,8 +19,9 @@ const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See 
 /// `mise x` cannot tell a failed install from a failed tool, and it runs a tool of the same
 /// name from `PATH` for a package that does not exist. Thus the install is a separate step.
 pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
-    let mut packages: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let mut runtimes: BTreeSet<(&str, &str)> = BTreeSet::new();
+    // Each tool with its runtime packages.
+    let mut packages: BTreeMap<Spec<'_>, Vec<Spec<'_>>> = BTreeMap::new();
+    let mut runtimes: BTreeSet<Spec<'_>> = BTreeSet::new();
     let mut projects = false;
     for selection in selections {
         match &selection.tool.source {
@@ -29,12 +30,12 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
                 version,
                 runtime,
             } => {
-                packages.insert((*package, *version));
-                runtimes.extend(
-                    runtime
-                        .iter()
-                        .map(|package| (package.name, package.version)),
-                );
+                let needed: Vec<Spec<'_>> = runtime
+                    .iter()
+                    .map(|package| (package.name, package.version))
+                    .collect();
+                runtimes.extend(needed.iter().copied());
+                packages.insert((*package, *version), needed);
             }
             Source::Project { .. } => projects = true,
             Source::BuiltIn(_) => {}
@@ -49,9 +50,18 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
         };
     }
     ensure_available("mise")?;
-    // The runtime packages come first: a `pipx:` tool needs uv to install.
-    let tools: Vec<(&str, &str)> = packages.difference(&runtimes).copied().collect();
-    let runtimes: Vec<(&str, &str)> = runtimes.into_iter().collect();
+    // The runtime packages come first, so that parallel installs do not race. Then each
+    // tool is installed with its runtime packages in one command: mise does not activate
+    // a runtime that no config names, and a `pipx:` tool needs uv to install.
+    let runtimes: Vec<Vec<Spec<'_>>> = runtimes.into_iter().map(|spec| vec![spec]).collect();
+    let tools: Vec<Vec<Spec<'_>>> = packages
+        .into_iter()
+        .filter(|(tool, _)| !runtimes.iter().any(|spec| spec[0] == *tool))
+        .map(|(tool, mut needed)| {
+            needed.push(tool);
+            needed
+        })
+        .collect();
     for step in [runtimes, tools] {
         let problems = install_all(&step);
         if !problems.is_empty() {
@@ -61,13 +71,16 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     check_projects(selections, root, missing)
 }
 
-/// Installs the packages in parallel. Returns the problems.
-fn install_all(packages: &[(&str, &str)]) -> Vec<String> {
+/// A package name and an exact version.
+type Spec<'a> = (&'a str, &'a str);
+
+/// Installs each group in parallel, a group in one command. Returns the problems.
+fn install_all(groups: &[Vec<Spec<'_>>]) -> Vec<String> {
     // The system temporary directory has no `mise.toml`, so a project config that is not
     // trusted cannot make the install fail.
     let directory = std::env::temp_dir();
-    pool::map(packages, pool::threads(), |(package, version)| {
-        install("mise", &directory, package, version)
+    pool::map(groups, pool::threads(), |group| {
+        install("mise", &directory, group)
     })
     .into_iter()
     .flatten()
@@ -147,22 +160,29 @@ pub(crate) fn ensure_available(program: &str) -> Result<()> {
         .map_err(|error| Fatal::one(format!("cannot run {program}: {error}. {INSTALL_HELP}")))
 }
 
-/// Installs one package. Returns the problem, if any.
-pub(crate) fn install(
-    program: &str,
-    directory: &Path,
-    package: &str,
-    version: &str,
-) -> Option<String> {
-    let name = format!("{package}@{version}");
+/// The arguments of `mise install` for the packages.
+pub(crate) fn install_args(packages: &[Spec<'_>]) -> Vec<String> {
+    let mut args = vec!["install".to_owned()];
+    args.extend(
+        packages
+            .iter()
+            .map(|(package, version)| format!("{package}@{version}")),
+    );
+    args
+}
+
+/// Installs the packages in one command. Returns the problem, if any.
+pub(crate) fn install(program: &str, directory: &Path, packages: &[Spec<'_>]) -> Option<String> {
+    let args = install_args(packages);
+    let names = args[1..].join(" ");
     match Command::new(program)
-        .args(["install", &name])
+        .args(&args)
         .current_dir(directory)
         .output()
     {
         Ok(output) if output.status.success() => None,
         Ok(output) => Some(format!(
-            "cannot install {name}:\n{}",
+            "cannot install {names}:\n{}",
             String::from_utf8_lossy(&output.stderr).trim_end()
         )),
         Err(error) => Some(format!("cannot run {program}: {error}")),
