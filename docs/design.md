@@ -28,6 +28,10 @@ The research behind this design is in `research/`:
    `repoctl check` reports what remains and changes no file.
 7. **All languages.** A new language or tool is a new table entry. The runner logic
    does not change.
+8. **Fail fast.** A missing tool, an unpinned toolchain, or a missing setup step stops
+   the run with exit status 2. repoctl never skips a check, because a skipped check
+   looks like a passed check. When there is a choice, repoctl requires more from the
+   project, not less.
 
 ## Overview
 
@@ -114,13 +118,16 @@ struct Tool {
     fix: Option<&'static [&'static str]>,
     /// The embedded config file and the flag that passes it, if the tool has one.
     config: Option<Config>,
+    /// Paths that must exist in the working directory before the tool runs.
+    setup: &'static [Setup],
 }
 
 enum Source {
     /// repoctl installs the tool through mise at this exact version.
     Managed { package: &'static str, version: &'static str },
     /// The project supplies the tool, such as Clippy from its Rust toolchain.
-    Project { install_hint: &'static str },
+    /// `toolchain` is the mise tool that the project's mise.toml must pin, such as "rust".
+    Project { toolchain: &'static str, install_hint: &'static str },
     /// The tool runs inside repoctl, such as structlint.
     BuiltIn,
 }
@@ -139,6 +146,13 @@ struct Config {
     file_name: &'static str,
     /// The flag before the path, such as "--config".
     flag: &'static str,
+}
+
+struct Setup {
+    /// A path relative to the working directory, such as "node_modules".
+    path: &'static str,
+    /// The step that creates the path, such as "Run the package install".
+    hint: &'static str,
 }
 ```
 
@@ -162,6 +176,7 @@ Tool {
         file_name: "ruff.toml",
         flag: "--config",
     }),
+    setup: &[],
 }
 ```
 
@@ -213,9 +228,36 @@ repoctl runs a `Project` tool through `mise x -- <command>`, with no tool argume
 mise then uses the `mise.toml` of the project, so the project decides the version.
 For example, `mise x -- cargo clippy` uses the Rust version of the project.
 
-If the executable is missing, repoctl stops with exit status 2 and prints
-`install_hint`. It does not skip the tool, because a skipped check looks like a
-passed check.
+The project must pin `toolchain` in its own `mise.toml`. A tool on `PATH` with no pin
+is not accepted, because its version can differ on each machine. Before the run,
+repoctl checks the pin in the working directory:
+
+```text
+mise ls --current --json <toolchain>
+```
+
+The pin is valid when the result has an entry whose `source.path` is a `mise.toml`
+inside the repository. The result is `[]` when nothing pins the tool. A pin in the
+global mise config of the user is not accepted. If the pin is not valid, repoctl stops
+with exit status 2 and prints `install_hint`.
+
+When the pin is valid and the toolchain is not installed, `mise x --` installs it
+first. mise does this because its `exec_auto_install` setting is on by default.
+
+These were tested: with `jq = "1.7"` in a `mise.toml` and jq not installed,
+`mise x -- jq --version` installed jq 1.7 and ran it. `mise ls --current --json rust`
+printed `[]` in a directory with no Rust pin. `mise current rust` is not usable for
+this check, because it exits with status 0 when nothing pins the tool.
+
+### Setup paths
+
+Some tools need a step of the project before they can run. For example, tsc needs
+`node_modules`, and ty needs the virtual environment `.venv`. repoctl does not run
+these steps, because each project owns its own setup.
+
+Before a tool runs, repoctl checks that each `setup` path exists in the working
+directory. If a path is missing, repoctl stops with exit status 2 and prints the
+`hint` of that path.
 
 ### Built-in tools
 
@@ -319,7 +361,7 @@ Exit status of repoctl:
 | --- | --- |
 | 0 | All selected tools passed |
 | 1 | At least one tool failed |
-| 2 | repoctl could not run: no Git repository, no mise, a missing project tool, a failed install, or an exception file that is not valid |
+| 2 | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a failed install, or an exception file that is not valid |
 
 ## Commands
 
@@ -372,9 +414,9 @@ it is added.
 | Rust | rustfmt, Clippy | Project |
 | Rust | cargo-deny, cargo-machete | Managed |
 | Python | ruff, vulture | Managed |
-| Python | ty | Project |
+| Python | ty | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
 | TypeScript, JavaScript | oxfmt, oxlint | Managed. Type-aware oxlint is Project |
-| TypeScript, JavaScript | tsc, knip | Project |
+| TypeScript, JavaScript | tsc, knip | Project, with the setup path `node_modules` |
 | Markdown | markdownlint-cli2, lychee | Managed |
 
 Other candidates: shellcheck and shfmt for shell, taplo for TOML, actionlint for
