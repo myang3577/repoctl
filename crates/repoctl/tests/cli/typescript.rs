@@ -26,7 +26,7 @@ const TSCONFIG: &str = r#"{
 }
 "#;
 
-fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+pub(super) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     let mut files = vec![
         (".gitignore", GITIGNORE),
         ("mise.toml", MISE),
@@ -39,7 +39,7 @@ fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
 }
 
 /// Runs the package install of the project with the pinned node.
-fn install(directory: &Path) -> TestResult {
+pub(super) fn install(directory: &Path) -> TestResult {
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)
@@ -236,6 +236,8 @@ fn knip_reports_an_unused_file_under_its_header() -> TestResult {
         dir.path(),
         &[("src/unused.ts", "export const unused = 1;\n")],
     )?;
+    let generated = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(generated.status.code(), Some(1));
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
     assert!(out.contains("== knip (.)\n"), "{out}");

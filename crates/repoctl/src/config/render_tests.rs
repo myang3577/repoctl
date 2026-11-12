@@ -184,9 +184,15 @@ fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
         directories: Vec::new(),
         arguments: Vec::new(),
     }];
-    assert_eq!(check_drift(dir.path(), &selections, &rendered).len(), 1);
+    assert_eq!(
+        check_drift(dir.path(), &selections, &rendered, &[]).len(),
+        1
+    );
     std::fs::write(dir.path().join("demo.toml"), &rendered["demo"])?;
-    assert_eq!(check_drift(dir.path(), &selections, &rendered).len(), 0);
+    assert_eq!(
+        check_drift(dir.path(), &selections, &rendered, &[]).len(),
+        0
+    );
     Ok(())
 }
 

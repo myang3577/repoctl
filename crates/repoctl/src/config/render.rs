@@ -16,6 +16,9 @@ pub(super) fn render(
     exceptions: &Exceptions,
 ) -> Result<String> {
     let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
+    if tool.name == "knip" {
+        return super::knip::render(&rules);
+    }
     let extended = match tool.extension {
         Some(Extension::Words) => !exceptions.words.is_empty(),
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),

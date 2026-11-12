@@ -162,7 +162,7 @@ pub(super) const KNIP: Tool = Tool {
         "knip.config.js",
         "package.json:knip",
     ],
-    rule_keys: &[],
+    rule_keys: &["entry", "ignoreBinaries"],
     extension: None,
     project_check: None,
     fails_on_output: false,
