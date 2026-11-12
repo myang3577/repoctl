@@ -1,6 +1,7 @@
 //! The entries of the tool table, in files by content.
 
 mod general;
+mod go;
 mod markdown;
 mod python;
 mod rust;
@@ -12,13 +13,18 @@ use super::Tool;
 pub(crate) const TOOLS: &[Tool] = &[
     rust::RUSTFMT,
     markdown::OXFMT,
+    go::GOFMT,
     python::RUFF_FORMAT,
     rust::CLIPPY,
     typescript::OXLINT,
+    go::GOLANGCI_LINT,
+    go::DEADCODE,
     rust::CARGO_MACHETE,
     rust::CARGO_DENY,
     general::OSV_SCANNER,
     typescript::TSC,
+    go::GO_VET,
+    go::GO_MOD_TIDY,
     typescript::KNIP,
     markdown::MARKDOWNLINT,
     python::RUFF,

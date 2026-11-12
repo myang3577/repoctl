@@ -14,6 +14,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
         "**/package-lock.json",
         "**/pnpm-lock.yaml",
         "**/bun.lock",
+        "**/go.mod",
     ],
     scope: Scope::Files,
     prefix: "",
@@ -38,7 +39,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[
         "**/*.rs", "**/*.py", "**/*.pyi", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts",
-        "**/*.mts", "**/*.cts", "**/*.tsx",
+        "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.go",
     ],
     scope: Scope::Files,
     prefix: "",
@@ -139,7 +140,7 @@ pub(super) const JSCPD: Tool = Tool {
     },
     globs: &[
         "**/*.rs", "**/*.py", "**/*.pyi", "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js",
-        "**/*.mjs", "**/*.cjs", "**/*.jsx",
+        "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.go",
     ],
     scope: Scope::Whole,
     prefix: "",

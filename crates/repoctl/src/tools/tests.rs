@@ -148,3 +148,29 @@ fn the_globs_of_a_tool_include_the_globs_of_its_language() {
         }
     }
 }
+
+#[test]
+fn a_go_package_has_go_in_its_runtime() {
+    for tool in TOOLS {
+        if let Source::Managed {
+            package, runtime, ..
+        } = &tool.source
+            && package.starts_with("go:")
+        {
+            assert!(
+                runtime.iter().any(|package| package.name == "go"),
+                "{}",
+                tool.name
+            );
+        }
+    }
+}
+
+#[test]
+fn only_a_check_without_a_fix_fails_on_output() {
+    for tool in TOOLS {
+        if tool.fails_on_output {
+            assert!(tool.fix.is_none(), "{}", tool.name);
+        }
+    }
+}

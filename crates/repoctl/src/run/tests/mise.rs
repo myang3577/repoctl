@@ -54,7 +54,13 @@ fn a_program_that_starts_is_available() {
 
 #[test]
 fn an_install_with_a_missing_program_is_a_problem() {
-    let problem = install("repoctl-no-such-program", &std::env::temp_dir(), "a", "1");
+    let problem = install(
+        "repoctl-no-such-program",
+        &std::env::temp_dir(),
+        "a",
+        "1",
+        &[],
+    );
     assert!(problem.is_some_and(|text| text.starts_with("cannot run repoctl-no-such-program")));
 }
 

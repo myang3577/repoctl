@@ -111,3 +111,26 @@ fn a_signal_is_a_failure() {
     let results = execute(vec![job], 1).unwrap_or_default();
     assert!(!results[0].outcome.passed);
 }
+
+fn with_output_rule(arguments: &[&str], fails_on_output: bool) -> Job<'static> {
+    let mut job = git(0, arguments);
+    if let Work::Process {
+        fails_on_output: flag,
+        ..
+    } = &mut job.work
+    {
+        *flag = fails_on_output;
+    }
+    job
+}
+
+#[test]
+fn output_on_stdout_is_a_failure_only_when_the_tool_says_so() {
+    let run = |arguments: &[&str], rule: bool| {
+        let results = execute(vec![with_output_rule(arguments, rule)], 1).unwrap_or_default();
+        results[0].outcome.passed
+    };
+    assert!(run(&["--version"], false));
+    assert!(!run(&["--version"], true));
+    assert!(run(&["check-ref-format", "refs/heads/a"], true));
+}

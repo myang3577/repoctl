@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -6,7 +6,7 @@ use super::pin::{self, Check};
 use super::{pool, setup};
 use crate::error::{Fatal, Result};
 use crate::select::Selection;
-use crate::tools::{Scope, Source};
+use crate::tools::{Package, Scope, Source};
 
 const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See \
                             https://mise.jdx.dev/getting-started.html";
@@ -19,7 +19,7 @@ const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See 
 /// `mise x` cannot tell a failed install from a failed tool, and it runs a tool of the same
 /// name from `PATH` for a package that does not exist. Thus the install is a separate step.
 pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
-    let mut packages: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut packages: BTreeMap<(&str, &str), &[Package]> = BTreeMap::new();
     let mut runtimes: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut projects = false;
     for selection in selections {
@@ -29,7 +29,7 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
                 version,
                 runtime,
             } => {
-                packages.insert((*package, *version));
+                packages.insert((*package, *version), runtime);
                 runtimes.extend(
                     runtime
                         .iter()
@@ -49,10 +49,27 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
         };
     }
     ensure_available("mise")?;
-    // The runtime packages come first: a `pipx:` tool needs uv to install.
-    let tools: Vec<(&str, &str)> = packages.difference(&runtimes).copied().collect();
-    let runtimes: Vec<(&str, &str)> = runtimes.into_iter().collect();
-    for step in [runtimes, tools] {
+    // The runtime packages come first: a `pipx:` tool needs uv to install. Each tool is
+    // installed together with its runtime packages, because a `go:` tool finds `go` only
+    // when it is in the same install.
+    let tools: Vec<Install<'_>> = packages
+        .iter()
+        .filter(|(key, _)| !runtimes.contains(key))
+        .map(|((package, version), runtime)| Install {
+            package,
+            version,
+            runtime,
+        })
+        .collect();
+    let first: Vec<Install<'_>> = runtimes
+        .iter()
+        .map(|(package, version)| Install {
+            package,
+            version,
+            runtime: &[],
+        })
+        .collect();
+    for step in [first, tools] {
         let problems = install_all(&step);
         if !problems.is_empty() {
             return Err(Fatal(problems));
@@ -61,13 +78,26 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     check_projects(selections, root, missing)
 }
 
+/// One install: a package and the runtime packages that the install command names too.
+struct Install<'a> {
+    package: &'a str,
+    version: &'a str,
+    runtime: &'a [Package],
+}
+
 /// Installs the packages in parallel. Returns the problems.
-fn install_all(packages: &[(&str, &str)]) -> Vec<String> {
+fn install_all(packages: &[Install<'_>]) -> Vec<String> {
     // The system temporary directory has no `mise.toml`, so a project config that is not
     // trusted cannot make the install fail.
     let directory = std::env::temp_dir();
-    pool::map(packages, pool::threads(), |(package, version)| {
-        install("mise", &directory, package, version)
+    pool::map(packages, pool::threads(), |install| {
+        self::install(
+            "mise",
+            &directory,
+            install.package,
+            install.version,
+            install.runtime,
+        )
     })
     .into_iter()
     .flatten()
@@ -153,10 +183,17 @@ pub(crate) fn install(
     directory: &Path,
     package: &str,
     version: &str,
+    runtime: &[Package],
 ) -> Option<String> {
     let name = format!("{package}@{version}");
     match Command::new(program)
-        .args(["install", &name])
+        .arg("install")
+        .args(
+            runtime
+                .iter()
+                .map(|package| format!("{}@{}", package.name, package.version)),
+        )
+        .arg(&name)
         .current_dir(directory)
         .output()
     {

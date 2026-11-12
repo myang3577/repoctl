@@ -121,7 +121,8 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
                 .envs(env.iter().map(|(name, value)| (name, value)))
                 .output()
                 .map(|output| Outcome {
-                    passed: output.status.success() && !(*fails_on_output && !output.stdout.is_empty()),
+                    passed: output.status.success()
+                        && !(*fails_on_output && !output.stdout.is_empty()),
                     stdout: output.stdout,
                     stderr: output.stderr,
                 })

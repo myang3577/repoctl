@@ -48,6 +48,7 @@ pub(super) const RUFF_FORMAT: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    fails_on_output: false,
 };
 
 pub(super) const RUFF: Tool = Tool {
@@ -70,9 +71,9 @@ pub(super) const RUFF: Tool = Tool {
     ],
     extension: None,
     project_check: None,
-    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    fails_on_output: false,
 };
 
 /// ty is a 0.0.x release: its rules and its output can change between versions.
@@ -104,6 +105,7 @@ pub(super) const TY: Tool = Tool {
         hint: "Create the virtual environment of the project, such as with `uv sync`.",
     }],
     optional_paths: &[],
+    fails_on_output: false,
 };
 
 pub(super) const VULTURE: Tool = Tool {
@@ -129,6 +131,7 @@ pub(super) const VULTURE: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    fails_on_output: false,
 };
 
 /// deptry gives wrong results without the project environment, and it has no option for
@@ -179,4 +182,5 @@ pub(super) const DEPTRY: Tool = Tool {
         hint: "Run `uv lock`.",
     }],
     optional_paths: &["src"],
+    fails_on_output: false,
 };
