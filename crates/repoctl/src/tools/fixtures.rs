@@ -7,6 +7,7 @@ pub(crate) const BASE: Tool = Tool {
     name: "demo",
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
+    setup: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[],

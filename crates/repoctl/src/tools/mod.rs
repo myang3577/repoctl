@@ -46,6 +46,16 @@ pub(crate) struct Tool {
     pub(crate) extension: Option<Extension>,
     /// A check of a project file that repoctl cannot generate, if any.
     pub(crate) project_check: Option<ProjectCheck>,
+    /// Paths that must exist in the working directory before the tool runs.
+    pub(crate) setup: &'static [Setup],
+}
+
+/// A path that a step of the project creates, and that a tool needs.
+pub(crate) struct Setup {
+    /// A path relative to the working directory, such as "`node_modules`".
+    pub(crate) path: &'static str,
+    /// The step that creates the path, such as "Run the package install".
+    pub(crate) hint: &'static str,
 }
 
 /// How a tool gets its files.
@@ -67,6 +77,11 @@ pub(crate) enum Markers {
     /// The roots of Cargo projects: a `Cargo.toml` with a `[workspace]` table, or a
     /// `Cargo.toml` that has no workspace above it.
     CargoRoot,
+    /// The roots of Node packages: a `package.json` that has no `package.json` in a parent
+    /// directory. A workspace is one root, and its packages are not roots.
+    PackageRoot,
+    /// Each directory that has a file with this name, such as `tsconfig.json`.
+    FileName(&'static str),
 }
 
 /// An exception kind that changes the generated config of a tool.
@@ -83,6 +98,8 @@ pub(crate) enum Extension {
 pub(crate) enum ProjectCheck {
     /// The `[workspace.lints]` or `[lints]` table of each Cargo project.
     CargoLints,
+    /// The compiler options of each `tsconfig.json` directory, from `tsc --showConfig`.
+    TsConfig,
 }
 
 /// Where the executable of a tool comes from.
@@ -131,6 +148,15 @@ pub(crate) struct Config {
     pub(crate) path: &'static str,
     /// How the tool gets the file.
     pub(crate) pass: ConfigPass,
+}
+
+impl Config {
+    /// Returns true when the file is JSON, with or without comments.
+    pub(crate) fn is_json(&self) -> bool {
+        std::path::Path::new(self.path)
+            .extension()
+            .is_some_and(|extension| extension == "json" || extension == "jsonc")
+    }
 }
 
 /// How a tool gets its generated config file.

@@ -6,6 +6,7 @@ mod jobs;
 mod mise;
 mod pin;
 mod pool;
+mod setup;
 
 #[cfg(test)]
 mod tests;

@@ -14,6 +14,8 @@ pub(super) fn directories(
 ) -> Result<Vec<PathBuf>> {
     match markers {
         Markers::CargoRoot => cargo_roots(files, root),
+        Markers::PackageRoot => Ok(package_roots(files)),
+        Markers::FileName(name) => Ok(with_file_name(files, name)),
     }
 }
 
@@ -50,4 +52,27 @@ fn cargo_roots(files: &[PathBuf], root: &Path) -> Result<Vec<PathBuf>> {
                     .any(|workspace| directory != workspace && directory.starts_with(workspace))
         })
         .collect())
+}
+
+/// Each directory that has a file with the given name, in the order of the file list
+/// without duplicates.
+fn with_file_name(files: &[PathBuf], name: &str) -> Vec<PathBuf> {
+    let found: BTreeSet<PathBuf> = files
+        .iter()
+        .filter(|file| file.file_name().is_some_and(|found| found == name))
+        .map(|file| parent(file))
+        .collect();
+    found.into_iter().collect()
+}
+
+/// A `package.json` is a root when no `package.json` in a parent directory is in the list.
+fn package_roots(files: &[PathBuf]) -> Vec<PathBuf> {
+    let all = with_file_name(files, "package.json");
+    all.iter()
+        .filter(|directory| {
+            !all.iter()
+                .any(|other| *directory != other && directory.starts_with(other))
+        })
+        .cloned()
+        .collect()
 }

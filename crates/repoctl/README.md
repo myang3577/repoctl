@@ -61,26 +61,38 @@ reason = "Use subprocess.run"
 - `licenses` adds a license that cargo-deny accepts: `[[licenses]]` with `license` and
   `reason`. A license that the base list has is an error.
 
+The keys of `rules` for oxlint are `rules.eslint/no-restricted-imports`,
+`rules.eslint/no-restricted-globals`, and `rules.typescript/no-restricted-types`. The value is
+the complete setting of the rule, such as `["error", { paths = [...] }]`. A key can be set
+one time.
+
 A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
 `rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.
 
 ## Tools
 
-| Tool              | Source                          | Files                                           |
-| ----------------- | ------------------------------- | ----------------------------------------------- |
-| rustfmt           | The Rust pin of the project     | Rust                                            |
-| Clippy            | The Rust pin of the project     | Each Cargo root                                 |
-| cargo-machete     | mise, pinned version            | Each Cargo root                                 |
-| cargo-deny        | mise, pinned version            | Each Cargo root. Licenses, bans, and sources    |
-| osv-scanner       | mise, pinned version            | Lock files. Needs the network                   |
-| oxfmt             | mise, pinned version            | Markdown                                        |
-| markdownlint-cli2 | mise, pinned version, with Node | Markdown                                        |
-| structlint        | Built in                        | Rust, Python, JavaScript, and TypeScript source |
-| ruff              | mise, pinned version            | Python                                          |
-| typos             | mise, pinned version            | All files                                       |
-| gitleaks          | mise, pinned version            | All files, one run for each file                |
-| jscpd             | mise, pinned version, with Node | Source files, one run for all files             |
-| lychee            | mise, pinned version            | Markdown. Offline                               |
+| Tool              | Source                                       | Files                                           |
+| ----------------- | -------------------------------------------- | ----------------------------------------------- |
+| rustfmt           | The Rust pin of the project                  | Rust                                            |
+| Clippy            | The Rust pin of the project                  | Each Cargo root                                 |
+| cargo-machete     | mise, pinned version                         | Each Cargo root                                 |
+| cargo-deny        | mise, pinned version                         | Each Cargo root. Licenses, bans, and sources    |
+| osv-scanner       | mise, pinned version                         | Lock files. Needs the network                   |
+| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript            |
+| oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules     |
+| tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`           |
+| knip              | The Node pin of the project                  | Each Node package root                          |
+| markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                        |
+| structlint        | Built in                                     | Rust, Python, JavaScript, and TypeScript source |
+| ruff              | mise, pinned version                         | Python                                          |
+| typos             | mise, pinned version                         | All files                                       |
+| gitleaks          | mise, pinned version                         | All files, one run for each file                |
+| jscpd             | mise, pinned version, with Node              | Source files, one run for all files             |
+| lychee            | mise, pinned version                         | Markdown. Offline                               |
+
+tsc and knip need `node_modules` in their directory, and `typescript` and `knip` in the
+project. Without `node_modules`, repoctl stops with exit status 2 and prints the step. repoctl
+checks that each `tsconfig.json` has the compiler options of repoctl, such as `strict`.
 
 A `Project` tool, such as rustfmt and Clippy, needs a `mise.toml` in the repository that
 pins the toolchain. If the pin is missing, repoctl stops with exit status 2 and prints

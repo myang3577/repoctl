@@ -3,9 +3,12 @@
 mod merge;
 mod others;
 mod render;
+mod render_json;
 
 #[cfg(test)]
 mod extension_tests;
+#[cfg(test)]
+mod render_json_tests;
 #[cfg(test)]
 mod render_tests;
 #[cfg(test)]

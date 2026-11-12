@@ -13,7 +13,10 @@ pub(super) const OXFMT: Tool = Tool {
         version: "0.78.0",
         runtime: &[],
     },
-    globs: &["**/*.md"],
+    globs: &[
+        "**/*.md", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts", "**/*.mts",
+        "**/*.cts", "**/*.tsx",
+    ],
     scope: Scope::Files,
     prefix: "",
     check: &["oxfmt", "--check", CONFIG],
@@ -33,6 +36,7 @@ pub(super) const OXFMT: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    setup: &[],
 };
 
 pub(super) const MARKDOWNLINT: Tool = Tool {
@@ -68,4 +72,5 @@ pub(super) const MARKDOWNLINT: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    setup: &[],
 };

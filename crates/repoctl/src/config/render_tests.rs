@@ -4,7 +4,7 @@ use super::{check_drift, render_all};
 use crate::exceptions::{Exceptions, Rule};
 use crate::select::Selection;
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
-use crate::tools::{TOOLS, Tool};
+use crate::tools::{Config, TOOLS, Tool};
 
 const EMBEDDED: &str = "# repoctl generates this file.\n\
                         line-length = 100\n\
@@ -26,13 +26,21 @@ const TOOL: Tool = Tool {
     ..BASE
 };
 
-fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
+pub(super) fn rule_of(
+    tool: &str,
+    key: &str,
+    value: &str,
+) -> Result<Rule, Box<dyn std::error::Error>> {
     let table: Table = format!("value = {value}").parse()?;
     Ok(Rule {
-        tool: "demo".to_owned(),
+        tool: tool.to_owned(),
         key: key.to_owned(),
         value: table["value"].clone(),
     })
+}
+
+fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
+    rule_of("demo", key, value)
 }
 
 fn render(rules: Vec<Rule>) -> Result<String, String> {
@@ -195,8 +203,14 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
             };
             let rendered = render_all(TOOLS, &exceptions).map_err(|e| e.to_string())?;
             let text = &rendered[tool.name];
-            assert!(text.parse::<Table>().is_ok(), "{key}");
-            assert!(text.starts_with("# repoctl generates this file."), "{key}");
+            let json = tool.config.as_ref().is_some_and(Config::is_json);
+            if json {
+                assert!(super::render_json::parse(text).is_ok(), "{key}");
+                assert!(text.starts_with("// repoctl generates this file."), "{key}");
+            } else {
+                assert!(text.parse::<Table>().is_ok(), "{key}");
+                assert!(text.starts_with("# repoctl generates this file."), "{key}");
+            }
         }
     }
     Ok(())

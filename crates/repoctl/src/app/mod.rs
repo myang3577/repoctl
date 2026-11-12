@@ -12,9 +12,10 @@ use crate::error::Result;
 use crate::exceptions::{self, Exceptions};
 use crate::select::{Selection, select};
 use crate::tools::{
-    Coverage, LANGUAGES, Language, Scope, Source, TOOLS, Tool, check_covered, detected,
+    Coverage, LANGUAGES, Language, ProjectCheck, Scope, Source, TOOLS, Tool, check_covered,
+    detected,
 };
-use crate::{config, files, hook, lints, report, run};
+use crate::{config, files, hook, lints, report, run, tsconfig};
 
 /// Runs the command in `args` and returns the exit status. Output goes to `out`.
 pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
@@ -156,8 +157,10 @@ fn check(
     };
     run::prepare(selections, root)?;
     for selection in selections {
-        if selection.tool.project_check.is_some() {
-            problems.extend(lints::check(root, selection)?);
+        match selection.tool.project_check {
+            Some(ProjectCheck::CargoLints) => problems.extend(lints::check(root, selection)?),
+            Some(ProjectCheck::TsConfig) => problems.extend(tsconfig::check(root, selection)?),
+            None => {}
         }
     }
     let jobs = run::jobs(selections, run::Mode::Check, root, &files, run::limit())?;
