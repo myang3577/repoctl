@@ -544,17 +544,23 @@ a YAML linter. oxfmt also formats YAML, TOML, and JSON.
 
 ## Plan
 
-1. Change the structlint `file-length` rule to count code lines only. Then deleting a
-   comment or a blank line does not make a file shorter.
-2. Add the `repoctl` crate with file discovery, selection, `check`, the report, and
-   structlint as a built-in tool.
-3. Add ruff as the first `Managed` tool.
-4. Add `fix`, `--staged`, and `hook install`.
-5. Add the exception file.
-6. Add the tools of each language, one language in each pull request. Start from the
-   settings in tft-ai.
-7. Add the release workflow and publish the first release.
-8. Move tft-ai and poe-ai to repoctl, one repository at a time.
+Each step is one pull request. The pull requests form a stack in this order.
+
+1. The structlint `file-length` rule counts code lines only.
+2. The `repoctl` crate: file discovery, selection, `check`, `tools`, `fix`, the report,
+   structlint as a built-in tool, `Managed` and `Project` tools, generated config files,
+   ruff as the first tool, and `task deps:update`.
+3. `check --staged`, `hook install`, the exception file, and the release workflow.
+4. The tools for all files (typos, gitleaks, jscpd, lychee), the Rust tools, the Markdown
+   tools, the language table, and the check for files that no language covers.
+5. The TypeScript and JavaScript tools.
+6. The Python tools.
+7. The root README lists the tools of each language.
+
+Two later steps are not in this stack, and each is also one pull request:
+
+1. Publish the first release.
+2. Move tft-ai and poe-ai to repoctl, one repository at a time.
 
 ## Risks
 
