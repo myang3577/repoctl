@@ -27,15 +27,16 @@ const SECOND: Tool = Tool {
 };
 
 fn selections() -> Vec<Selection<'static>> {
-    [&FIRST, &SECOND]
-        .into_iter()
-        .map(|tool| Selection {
-            tool,
-            files: Vec::new(),
-            matched: Vec::new(),
+    let mut selections = Vec::new();
+    for tool in [&FIRST, &SECOND] {
+        selections.push(Selection {
             directories: Vec::new(),
-        })
-        .collect()
+            matched: Vec::new(),
+            files: Vec::new(),
+            tool,
+        });
+    }
+    selections
 }
 
 fn rule(tool: &str, key: &str) -> Result<Rule, Box<dyn std::error::Error>> {

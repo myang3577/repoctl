@@ -84,7 +84,10 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 | knip              | The Node pin of the project                  | Each Node package root                          |
 | markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                        |
 | structlint        | Built in                                     | Rust, Python, JavaScript, and TypeScript source |
-| ruff              | mise, pinned version                         | Python                                          |
+| ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                |
+| ty                | mise, pinned version                         | Each directory with a `pyproject.toml`          |
+| vulture           | mise, pinned version, with uv                | Python, one run for all files                   |
+| deptry            | The uv pin of the project                    | Each directory with a `pyproject.toml`          |
 | typos             | mise, pinned version                         | All files                                       |
 | gitleaks          | mise, pinned version                         | All files, one run for each file                |
 | jscpd             | mise, pinned version, with Node              | Source files, one run for all files             |
@@ -93,6 +96,10 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 tsc and knip need `node_modules` in their directory, and `typescript` and `knip` in the
 project. Without `node_modules`, repoctl stops with exit status 2 and prints the step. repoctl
 checks that each `tsconfig.json` has the compiler options of repoctl, such as `strict`.
+
+ty needs `.venv` and deptry needs `uv.lock` in their directory. Without them, repoctl stops
+with exit status 2 and prints the step. deptry runs as `uv run --locked --with deptry==<version>`,
+so it syncs `.venv` and can build the project. ty is a 0.0.x release.
 
 A `Project` tool, such as rustfmt and Clippy, needs a `mise.toml` in the repository that
 pins the toolchain. If the pin is missing, repoctl stops with exit status 2 and prints
