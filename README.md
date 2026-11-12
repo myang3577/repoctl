@@ -13,6 +13,46 @@ tools, the TypeScript and JavaScript tools, the Python tools, and the Go tools.
 | [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Go, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                                 |
 | [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check          | Works for structlint, the tools for all files, and the Rust, Markdown, TypeScript, JavaScript, Python, and Go tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
+## Tools
+
+repoctl selects the tools from the languages of the files in a repository. The tool table
+is in `crates/repoctl/src/tools/table/`. The language table is in
+`crates/repoctl/src/tools/languages.rs`.
+
+Run `repoctl tools` to see the tools that a repository selects. Run `repoctl tools --all`
+to see each tool of the table.
+
+The settings of the tools are in `crates/repoctl/src/tools/configs/`. `repoctl fix` writes
+them to the repository as generated config files.
+
+### Tools for each language
+
+"Project" means that the tool comes from the project toolchain, and not from repoctl.
+The project pins its version. For deptry, repoctl pins the version in the command.
+
+| Category            | Rust                | TypeScript and JavaScript               | Python                      | Markdown                                           |
+| ------------------- | ------------------- | --------------------------------------- | --------------------------- | -------------------------------------------------- |
+| Format              | rustfmt (Project)   | oxfmt 0.78.0                            | ruff format 0.17.4          | oxfmt 0.78.0                                       |
+| Lint                | Clippy (Project)    | oxlint 1.93.0, oxlint-tsgolint 7.0.2006 | ruff 0.17.4                 | markdownlint-cli2 0.24.0                           |
+| Type check          | Clippy (Project)    | tsc (Project)                           | ty 0.0.101                  | Not applicable: Markdown has no code               |
+| Dead code           | Clippy (Project)    | knip (Project)                          | vulture 2.16                | Not applicable: Markdown has no code               |
+| Unused dependencies | cargo-machete 0.9.2 | knip (Project)                          | deptry 0.25.1 (Project, uv) | Not applicable: no dependencies                    |
+| Dependency audit    | osv-scanner 2.7.1   | osv-scanner 2.7.1                       | osv-scanner 2.7.1           | Not applicable: no dependencies                    |
+| Structure           | structlint          | structlint                              | structlint                  | Not applicable: structlint checks source code only |
+
+cargo-deny 0.20.2 also checks Rust licenses, banned crates, and crate sources.
+
+structlint is built into repoctl, so it has no version.
+
+### Tools for all files
+
+| Tool     | Purpose        | Version |
+| -------- | -------------- | ------- |
+| typos    | Spelling       | 1.52.2  |
+| gitleaks | Secrets        | 8.30.1  |
+| jscpd    | Duplicate code | 5.4.3   |
+| lychee   | Links          | 0.24.2  |
+
 ## Development
 
 Install the tools with `mise install`, then run all checks:
