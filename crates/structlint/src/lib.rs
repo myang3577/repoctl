@@ -29,18 +29,68 @@ use source::Source;
 pub fn check_paths(roots: &[PathBuf]) -> Result<Vec<Diagnostic>, Error> {
     let files = discover::source_files(roots)?;
     let mut diagnostics = Vec::new();
-    for (path, language) in &files {
-        let text = std::fs::read_to_string(path).map_err(|source| Error::Read {
-            path: path.clone(),
-            source,
-        })?;
-        let source = Source::parse(&text, *language)?;
-        checks::check_file(path, &source, &LIMITS, &mut diagnostics);
-    }
+    check_each(
+        files
+            .iter()
+            .map(|(path, language)| (path.as_path(), path.as_path(), *language)),
+        &mut diagnostics,
+    )?;
     let paths: Vec<&Path> = files.iter().map(|(path, _)| path.as_path()).collect();
     checks::directory_size::check(roots, &paths, &LIMITS, &mut diagnostics);
     diagnostics.sort();
     Ok(diagnostics)
+}
+
+/// Checks the supported source files in `files`, and returns sorted diagnostics.
+///
+/// All paths are relative to `root`, and so are the paths of the diagnostics. A path
+/// with an unsupported extension is skipped. The `directory-size` rule runs on each
+/// directory that contains a path of `files`, and it counts the entries in `all_files`.
+///
+/// # Errors
+///
+/// Returns an error when a file cannot be read or parsed.
+pub fn check_files(
+    root: &Path,
+    files: &[PathBuf],
+    all_files: &[PathBuf],
+) -> Result<Vec<Diagnostic>, Error> {
+    let mut diagnostics = Vec::new();
+    let full_paths: Vec<(PathBuf, &Path, Language)> = files
+        .iter()
+        .filter_map(|path| Some((root.join(path), path.as_path(), Language::from_path(path)?)))
+        .collect();
+    check_each(
+        full_paths
+            .iter()
+            .map(|(full, path, language)| (full.as_path(), *path, *language)),
+        &mut diagnostics,
+    )?;
+    let changed: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let supported: Vec<&Path> = all_files
+        .iter()
+        .filter(|path| Language::from_path(path).is_some())
+        .map(PathBuf::as_path)
+        .collect();
+    checks::directory_size::check_changed(&changed, &supported, &LIMITS, &mut diagnostics);
+    diagnostics.sort();
+    Ok(diagnostics)
+}
+
+/// Reads, parses, and checks each `(path to read, path to show, language)` entry.
+fn check_each<'a>(
+    files: impl IntoIterator<Item = (&'a Path, &'a Path, Language)>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<(), Error> {
+    for (read, shown, language) in files {
+        let text = std::fs::read_to_string(read).map_err(|source| Error::Read {
+            path: read.to_path_buf(),
+            source,
+        })?;
+        let source = Source::parse(&text, language)?;
+        checks::check_file(shown, &source, &LIMITS, diagnostics);
+    }
+    Ok(())
 }
 
 /// Checks the text of one file. The extension of `path` selects the language.
