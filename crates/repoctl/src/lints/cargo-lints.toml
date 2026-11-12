@@ -1,0 +1,21 @@
+# The lint levels that repoctl requires in each Cargo project, in the layout of the
+# `[workspace.lints]` table. A project can set a higher level. A group needs the same priority.
+[rust]
+missing_docs = "deny"
+unreachable_pub = "deny"
+unsafe_code = "forbid"
+unused_qualifications = "deny"
+
+[clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+expect_used = "deny"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"

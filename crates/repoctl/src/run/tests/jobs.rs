@@ -1,44 +1,65 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::run::{Mode, Work, jobs};
+use crate::run::{Job, Mode, Work, jobs as try_jobs};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, CONFIG, Config, Source, Tool};
+use crate::tools::{BuiltIn, CONFIG, Config, ConfigPass, Scope, Source, Tool};
 
 const MANAGED: Tool = Tool {
     name: "demo",
     source: Source::Managed {
         package: "demo-package",
         version: "1.2.3",
+        runtime: &[],
     },
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &["demo", "check", CONFIG, "--quiet"],
     fix: Some(&["demo", "fix", CONFIG]),
     config: Some(Config {
         content: "",
         path: "demo.toml",
-        flag: "--config",
+        pass: ConfigPass::Flag("--config"),
     }),
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: None,
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
+
+/// The jobs, or none when the list is not valid.
+fn jobs<'a>(
+    selections: &'a [Selection<'a>],
+    mode: Mode,
+    root: &'a Path,
+    all_files: &'a [PathBuf],
+    limit: usize,
+) -> Vec<Job<'a>> {
+    try_jobs(selections, mode, root, all_files, limit).unwrap_or_default()
+}
 
 fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
     Selection {
         tool,
         files: names.iter().map(PathBuf::from).collect(),
         matched: Vec::new(),
+        directories: Vec::new(),
     }
 }
 

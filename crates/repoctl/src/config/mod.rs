@@ -29,8 +29,7 @@ pub(crate) fn render_all(tools: &[Tool], exceptions: &Exceptions) -> Result<Rend
     let mut rendered = Rendered::new();
     for tool in tools {
         let Some(config) = &tool.config else { continue };
-        let rules: Vec<_> = exceptions.rules_of(tool.name).collect();
-        rendered.insert(tool.name, lf(&render::render(tool, config, &rules)?));
+        rendered.insert(tool.name, lf(&render::render(tool, config, exceptions)?));
     }
     Ok(rendered)
 }
@@ -44,20 +43,18 @@ pub(crate) fn check_drift(
 ) -> Vec<String> {
     let mut problems = Vec::new();
     for selection in selections {
-        let Some(config) = &selection.tool.config else {
-            continue;
-        };
         let name = selection.tool.name;
-        match fs::read_to_string(root.join(config.path)) {
-            Ok(text) if lf(&text) == rendered[name] => {}
-            Ok(_) => problems.push(format!(
-                "{} differs from the generated file of {name}. Run `repoctl fix`.",
-                config.path
-            )),
-            Err(_) => problems.push(format!(
-                "{} is missing. It is the generated file of {name}. Run `repoctl fix`.",
-                config.path
-            )),
+        for path in selection.config_files() {
+            let shown = path.display();
+            match fs::read_to_string(root.join(&path)) {
+                Ok(text) if lf(&text) == rendered[name] => {}
+                Ok(_) => problems.push(format!(
+                    "{shown} differs from the generated file of {name}. Run `repoctl fix`."
+                )),
+                Err(_) => problems.push(format!(
+                    "{shown} is missing. It is the generated file of {name}. Run `repoctl fix`."
+                )),
+            }
         }
     }
     problems
@@ -66,11 +63,10 @@ pub(crate) fn check_drift(
 /// Writes the generated file of each selected tool that has one.
 pub(crate) fn write(root: &Path, selections: &[Selection<'_>], rendered: &Rendered) -> Result<()> {
     for selection in selections {
-        let Some(config) = &selection.tool.config else {
-            continue;
-        };
-        fs::write(root.join(config.path), &rendered[selection.tool.name])
-            .map_err(|error| Fatal::one(format!("cannot write {}: {error}", config.path)))?;
+        for path in selection.config_files() {
+            fs::write(root.join(&path), &rendered[selection.tool.name])
+                .map_err(|error| Fatal::one(format!("cannot write {}: {error}", path.display())))?;
+        }
     }
     Ok(())
 }

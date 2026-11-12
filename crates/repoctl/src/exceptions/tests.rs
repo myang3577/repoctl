@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{Exceptions, FILE, Rule, Skip, load, validate};
-use crate::tools::{Config, Source, Tool};
+use crate::tools::{Config, ConfigPass, Scope, Source, Tool};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -11,17 +11,22 @@ const TOOL: Tool = Tool {
     source: Source::Managed {
         package: "demo",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: Some(Config {
         content: "",
         path: "demo.toml",
-        flag: "--config",
+        pass: ConfigPass::Flag("--config"),
     }),
     others: &[],
     rule_keys: &["a.b"],
+    extension: None,
+    project_check: None,
 };
 
 fn loaded(text: &str) -> Result<Exceptions, String> {
@@ -81,9 +86,9 @@ fn invalid_toml_names_the_file_and_the_line() {
 #[test]
 fn unknown_keys_are_errors_with_their_names() {
     let text = problem(loaded(
-        "words = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",
+        "other = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",
     ));
-    assert!(text.contains("unknown key `words`"), "{text}");
+    assert!(text.contains("unknown key `other`"), "{text}");
     assert!(
         text.contains("[[skip]] entry 1: unknown key `extra`"),
         "{text}"
@@ -124,6 +129,8 @@ fn an_entry_kind_must_be_an_array_of_tables() {
 
 fn skip(tool: &str, path: &str) -> Exceptions {
     Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: vec![Skip {
             tool: tool.to_owned(),
             path: path.to_owned(),
@@ -134,6 +141,8 @@ fn skip(tool: &str, path: &str) -> Exceptions {
 
 fn rule(tool: &str, key: &str) -> Exceptions {
     Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules: vec![Rule {
             tool: tool.to_owned(),
@@ -192,6 +201,8 @@ fn a_rule_needs_a_known_tool_and_an_allowed_key() {
 fn a_tool_without_allowed_keys_says_none() {
     let tool = Tool {
         rule_keys: &[],
+        extension: None,
+        project_check: None,
         ..TOOL
     };
     let text = validate(&rule("demo", "a.b"), &[tool], &[])

@@ -1,0 +1,7 @@
+{
+  "format": ["javascript", "jsx", "python", "rust", "tsx", "typescript"],
+  "minTokens": 50,
+  "threshold": 0,
+  "exitCode": 1,
+  "reporters": ["console"]
+}

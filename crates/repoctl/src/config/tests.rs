@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::select::Selection;
-use crate::tools::{Config, Source, Tool};
+use crate::tools::{Config, ConfigPass, Scope, Source, Tool};
 
 use super::{Rendered, check_drift, check_others, render_all, write};
 use crate::exceptions::Exceptions;
@@ -14,17 +14,22 @@ const TOOL: Tool = Tool {
     source: Source::Managed {
         package: "demo",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: Some(Config {
         content: "# repoctl generates this file.\na = 1\n",
         path: "demo.toml",
-        flag: "--config",
+        pass: ConfigPass::Flag("--config"),
     }),
     others: &["demo.toml", ".demo.toml", "pyproject.toml:tool.demo"],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 fn rendered(tool: &Tool) -> Rendered {
@@ -36,6 +41,7 @@ fn selection(tool: &Tool) -> Vec<Selection<'_>> {
         tool,
         files: Vec::new(),
         matched: Vec::new(),
+        directories: Vec::new(),
     }]
 }
 
@@ -207,7 +213,7 @@ fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResul
         config: Some(Config {
             content: "# repoctl generates this file.\r\na = 1\r\n",
             path: "demo.toml",
-            flag: "--config",
+            pass: ConfigPass::Flag("--config"),
         }),
         ..TOOL
     };

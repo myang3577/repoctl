@@ -3,7 +3,7 @@ use toml::Table;
 use super::{check_drift, render_all};
 use crate::exceptions::{Exceptions, Rule};
 use crate::select::Selection;
-use crate::tools::{Config, Source, TOOLS, Tool};
+use crate::tools::{Config, ConfigPass, Scope, Source, TOOLS, Tool};
 
 const EMBEDDED: &str = "# repoctl generates this file.\n\
                         line-length = 100\n\
@@ -17,14 +17,17 @@ const TOOL: Tool = Tool {
     source: Source::Managed {
         package: "demo",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: Some(Config {
         content: EMBEDDED,
         path: "demo.toml",
-        flag: "--config",
+        pass: ConfigPass::Flag("--config"),
     }),
     others: &[],
     rule_keys: &[
@@ -34,6 +37,8 @@ const TOOL: Tool = Tool {
         "line-length",
         "lint",
     ],
+    extension: None,
+    project_check: None,
 };
 
 fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
@@ -47,6 +52,8 @@ fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
 
 fn render(rules: Vec<Rule>) -> Result<String, String> {
     let exceptions = Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules,
     };
@@ -130,9 +137,11 @@ fn a_key_of_the_embedded_config_is_an_error() -> TestResult {
 }
 
 #[test]
-fn a_key_without_a_table_path_is_an_error() -> TestResult {
-    let error = render(vec![rule("top", "1")?]).err();
-    assert!(error.is_some_and(|text| text.contains("no table path")));
+fn a_top_level_key_goes_before_the_first_table() -> TestResult {
+    let text = render(vec![rule("top", "1")?])?;
+    let parsed: Table = text.parse()?;
+    assert_eq!(parsed["top"].as_integer(), Some(1));
+    assert!(text.find("top = 1") < text.find('['), "{text}");
     Ok(())
 }
 
@@ -157,11 +166,13 @@ fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
         config: Some(Config {
             content: "# repoctl generates this file.\n[lint.banned]\nx = 1\n",
             path: "demo.toml",
-            flag: "--config",
+            pass: ConfigPass::Flag("--config"),
         }),
         ..TOOL
     };
     let exceptions = Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules: vec![rule("lint.banned.y", "1")?],
     };
@@ -174,6 +185,8 @@ fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
 fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
     let dir = tempfile::tempdir()?;
     let exceptions = Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules: vec![rule("extra.banned", "[\"a\"]")?],
     };
@@ -183,6 +196,7 @@ fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
         tool: &TOOL,
         files: Vec::new(),
         matched: Vec::new(),
+        directories: Vec::new(),
     }];
     assert_eq!(check_drift(dir.path(), &selections, &rendered).len(), 1);
     std::fs::write(dir.path().join("demo.toml"), &rendered["demo"])?;
@@ -195,6 +209,8 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
     for tool in TOOLS {
         for key in tool.rule_keys {
             let exceptions = Exceptions {
+                words: Vec::new(),
+                licenses: Vec::new(),
                 skips: Vec::new(),
                 rules: vec![Rule {
                     tool: tool.name.to_owned(),
@@ -217,11 +233,13 @@ fn the_rendered_content_has_lf_line_endings() -> TestResult {
         config: Some(Config {
             content: "# repoctl generates this file.\r\na = 1\r\n",
             path: "demo.toml",
-            flag: "--config",
+            pass: ConfigPass::Flag("--config"),
         }),
         ..TOOL
     };
     let exceptions = Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules: vec![rule("extra.banned", "[1]")?],
     };

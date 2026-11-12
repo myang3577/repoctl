@@ -7,6 +7,7 @@ mod error;
 mod exceptions;
 mod files;
 mod hook;
+mod lints;
 mod report;
 mod run;
 mod select;

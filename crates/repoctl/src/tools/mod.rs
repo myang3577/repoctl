@@ -1,10 +1,12 @@
 //! The tool table.
 
+mod languages;
 mod table;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use languages::{Coverage, LANGUAGES, Language, check_covered, detected};
 pub(crate) use table::TOOLS;
 
 /// The placeholder in a command that repoctl replaces with the config flag and path.
@@ -18,6 +20,11 @@ pub(crate) struct Tool {
     pub(crate) source: Source,
     /// Files that select the tool and that it checks, such as "**/*.py".
     pub(crate) globs: &'static [&'static str],
+    /// How the tool gets its files.
+    pub(crate) scope: Scope,
+    /// Text before each file argument. markdownlint-cli2 reads each argument as a glob,
+    /// and the prefix `:` makes it a literal path. Empty for other tools.
+    pub(crate) prefix: &'static str,
     /// The check command. It must not change files. The files follow the command.
     pub(crate) check: &'static [&'static str],
     /// The fix command, or None if the tool cannot fix.
@@ -31,6 +38,47 @@ pub(crate) struct Tool {
     /// The dotted keys of the generated config that the exception file can set with a
     /// `rules` entry. Only keys that make the tool stricter are here.
     pub(crate) rule_keys: &'static [&'static str],
+    /// The exception kind that adds entries to the generated config, if any.
+    pub(crate) extension: Option<Extension>,
+    /// A check of a project file that repoctl cannot generate, if any.
+    pub(crate) project_check: Option<ProjectCheck>,
+}
+
+/// How a tool gets its files.
+pub(crate) enum Scope {
+    /// repoctl appends the matching files to the command, in batches.
+    Files,
+    /// The tool runs one time for each matching file, with one file argument.
+    EachFile,
+    /// The tool runs one time with all matching files of the repository, also with
+    /// `--staged`. It finds problems only inside one run, such as clones of code.
+    Whole,
+    /// The tool runs one time in each marker directory, with no file arguments. The
+    /// globs of the tool say which files inside a marker directory concern it.
+    Directory { markers: Markers },
+}
+
+/// The directories that a `Directory` tool runs in.
+pub(crate) enum Markers {
+    /// The roots of Cargo projects: a `Cargo.toml` with a `[workspace]` table, or a
+    /// `Cargo.toml` that has no workspace above it.
+    CargoRoot,
+}
+
+/// An exception kind that changes the generated config of a tool.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Extension {
+    /// `words` entries become accepted words and identifiers.
+    Words,
+    /// `licenses` entries become allowed licenses.
+    Licenses,
+}
+
+/// A check of a project file for the settings of repoctl.
+#[derive(Clone, Copy)]
+pub(crate) enum ProjectCheck {
+    /// The `[workspace.lints]` or `[lints]` table of each Cargo project.
+    CargoLints,
 }
 
 /// Where the executable of a tool comes from.
@@ -41,9 +89,26 @@ pub(crate) enum Source {
         package: &'static str,
         /// The exact version.
         version: &'static str,
+        /// Packages that the tool needs at run time, such as `node` for an `npm:` tool.
+        runtime: &'static [Package],
+    },
+    /// The project supplies the tool, such as Clippy from its Rust toolchain.
+    Project {
+        /// The mise tool that the `mise.toml` of the project must pin, such as "rust".
+        toolchain: &'static str,
+        /// The step that fixes a missing pin.
+        install_hint: &'static str,
+        /// The command that prints the version, such as `cargo clippy --version`.
+        version: &'static [&'static str],
     },
     /// The tool runs inside repoctl.
     BuiltIn(BuiltIn),
+}
+
+/// A package that mise installs.
+pub(crate) struct Package {
+    pub(crate) name: &'static str,
+    pub(crate) version: &'static str,
 }
 
 /// A tool that runs inside repoctl.
@@ -60,6 +125,15 @@ pub(crate) struct Config {
     /// The path in the working directory where the tool finds the file, such as
     /// "ruff.toml".
     pub(crate) path: &'static str,
-    /// The flag before the path, such as "--config".
-    pub(crate) flag: &'static str,
+    /// How the tool gets the file.
+    pub(crate) pass: ConfigPass,
+}
+
+/// How a tool gets its generated config file.
+pub(crate) enum ConfigPass {
+    /// The flag before the path, such as "--config". It replaces `CONFIG`.
+    Flag(&'static str),
+    /// The environment variable that holds the directory of the file, such as
+    /// "CLIPPY_CONF_DIR". Clippy has no config flag.
+    Env(&'static str),
 }

@@ -1,0 +1,7 @@
+// repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+{
+  "config": {
+    "default": true,
+    "line-length": { "line_length": 100, "tables": false, "code_blocks": false }
+  }
+}

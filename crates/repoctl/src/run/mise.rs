@@ -1,28 +1,43 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::pin::{self, Check};
 use super::pool;
 use crate::error::{Fatal, Result};
 use crate::select::Selection;
-use crate::tools::Source;
+use crate::tools::{Scope, Source};
 
 const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See \
                             https://mise.jdx.dev/getting-started.html";
 
-/// Checks that mise starts, and installs each `Managed` tool of the selections. All
-/// problems are reported together. `mise x` cannot tell a failed install from a failed
-/// tool, and it runs a tool of the same name from `PATH` for a package that does not
-/// exist. Thus the install is a separate step.
-pub(crate) fn prepare(selections: &[Selection<'_>]) -> Result<()> {
-    let packages: BTreeSet<(&str, &str)> = selections
-        .iter()
-        .filter_map(|selection| match &selection.tool.source {
-            Source::Managed { package, version } => Some((*package, *version)),
-            Source::BuiltIn(_) => None,
-        })
-        .collect();
-    if packages.is_empty() {
+/// Checks that mise starts, installs each `Managed` tool of the selections with its
+/// runtime packages, and checks the pin and the version of each `Project` tool. All
+/// problems of one step are reported together. `mise x` cannot tell a failed install from
+/// a failed tool, and it runs a tool of the same name from `PATH` for a package that does
+/// not exist. Thus the install is a separate step.
+pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
+    let mut packages: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut projects = false;
+    for selection in selections {
+        match &selection.tool.source {
+            Source::Managed {
+                package,
+                version,
+                runtime,
+            } => {
+                packages.insert((*package, *version));
+                packages.extend(
+                    runtime
+                        .iter()
+                        .map(|package| (package.name, package.version)),
+                );
+            }
+            Source::Project { .. } => projects = true,
+            Source::BuiltIn(_) => {}
+        }
+    }
+    if packages.is_empty() && !projects {
         return Ok(());
     }
     ensure_available("mise")?;
@@ -36,6 +51,66 @@ pub(crate) fn prepare(selections: &[Selection<'_>]) -> Result<()> {
     .into_iter()
     .flatten()
     .collect();
+    if !problems.is_empty() {
+        return Err(Fatal(problems));
+    }
+    check_projects(selections, root)
+}
+
+/// The working directories of a selection.
+fn directories(selection: &Selection<'_>, root: &Path) -> Vec<PathBuf> {
+    match selection.tool.scope {
+        Scope::Directory { .. } => selection
+            .directories
+            .iter()
+            .map(|directory| root.join(directory))
+            .collect(),
+        _ => vec![root.to_path_buf()],
+    }
+}
+
+/// The pin check runs one time for each toolchain and directory, and the version check one
+/// time for each version command and directory.
+fn check_projects(selections: &[Selection<'_>], root: &Path) -> Result<()> {
+    let mut checks: Vec<Check> = Vec::new();
+    for selection in selections {
+        let Source::Project {
+            toolchain,
+            install_hint,
+            version,
+        } = &selection.tool.source
+        else {
+            continue;
+        };
+        for directory in directories(selection, root) {
+            checks.push(Check {
+                directory,
+                toolchain: *toolchain,
+                install_hint: *install_hint,
+                version: *version,
+            });
+        }
+    }
+    let mut seen = BTreeSet::new();
+    checks.retain(|check| seen.insert((check.directory.clone(), check.toolchain, check.version)));
+    let mut pinned = BTreeSet::new();
+    let pins: Vec<&Check> = checks
+        .iter()
+        .filter(|check| pinned.insert((check.directory.clone(), check.toolchain)))
+        .collect();
+    let problems: Vec<String> = pool::map(&pins, pool::threads(), |check| {
+        pin::pin_problem(check, root)
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    if !problems.is_empty() {
+        return Err(Fatal(problems));
+    }
+    let problems: Vec<String> = pool::map(&checks, pool::threads(), pin::version_problem)
+        .into_iter()
+        .flatten()
+        .collect();
     if problems.is_empty() {
         Ok(())
     } else {

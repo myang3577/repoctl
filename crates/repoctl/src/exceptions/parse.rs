@@ -23,6 +23,20 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
                     exceptions.rules.extend(rule(&label, entry, &mut problems));
                 }
             }
+            "words" => {
+                for (label, entry) in entries(key, value, &mut problems) {
+                    exceptions
+                        .words
+                        .extend(named(&label, entry, "word", &mut problems));
+                }
+            }
+            "licenses" => {
+                for (label, entry) in entries(key, value, &mut problems) {
+                    exceptions
+                        .licenses
+                        .extend(named(&label, entry, "license", &mut problems));
+                }
+            }
             other => problems.push(format!("{FILE}: unknown key `{other}`")),
         }
     }
@@ -63,6 +77,14 @@ fn skip(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Skip> 
         tool: tool?,
         path: non_empty(label, "path", path?, problems)?,
     })
+}
+
+/// An entry with one name key and a reason: a word or a license.
+fn named(label: &str, entry: &Entry, key: &str, problems: &mut Vec<String>) -> Option<String> {
+    unknown_keys(label, entry, &[key, "reason"], problems);
+    let name = string(label, entry, key, problems);
+    reason(label, entry, problems);
+    non_empty(label, key, name?, problems)
 }
 
 fn rule(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Rule> {

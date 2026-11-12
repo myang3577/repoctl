@@ -14,15 +14,14 @@ pub(crate) fn check_others(
     let mut problems = Vec::new();
     for selection in selections {
         let tool = selection.tool;
-        let generated = tool.config.as_ref().map(|config| Path::new(config.path));
+        let generated = selection.config_files();
         for entry in tool.others {
             let (name, table) = match entry.split_once(':') {
                 Some((name, table)) => (name, Some(table)),
                 None => (*entry, None),
             };
             for file in files {
-                if file.file_name().is_some_and(|found| found == name)
-                    && Some(file.as_path()) != generated
+                if file.file_name().is_some_and(|found| found == name) && !generated.contains(file)
                 {
                     problems.extend(check_file(root, file, tool.name, table));
                 }
@@ -44,17 +43,41 @@ fn check_file(root: &Path, file: &Path, tool: &str, table: Option<&str>) -> Opti
         Ok(text) => text,
         Err(error) => return Some(format!("cannot read {shown}: {error}")),
     };
-    let Ok(parsed) = text.parse::<toml::Table>() else {
+    let json = file
+        .extension()
+        .is_some_and(|extension| extension == "json");
+    let found = if json {
+        serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .map(|parsed| has_key(&parsed, table))
+    } else {
+        text.parse::<toml::Table>()
+            .ok()
+            .map(|parsed| has_table(&parsed, table))
+    };
+    let Some(found) = found else {
         return Some(format!(
-            "{shown} is not valid TOML, so repoctl cannot check it for settings of {tool}."
+            "{shown} is not valid {}, so repoctl cannot check it for settings of {tool}.",
+            if json { "JSON" } else { "TOML" }
         ));
     };
-    has_table(&parsed, table).then(|| {
+    found.then(|| {
         format!(
             "{shown} has the table `{table}`, which is a config of {tool}. Remove it. The \
              settings of repoctl are in the generated file."
         )
     })
+}
+
+fn has_key(root: &serde_json::Value, path: &str) -> bool {
+    let mut value = root;
+    for key in path.split('.') {
+        match value.get(key) {
+            Some(inner) => value = inner,
+            None => return false,
+        }
+    }
+    true
 }
 
 fn has_table(root: &toml::Table, path: &str) -> bool {

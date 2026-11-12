@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use super::{Exceptions, FILE};
 use crate::error::{Fatal, Result};
-use crate::tools::Tool;
+use crate::tools::{Scope, Tool};
 
 /// Checks the entries against the tool table and the file list of the repository.
 /// `files` is the full list, not a staged list.
@@ -10,8 +10,15 @@ pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf
     let mut problems = Vec::new();
     for skip in &exceptions.skips {
         let shown = format!("{FILE}: [[skip]] {} {}", skip.tool, skip.path);
-        if !tools.iter().any(|tool| tool.name == skip.tool) {
+        let Some(tool) = tools.iter().find(|tool| tool.name == skip.tool) else {
             problems.push(format!("{shown}: unknown tool `{}`", skip.tool));
+            continue;
+        };
+        if matches!(tool.scope, Scope::Directory { .. }) {
+            problems.push(format!(
+                "{shown}: {} runs in directories and has no file list, so it cannot skip a path",
+                tool.name
+            ));
         } else if !files.iter().any(|file| skip.covers(file)) {
             let hint = if skip.path.ends_with('/') {
                 ""
@@ -34,6 +41,18 @@ pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf
                 tool.name,
                 if allowed.is_empty() { "none" } else { &allowed }
             ));
+        }
+    }
+    for (kind, names) in [
+        ("word", &exceptions.words),
+        ("license", &exceptions.licenses),
+    ] {
+        for (index, name) in names.iter().enumerate() {
+            if names[..index].contains(name) {
+                problems.push(format!(
+                    "{FILE}: [[{kind}s]] {name}: the entry is there two times"
+                ));
+            }
         }
     }
     if problems.is_empty() {

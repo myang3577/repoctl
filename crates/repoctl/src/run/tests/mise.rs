@@ -1,18 +1,22 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::run::mise::{ensure_available, install, prepare};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, Source, Tool};
+use crate::tools::{BuiltIn, Scope, Source, Tool};
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: None,
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 const MISSING: Tool = Tool {
@@ -20,13 +24,18 @@ const MISSING: Tool = Tool {
     source: Source::Managed {
         package: "repoctl-no-such-package",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &[],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: None,
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 fn selection(tool: &Tool) -> Selection<'_> {
@@ -34,12 +43,13 @@ fn selection(tool: &Tool) -> Selection<'_> {
         tool,
         files: vec![PathBuf::from("a.py")],
         matched: Vec::new(),
+        directories: Vec::new(),
     }
 }
 
 #[test]
 fn built_in_tools_need_no_mise() {
-    assert!(prepare(&[selection(&BUILT_IN)]).is_ok());
+    assert!(prepare(&[selection(&BUILT_IN)], Path::new(".")).is_ok());
 }
 
 #[test]
@@ -66,7 +76,7 @@ fn an_install_with_a_missing_program_is_a_problem() {
 
 #[test]
 fn a_package_that_does_not_exist_stops_the_run() {
-    let error = prepare(&[selection(&BUILT_IN), selection(&MISSING)]).err();
+    let error = prepare(&[selection(&BUILT_IN), selection(&MISSING)], Path::new(".")).err();
     let text = error.map(|fatal| fatal.to_string()).unwrap_or_default();
     assert!(
         text.contains("cannot install repoctl-no-such-package@1.0.0"),

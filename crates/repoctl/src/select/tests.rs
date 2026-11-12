@@ -1,13 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use crate::tools::{Config, Source, Tool};
+use crate::tools::{Config, ConfigPass, Scope, Source, Tool};
 
 use super::select as select_with;
 use crate::error::Result;
 use crate::exceptions::{Exceptions, Skip};
 
 fn select<'a>(tools: &'a [Tool], files: &[PathBuf]) -> Result<Vec<super::Selection<'a>>> {
-    select_with(tools, files, &Exceptions::default())
+    select_with(tools, files, files, Path::new("."), &Exceptions::default())
 }
 
 const PYTHON: Tool = Tool {
@@ -15,13 +15,18 @@ const PYTHON: Tool = Tool {
     source: Source::Managed {
         package: "python-tool",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &["**/*.py", "**/*.pyi"],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: None,
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 const TOML: Tool = Tool {
@@ -29,17 +34,22 @@ const TOML: Tool = Tool {
     source: Source::Managed {
         package: "toml-tool",
         version: "1.0.0",
+        runtime: &[],
     },
     globs: &["**/*.toml"],
+    scope: Scope::Files,
+    prefix: "",
     check: &[],
     fix: None,
     config: Some(Config {
         content: "",
         path: "tool.toml",
-        flag: "--config",
+        pass: ConfigPass::Flag("--config"),
     }),
     others: &[],
     rule_keys: &[],
+    extension: None,
+    project_check: None,
 };
 
 fn paths(names: &[&str]) -> Vec<PathBuf> {
@@ -101,6 +111,8 @@ fn a_generated_file_is_not_given_to_a_selected_tool() {
 fn an_invalid_glob_is_an_error() {
     let tool = Tool {
         globs: &["[a"],
+        scope: Scope::Files,
+        prefix: "",
         ..PYTHON
     };
     assert!(select(&[tool], &paths(&["a.py"])).is_err());
@@ -110,6 +122,8 @@ fn an_invalid_glob_is_an_error() {
 fn a_skip_removes_a_path_for_one_tool_only() -> Result<()> {
     let tools = [PYTHON, TOML];
     let exceptions = Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: vec![
             Skip {
                 tool: "python".to_owned(),
@@ -123,10 +137,10 @@ fn a_skip_removes_a_path_for_one_tool_only() -> Result<()> {
         rules: Vec::new(),
     };
     let files = paths(&["raw/a.py", "raw/sub/b.py", "one.py", "two.py", "raw/c.toml"]);
-    let selections = select_with(&tools, &files, &exceptions)?;
+    let selections = select_with(&tools, &files, &files, Path::new("."), &exceptions)?;
     assert_eq!(selections[0].files, paths(&["two.py"]));
     assert_eq!(selections[1].files, paths(&["raw/c.toml"]));
     let only = paths(&["raw/a.py"]);
-    assert!(select_with(&tools, &only, &exceptions)?.is_empty());
+    assert!(select_with(&tools, &only, &only, Path::new("."), &exceptions)?.is_empty());
     Ok(())
 }
