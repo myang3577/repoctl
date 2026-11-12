@@ -42,15 +42,16 @@ The project pins its version. For deptry, repoctl pins the version in the comman
 
 cargo-deny 0.20.2 also checks Rust licenses, banned crates, and crate sources.
 
+structlint is built into repoctl, so it has no version.
+
 ### Tools for all files
 
-| Tool       | Purpose              | Version  |
-| ---------- | -------------------- | -------- |
-| typos      | Spelling             | 1.52.2   |
-| gitleaks   | Secrets              | 8.30.1   |
-| jscpd      | Duplicate code       | 5.4.3    |
-| lychee     | Links                | 0.24.2   |
-| structlint | Structure of sources | Built in |
+| Tool     | Purpose        | Version |
+| -------- | -------------- | ------- |
+| typos    | Spelling       | 1.52.2  |
+| gitleaks | Secrets        | 8.30.1  |
+| jscpd    | Duplicate code | 5.4.3   |
+| lychee   | Links          | 0.24.2  |
 
 ## Development
 
