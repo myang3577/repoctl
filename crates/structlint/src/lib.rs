@@ -2,6 +2,7 @@
 //!
 //! The limits are fixed. There is no configuration and no way to suppress a result.
 
+mod attributes;
 mod checks;
 mod diagnostic;
 mod discover;

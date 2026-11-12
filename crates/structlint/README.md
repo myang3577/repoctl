@@ -47,6 +47,18 @@ Files and extensions:
 structlint skips files that Git ignores, and hidden files and directories. It reads
 `.gitignore` files also outside a Git repository.
 
+structlint also skips generated and vendored files. A file is generated or vendored
+when a `.gitattributes` file sets the `linguist-generated` or `linguist-vendored`
+attribute for it:
+
+```gitattributes
+src/schema_pb.rs linguist-generated
+third_party/** linguist-vendored
+```
+
+These are the attributes that GitHub uses to hide generated files in a diff. Do not
+set them on a file that a person or an agent writes.
+
 ## Usage
 
 ```sh

@@ -5,7 +5,7 @@ use structlint::Rule;
 
 use super::TestResult;
 
-fn touch(directory: &Path, names: &[String]) -> TestResult {
+pub(super) fn touch(directory: &Path, names: &[String]) -> TestResult {
     for name in names {
         let path = directory.join(name);
         if let Some(parent) = path.parent() {
@@ -16,11 +16,13 @@ fn touch(directory: &Path, names: &[String]) -> TestResult {
     Ok(())
 }
 
-fn numbered(prefix: &str, count: usize, suffix: &str) -> Vec<String> {
+pub(super) fn numbered(prefix: &str, count: usize, suffix: &str) -> Vec<String> {
     (0..count).map(|i| format!("{prefix}{i}{suffix}")).collect()
 }
 
-fn directory_rules(root: &Path) -> Result<Vec<(Rule, String)>, Box<dyn std::error::Error>> {
+pub(super) fn directory_rules(
+    root: &Path,
+) -> Result<Vec<(Rule, String)>, Box<dyn std::error::Error>> {
     let diagnostics = structlint::check_paths(&[root.to_path_buf()])?;
     Ok(diagnostics
         .into_iter()

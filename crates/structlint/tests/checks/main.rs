@@ -1,5 +1,6 @@
 //! Tests for each check, run through the library API.
 
+mod attributes;
 mod comments;
 mod complexity_python;
 mod complexity_rust;
