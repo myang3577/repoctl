@@ -176,6 +176,9 @@ enum Source {
         install_hint: &'static str,
         /// The command that prints the version, such as `cargo clippy --version`.
         version: &'static [&'static str],
+        /// Packages that the commands pin by themselves, such as `deptry==0.25.1` in a
+        /// `uv run`. repoctl does not install them. `repoctl tools --all` lists them.
+        pinned: &'static [Package],
     },
     /// The tool runs inside repoctl, such as structlint. The value says which one.
     BuiltIn(BuiltIn),
@@ -710,7 +713,7 @@ Exit status of repoctl:
 | `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                                                                                                                                                                                                                            |
 | `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check`                                                                                                                                                                                                    |
 | `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`, or `<N> directories` for a `Directory` tool. The version of a built-in tool is `built in`, and of a `Project` tool `project`. Then it lists the tool or the reason of each category for each language that has a file: `<language>: <category>: <tool>` |
-| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project`                                                                                                                                                                |
+| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project` and a line `<name>:<package> <package> <version>` for each `pinned` package                                                                                    |
 | `repoctl hook install`   | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci)                                                                                                                                                                                                                                                                                                                       |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
@@ -939,8 +942,11 @@ Two later steps are not in this stack, and each is also one pull request:
     with a cold uv cache, the first run took 7.5 seconds and the second run 0.28 seconds.
     repoctl does not add `--no-sync`.
 11. **vulture installs through uv.** The `pipx:` backend of mise needs uv to install.
-    repoctl installs `uv` first as a runtime package. A mise install of the two in
-    parallel fails.
+    mise does not activate a uv that no config names. Thus repoctl installs the runtime
+    packages first, one by one, and then each tool in one command with its runtime
+    packages, such as `mise install uv@0.13.7 pipx:vulture@2.16`. A separate `mise install
+    pipx:vulture@2.16` fails with "pipx is required". It was tested with clean mise
+    directories and a `PATH` without uv.
 
 ## Deferred options
 
