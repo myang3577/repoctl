@@ -74,3 +74,21 @@ fn complexity_over_the_limit_fails() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn javascript_files_are_checked() -> TestResult {
+    let body = repeat_lines("  g();", 101);
+    let text = format!("export function f() {{\n{body}}}\n");
+    for path in ["a.js", "a.mjs", "a.cjs", "a.jsx"] {
+        assert_eq!(rules(path, &text)?, [(Rule::FunctionLength, Some(1))]);
+    }
+    Ok(())
+}
+
+#[test]
+fn jsx_in_javascript_parses() -> TestResult {
+    let text = "export const View = () => <div>{a && <b />}</div>;\n";
+    assert_eq!(rules("a.jsx", text)?, []);
+    assert_eq!(rules("a.js", text)?, []);
+    Ok(())
+}

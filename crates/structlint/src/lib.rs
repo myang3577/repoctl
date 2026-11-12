@@ -1,4 +1,4 @@
-//! Opinionated structure checks for Rust, Python, and TypeScript source files.
+//! Opinionated structure checks for Rust, Python, JavaScript, and TypeScript source files.
 //!
 //! The limits are fixed. There is no configuration and no way to suppress a result.
 

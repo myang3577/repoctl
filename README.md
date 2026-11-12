@@ -9,7 +9,7 @@ The repository contains one tool. The runner is not written yet.
 
 | Crate | Purpose | State |
 | --- | --- | --- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, and TypeScript source files | Works |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works |
 | `repoctl` | Runner that detects the languages of a repository and runs each check | Planned |
 
 ## Development

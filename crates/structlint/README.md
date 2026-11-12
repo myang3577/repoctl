@@ -1,6 +1,7 @@
 # structlint
 
-An opinionated structure linter for Rust, Python, and TypeScript source files.
+An opinionated structure linter for Rust, Python, JavaScript, and TypeScript source
+files.
 
 The limits are fixed. There is no configuration file, there are no options, and
 results cannot be suppressed. Fix the code.
@@ -24,8 +25,8 @@ Definitions:
   Other files, such as snapshots, data, and lockfiles, are not counted.
 - **Comment block:** comments on adjacent lines. A blank line or a code-only line
   ends the block. Trailing comments count.
-- **Doc comment:** Rust `///`, `//!`, `/** */`, and `/*! */`; TypeScript `/** */`;
-  and Python docstrings of modules, classes, and functions.
+- **Doc comment:** Rust `///`, `//!`, `/** */`, and `/*! */`; JavaScript and
+  TypeScript `/** */`; and Python docstrings of modules, classes, and functions.
 - **Comment width:** a line that ends with a URL is exempt when the URL starts
   within the limit, because a URL cannot wrap.
 - **Code line:** a line with a character outside comments and docstrings.
@@ -43,6 +44,7 @@ Files and extensions:
 | --- | --- |
 | Rust | `.rs` |
 | Python | `.py`, `.pyi` |
+| JavaScript | `.js`, `.mjs`, `.cjs`, `.jsx` |
 | TypeScript | `.ts`, `.mts`, `.cts`, `.tsx` |
 
 structlint skips files that Git ignores, and hidden files and directories. It reads

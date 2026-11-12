@@ -10,8 +10,8 @@ use structlint::Rule;
 const USAGE: &str = "\
 Usage: structlint [PATH]...
 
-Checks Rust, Python, and TypeScript files under each PATH. The default PATH is the
-current directory. Files that Git ignores are skipped.
+Checks Rust, Python, JavaScript, and TypeScript files under each PATH. The default
+PATH is the current directory. Files that Git ignores are skipped.
 
 Exit status: 0 if no problems, 1 if problems, 2 on error.";
 

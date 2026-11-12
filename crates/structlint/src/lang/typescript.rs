@@ -1,3 +1,6 @@
+//! The table for TypeScript and JavaScript. The TypeScript grammar extends the
+//! JavaScript grammar, so the two have the same node kinds.
+
 use super::{Syntax, no_docstrings};
 
 pub(super) const SYNTAX: Syntax = Syntax {

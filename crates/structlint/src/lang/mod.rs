@@ -15,6 +15,7 @@ use tree_sitter::Node;
 pub(crate) enum Language {
     Rust,
     Python,
+    JavaScript,
     TypeScript,
     Tsx,
 }
@@ -24,6 +25,7 @@ impl Language {
         match path.extension()?.to_str()? {
             "rs" => Some(Self::Rust),
             "py" | "pyi" => Some(Self::Python),
+            "js" | "mjs" | "cjs" | "jsx" => Some(Self::JavaScript),
             "ts" | "mts" | "cts" => Some(Self::TypeScript),
             "tsx" => Some(Self::Tsx),
             _ => None,
@@ -34,6 +36,7 @@ impl Language {
         match self {
             Self::Rust => tree_sitter_rust::LANGUAGE.into(),
             Self::Python => tree_sitter_python::LANGUAGE.into(),
+            Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Self::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Self::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         }
@@ -43,7 +46,7 @@ impl Language {
         match self {
             Self::Rust => &rust::SYNTAX,
             Self::Python => &python::SYNTAX,
-            Self::TypeScript | Self::Tsx => &typescript::SYNTAX,
+            Self::JavaScript | Self::TypeScript | Self::Tsx => &typescript::SYNTAX,
         }
     }
 }
