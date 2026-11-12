@@ -37,6 +37,7 @@ fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
         files: names.iter().map(PathBuf::from).collect(),
         matched: Vec::new(),
         directories: Vec::new(),
+        arguments: Vec::new(),
     }
 }
 
@@ -190,8 +191,8 @@ const IN_DIRECTORY: Tool = Tool {
 
 fn directories<'a>(tool: &'a Tool, directories: &[&str]) -> Selection<'a> {
     Selection {
-        directories: directories.iter().map(PathBuf::from).collect(),
-        ..selection(tool, &["a.rs"])
+        files: vec![PathBuf::from("a.rs")],
+        ..Selection::in_directories(tool, directories)
     }
 }
 
@@ -303,5 +304,22 @@ fn an_optional_path_is_an_argument_only_when_the_directory_exists() -> TestResul
     assert_eq!(&argv(&flat_jobs[0].work)[3..], ["--", "demo", "."]);
     let layout_jobs = jobs(&selections, Mode::Check, layout.path(), &[], 100_000);
     assert_eq!(&argv(&layout_jobs[0].work)[3..], ["--", "demo", ".", "src"]);
+    Ok(())
+}
+
+#[test]
+fn layout_arguments_follow_the_command_and_come_before_the_optional_paths() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    std::fs::create_dir_all(dir.path().join("src"))?;
+    let selection = Selection {
+        arguments: vec![&["-test", "./..."]],
+        ..directories(&WITH_SRC, &[""])
+    };
+    let selections = [selection];
+    let jobs = jobs(&selections, Mode::Check, dir.path(), &[], 100_000);
+    assert_eq!(
+        &argv(&jobs[0].work)[3..],
+        ["--", "demo", ".", "-test", "./...", "src"]
+    );
     Ok(())
 }

@@ -43,7 +43,9 @@ The project pins its version. For deptry, repoctl pins the version in the comman
 cargo-deny 0.20.2 also checks Rust licenses, banned crates, and crate sources.
 
 For Go, the tool is `deadcode`: repoctl fails it when it prints anything, because it exits
-with 0 when it finds dead code. osv-scanner reads `go.mod`.
+with 0 when it finds dead code. It runs `deadcode ./...` in a module with a `main` package,
+`deadcode -test ./...` in a module with tests only, and does not run in another module.
+osv-scanner reads `go.mod`.
 
 structlint is built into repoctl, so it has no version.
 

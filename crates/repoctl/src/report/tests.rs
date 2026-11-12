@@ -20,6 +20,7 @@ fn selections() -> Vec<Selection<'static>> {
             files: Vec::new(),
             matched: Vec::new(),
             directories: Vec::new(),
+            arguments: Vec::new(),
         })
         .collect()
 }

@@ -1,5 +1,6 @@
 //! Selection: which tools run, and which files each tool gets.
 
+mod layouts;
 mod markers;
 
 #[cfg(test)]
@@ -27,6 +28,10 @@ pub(crate) struct Selection<'a> {
     /// The directories of a `Directory` tool, relative to the root. The root is the
     /// empty path. Empty for other tools.
     pub(crate) directories: Vec<PathBuf>,
+    /// The arguments that follow the check command in each directory, from the layout rules
+    /// of the tool. It has one entry for each of `directories`, and it is empty for other
+    /// tools.
+    pub(crate) arguments: Vec<&'static [&'static str]>,
 }
 
 impl Selection<'_> {
@@ -43,6 +48,21 @@ impl Selection<'_> {
                 .map(|directory| directory.join(config.path))
                 .collect(),
             _ => vec![PathBuf::from(config.path)],
+        }
+    }
+}
+
+#[cfg(test)]
+impl<'a> Selection<'a> {
+    /// A selection of a `Directory` tool in `directories`, with no files and no layout
+    /// arguments.
+    pub(crate) fn in_directories(tool: &'a Tool, directories: &[&str]) -> Self {
+        Self {
+            tool,
+            files: Vec::new(),
+            matched: Vec::new(),
+            directories: directories.iter().map(PathBuf::from).collect(),
+            arguments: directories.iter().map(|_| &[] as &[&str]).collect(),
         }
     }
 }
@@ -90,13 +110,13 @@ pub(crate) fn select<'a>(
         if selected.is_empty() {
             continue;
         }
-        let mut directories = Vec::new();
+        let (mut directories, mut arguments) = (Vec::new(), Vec::new());
         match &tool.scope {
             Scope::Files | Scope::EachFile => {}
             Scope::Whole => (selected, matched) = matching(all),
             Scope::Directory { markers } => {
                 let found = markers::directories(markers, all, root)?;
-                directories = owners(&found, &selected);
+                (directories, arguments) = with_layouts(tool, &found, &selected, all, root)?;
                 selected.retain(|file| directories.contains(&owner(&found, file)));
             }
         }
@@ -106,10 +126,36 @@ pub(crate) fn select<'a>(
                 files: selected,
                 matched: matched.into_iter().map(|index| tool.globs[index]).collect(),
                 directories,
+                arguments,
             });
         }
     }
     Ok(selections)
+}
+
+/// The marker directories that own a selected file and that a layout rule of the tool accepts,
+/// each with its arguments. A layout is a property of the module, so it uses all files.
+fn with_layouts(
+    tool: &Tool,
+    found: &[PathBuf],
+    selected: &[PathBuf],
+    all: &[PathBuf],
+    root: &Path,
+) -> Result<(Vec<PathBuf>, Vec<&'static [&'static str]>)> {
+    let mut directories = Vec::new();
+    let mut arguments = Vec::new();
+    for directory in owners(found, selected) {
+        let owned: Vec<&Path> = all
+            .iter()
+            .filter(|file| owner(found, file) == directory)
+            .map(PathBuf::as_path)
+            .collect();
+        if let Some(chosen) = layouts::choose(tool.layouts, &directory, &owned, root)? {
+            directories.push(directory);
+            arguments.push(chosen);
+        }
+    }
+    Ok((directories, arguments))
 }
 
 /// The deepest marker directory that contains `file`. Files outside all marker

@@ -190,6 +190,7 @@ fn a_tool_without_allowed_keys_says_none() {
         project_check: None,
         setup: &[],
         optional_paths: &[],
+        layouts: &[],
         ..TOOL
     };
     let text = validate(&rule("demo", "a.b"), &[tool], &[])

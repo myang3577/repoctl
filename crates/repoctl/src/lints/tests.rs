@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{check_with, levels};
 use crate::error::Fatal;
@@ -128,12 +128,7 @@ const WORKSPACE_ROOT: &str = "[workspace]\nmembers = [\"crates/*\"]\n";
 const MEMBER: &str = "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[lints]\nworkspace = true\n";
 
 fn selection_in<'a>(directories: &[&str]) -> Selection<'a> {
-    Selection {
-        tool: &TOOLS[2],
-        files: Vec::new(),
-        matched: Vec::new(),
-        directories: directories.iter().map(PathBuf::from).collect(),
-    }
+    Selection::in_directories(&TOOLS[2], directories)
 }
 
 fn write(root: &Path, path: &str, text: &str) -> TestResult {

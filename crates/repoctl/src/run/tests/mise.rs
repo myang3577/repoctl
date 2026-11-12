@@ -28,6 +28,7 @@ fn selection(tool: &Tool) -> Selection<'_> {
         files: vec![PathBuf::from("a.py")],
         matched: Vec::new(),
         directories: Vec::new(),
+        arguments: Vec::new(),
     }
 }
 

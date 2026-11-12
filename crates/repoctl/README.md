@@ -17,17 +17,20 @@ that match the files, and runs them with fixed versions and fixed settings. See 
 
 Run repoctl in a Git repository. It uses the tracked files and the untracked files that
 Git does not ignore. Files that `.gitattributes` marks as `linguist-generated` or
-`linguist-vendored` are not checked. A file that no language of repoctl covers stops
-`check` and `fix` with exit status 2, except files that are not source code, such as
-`.lock`, `.toml`, `.json`, and images. Add a `target/` directory to `.gitignore`.
+`linguist-vendored` are not checked. A file that no language of repoctl covers is skipped
+with no message. Only the tools for all files, such as typos and gitleaks, check it. Add a
+`target/` directory to `.gitignore`.
 
 The files that oxfmt formats need LF line endings, because oxfmt has no `auto` mode. Put
 `* text=auto eol=lf` in `.gitattributes`. Without it, `repoctl check` fails on Windows with
 `core.autocrlf=true`.
 
-With `--staged`, the tools get the staged files. A staged file that also has unstaged
-changes stops repoctl with exit status 2: stage or revert the changes. The check for
-generated and other config files uses all files. `fix --staged` is not valid.
+With `--staged`, the tools get the staged files, and the tool set is the same as in a full
+check. gitleaks runs for each staged file. A tool that needs all its files, such as
+osv-scanner, runs when a staged file matches its globs, and then gets all its files. A
+staged file that also has unstaged changes stops repoctl with exit status 2: stage or revert
+the changes. The check for generated and other config files uses all files. `fix --staged`
+is not valid.
 
 `repoctl hook install` writes the hook to the path that
 `git rev-parse --git-path hooks/pre-commit` prints. It does not change a different hook
@@ -77,7 +80,7 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 | Clippy            | The Rust pin of the project                  | Each Cargo root                                     |
 | cargo-machete     | mise, pinned version                         | Each Cargo root                                     |
 | cargo-deny        | mise, pinned version                         | Each Cargo root. Licenses, bans, and sources        |
-| osv-scanner       | mise, pinned version                         | Lock files and `go.mod`. Needs the network          |
+| osv-scanner       | mise, pinned version                         | Lock files and `go.mod`, one run. Needs the network |
 | oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript                |
 | oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules         |
 | tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`               |
@@ -107,7 +110,9 @@ with exit status 2 and prints the step. deptry runs as `uv run --locked --with d
 so it syncs `.venv` and can build the project. ty is a 0.0.x release.
 
 deadcode reports dead code with exit status 0, so repoctl fails the run when deadcode prints
-anything. A module with no `main` package and no `_test.go` file fails with `no main packages`.
+anything. repoctl chooses the command for each module: `deadcode ./...` when a non-test `.go`
+file has the package `main`, else `deadcode -test ./...` when the module has a `_test.go`
+file, else deadcode does not run. golangci-lint already runs staticcheck.
 
 A `Project` tool, such as rustfmt and Clippy, needs a `mise.toml` in the repository that
 pins the toolchain. If the pin is missing, repoctl stops with exit status 2 and prints
@@ -137,10 +142,10 @@ subdirectory. Commit the generated files.
 Each run that fails or prints output has a header, `== <tool> (<N> files)`, followed by
 the output of the tool. A summary line for each selected tool ends the output.
 
-| Status | Meaning                                                                                                                                                                                                                               |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | All selected tools passed                                                                                                                                                                                                             |
-| 1      | A tool failed, or a generated file is not up to date                                                                                                                                                                                  |
-| 2      | repoctl could not run: no Git repository, no mise, a failed install, a toolchain that the project does not pin, a file that no language covers, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
+| Status | Meaning                                                                                                                                                                                               |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | All selected tools passed                                                                                                                                                                             |
+| 1      | A tool failed, or a generated file is not up to date                                                                                                                                                  |
+| 2      | repoctl could not run: no Git repository, no mise, a failed install, a toolchain that the project does not pin, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
 
 Messages of status 2 go to stderr. All other output goes to stdout.

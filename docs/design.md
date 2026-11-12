@@ -29,9 +29,11 @@ The research behind this design is in `research/`:
 7. **All languages.** A new language or tool is a new table entry. The runner logic
    does not change.
 8. **Fail fast.** A missing tool, an unpinned toolchain, or a missing setup step stops
-   the run with exit status 2. repoctl never skips a check, because a skipped check
-   looks like a passed check. When there is a choice, repoctl requires more from the
-   project, not less.
+   the run with exit status 2. repoctl never skips a check that applies to a file,
+   because a skipped check looks like a passed check. A file that no language covers has
+   no language check. A tool skips a directory when no layout rule of the tool applies to
+   it, such as deadcode in a module that has no `main` package and no test. When there is
+   a choice, repoctl requires more from the project, not less.
 9. **All checks.** repoctl runs formatters, linters, type checkers, structure limits,
    dependency audits, duplicate code detection, and secret scanning.
 
@@ -152,6 +154,24 @@ struct Tool {
     /// Directories that a `Directory` tool gets as extra arguments after its command, only
     /// when they exist in the working directory, such as `src` for deptry.
     optional_paths: &'static [&'static str],
+    /// Rules that choose the arguments of `check` for each directory of a `Directory` tool, in
+    /// order. The first rule that the directory matches gives the arguments, which follow
+    /// `check`. When no rule matches, the tool does not run in that directory. When the list
+    /// is empty, `check` runs as it is.
+    layouts: &'static [Layout],
+}
+
+struct Layout {
+    when: Condition,
+    args: &'static [&'static str],
+}
+
+enum Condition {
+    /// A `.go` file of the module that is not a `_test.go` file has the package clause
+    /// `main`. Files that the Go tool ignores do not count.
+    GoMainPackage,
+    /// The module has a `_test.go` file. Files that the Go tool ignores do not count.
+    GoTestFile,
 }
 
 /// The placeholder element of a command. repoctl replaces it with the config
@@ -337,16 +357,9 @@ The tool table lists them, and they run in each repository.
 
 ### Files that no language covers
 
-A file is covered when a glob of a language matches it, or when its file type is in the
-list of types that are not source code. The list has the extensions `lock`, `txt`, `toml`,
-`yml`, `yaml`, `json`, `jsonc`, `png`, `jpg`, `jpeg`, `gif`, `svg`, `ico`, `webp`, `pdf`,
-and `csv`, and the file names `.gitignore`, `.gitattributes`, `.editorconfig`, `.npmrc`,
-`.python-version`, `.node-version`, `go.mod`, `go.sum`, `go.work`, `go.work.sum`, `LICENSE`,
-and `LICENSE-*`. When a repository has a
-file that is not covered, `repoctl check` and `repoctl fix` stop with exit status 2 and
-list the files. With `--staged`, repoctl checks the staged files. The fix is to add the
-language to repoctl, or to mark the file as generated or vendored in `.gitattributes`.
-A build directory such as `target/` must be in `.gitignore`.
+A file that no language covers is skipped with no message. No language tool checks it.
+Only the tools for all files, such as typos and gitleaks, check it. A build directory such
+as `target/` must be in `.gitignore`.
 
 ## Selection
 
@@ -357,14 +370,21 @@ A build directory such as `target/` must be in `.gitignore`.
 3. A `Whole` tool is selected when at least one file matches its globs. Its file list is
    all matching files of the repository. With `--staged`, the tool is selected when a
    staged file matches, and it still gets all matching files, because a partial list
-   gives wrong results.
+   gives wrong results. osv-scanner is a `Whole` tool: with `--staged`, it is selected
+   only when a staged file matches its globs, such as a lock file, and then it scans all
+   lock files and `go.mod` files of the repository.
 4. A `Directory` tool runs in each marker directory that has a matching file. repoctl
    finds the marker directories in the full file list. For `CargoRoot`, a `Cargo.toml` is
    a marker when it has a `[workspace]` table, or when no `Cargo.toml` in a parent
    directory has a `[workspace]` table. A matching file belongs to the deepest marker
    directory above it. With `--staged`, repoctl runs the tool in a marker directory when a
    staged file in it matches the globs. A staged list rarely has the `Cargo.toml`, but a
-   changed `.rs` file must run Clippy.
+   changed `.rs` file must run Clippy. A tool with `layouts` runs in a marker directory
+   only when a layout rule applies to it. The rules use all files of the marker
+   directory, also with `--staged`, because the layout is a property of the module. A
+   marker directory with no applying rule is dropped with its files, and a tool with no
+   remaining directory is not selected. The rules of deadcode are in the
+   [Go notes](#initial-tool-coverage).
 5. The generated config files of all tools are not matched. A tool is never selected
    for its own config file, such as `ruff.toml`.
 6. The exception file can remove paths from the file list of one tool. See
@@ -493,7 +513,9 @@ not UTF-8, is a failure of the tool with the error text in its output.
   size of the environment. Each argument counts as its length plus 3. The fixed part
   counts too: the `mise x` prefix, the command, and the config arguments. Each batch
   is one run. An `EachFile` tool has one run for each file, and a `Whole` tool has one
-  run with all files. If the files of a `Whole` tool do not fit in one command line,
+  run with all files. A `Directory` tool has one run in each directory, with the
+  arguments of its layout rule after the check command, and then the optional paths. If
+  the files of a `Whole` tool do not fit in one command line,
   repoctl stops with exit status 2, because jscpd has no option to read a list of files.
   The `prefix` of a tool counts in the size of each file argument.
 - **Parallel runs:** `check` runs the selected tools at the same time, in one pool of
@@ -591,7 +613,13 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
   check this file.
 - **gitleaks:** `gitleaks dir` does not respect `.gitignore`, and it scans the whole
-  directory when it gets two or more paths. Thus it runs one time for each file.
+  directory when it gets two or more paths. Thus it runs `gitleaks dir` one time for each
+  file, in both modes, and with `--staged` only for the staged files. The staged file
+  and the file in the work tree have the same content, because repoctl stops when a
+  staged file has unstaged changes. repoctl does not use `gitleaks protect` or `gitleaks
+  detect`: they are deprecated since gitleaks 8.19.0 and hidden in 8.30.1. repoctl does not
+  use `gitleaks git --staged` either: it scans the whole staged diff, takes no list of
+  files, and needs a second command for one mode.
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
 
@@ -699,18 +727,18 @@ only at whether stdout is empty. The reason: deadcode reports dead code with exi
 
 Exit status of repoctl:
 
-| Status | Meaning                                                                                                                                                                                                      |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0      | All selected tools passed                                                                                                                                                                                    |
-| 1      | At least one tool failed                                                                                                                                                                                     |
-| 2      | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a file that no language covers, a failed install, or an exception file that is not valid |
+| Status | Meaning                                                                                                                                                                      |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | All selected tools passed                                                                                                                                                    |
+| 1      | At least one tool failed                                                                                                                                                     |
+| 2      | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a failed install, or an exception file that is not valid |
 
 ## Commands
 
 | Command                  | Effect                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                                                                                                                                                                                                                                                                                             |
-| `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                                                                                                                                                                                                                            |
+| `repoctl check --staged` | The same tool set, with the files of the next commit only. `Files` and `EachFile` tools get only the staged files, and gitleaks runs for each staged file. A `Whole` tool, such as osv-scanner, runs when a staged file matches its globs, and then gets all its files                                                                                                                      |
 | `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check`                                                                                                                                                                                                    |
 | `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`, or `<N> directories` for a `Directory` tool. The version of a built-in tool is `built in`, and of a `Project` tool `project`. Then it lists the tool or the reason of each category for each language that has a file: `<language>: <category>: <tool>` |
 | `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project` and a line `<name>:<package> <package> <version>` for each `pinned` package                                                                                    |
@@ -757,12 +785,16 @@ code. A later version can run some fixers in parallel. See
 
 - **CI:** runs `mise install`, then `repoctl check`. The same command runs locally and
   in CI.
+- **Line endings:** each repository has `* text=auto eol=lf` in its root `.gitattributes`.
+  repoctl does not check this, but oxfmt fails on CRLF files. See
+  [Risks](#risks), item 8.
 
 ## Initial tool coverage
 
 The language table starts with these entries. Most tools come from tft-ai. oxfmt for
 Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity check
-before it is added.
+before it is added. Each repository has `* text=auto eol=lf` in its root `.gitattributes`
+(see [Risks](#risks), item 8).
 
 | Category            | Rust          | Python      | TypeScript, JavaScript | Go                      | Markdown          |
 | ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- |
@@ -779,24 +811,24 @@ duplicate code, and lychee for links. osv-scanner reads the lockfiles of all thr
 languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
 advisory check is off, so that each advisory is reported one time.
 
-| Tool                       | Source                                                                                                                                                                                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| structlint                 | BuiltIn                                                                                                                                                                                         |
-| rustfmt, Clippy            | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                                                                                  |
-| cargo-machete, cargo-deny  | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives                                                                |
-| gitleaks                   | Managed. `EachFile` scope                                                                                                                                                                       |
-| jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                 |
-| markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                        |
-| ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                                                                               |
-| ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                   |
-| vulture                    | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                                                                                          |
-| deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`                                                                |
-| oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                |
-| tsc, knip                  | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`                                                                    |
-| gofmt, go-vet, go-mod-tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                |
-| golangci-lint              | Managed (version 2.15.0), `Directory` scope with `go.mod` markers. It runs with `--allow-parallel-runners`, because it locks a global cache and parallel runs in several directories would fail |
-| deadcode                   | Managed (`go:golang.org/x/tools/cmd/deadcode`), with the runtime `go`. `Directory` scope with `go.mod` markers, and `fails_on_output`. It runs `deadcode -test ./...`                           |
-| All other tools            | Managed                                                                                                                                                                                         |
+| Tool                       | Source                                                                                                                                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| structlint                 | BuiltIn                                                                                                                                                                                                                                                                                                |
+| rustfmt, Clippy            | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                                                                                                                                                                                         |
+| cargo-machete, cargo-deny  | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives                                                                                                                                                                       |
+| gitleaks                   | Managed (version 8.30.1). `EachFile` scope: `gitleaks dir` with one path for each file, in both modes                                                                                                                                                                                                  |
+| jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                                                                                                                        |
+| markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
+| ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                                                                                                                                                                                      |
+| ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                                                                                                                          |
+| vulture                    | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                                                                                                                                                                                                 |
+| deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`                                                                                                                                                                       |
+| oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                                                                                                                       |
+| tsc, knip                  | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`                                                                                                                                                                           |
+| gofmt, go-vet, go-mod-tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                                                                                                                       |
+| golangci-lint              | Managed (version 2.15.0), `Directory` scope with `go.mod` markers. It runs with `--allow-parallel-runners`, because it locks a global cache and parallel runs in several directories would fail                                                                                                        |
+| deadcode                   | Managed (`go:golang.org/x/tools/cmd/deadcode`), with the runtime `go`. `Directory` scope with `go.mod` markers, `fails_on_output`, and layout rules: `deadcode ./...` for a module with a `main` package, `deadcode -test ./...` for a module with `_test.go` files only, and no run for other modules |
+| All other tools            | Managed                                                                                                                                                                                                                                                                                                |
 
 deptry gives wrong results without the project environment and has no option for the
 interpreter. Thus repoctl runs it as `uv run --locked --with deptry==<version> deptry
@@ -825,11 +857,24 @@ Go notes:
 1. `gofmt -d` exits with 1 when a file differs, and `gofmt -l` exits with 0. Thus the
    check is `gofmt -d`.
 2. deadcode reports dead code with exit status 0. `fails_on_output` turns any output
-   into a failure. deadcode starts the analysis at the `main` packages only. With
-   `-test` it also starts at the tests, so a library module with tests works. A module
-   with no `main` package and no `_test.go` file fails with `deadcode: no main packages`
-   and exit status 1. This is strict on purpose: a Go module must have a `main` package
-   or tests.
+   into a failure. deadcode starts the analysis at the `main` packages only, and with
+   `-test` also at the tests. The layout rules of deadcode choose the command for each
+   module, in this order:
+   1. A `.go` file that is not a `_test.go` file has the package clause `main`: run
+      `deadcode ./...`.
+   2. Else the module has a `_test.go` file: run `deadcode -test ./...`, so that a library
+      module with tests works.
+   3. Else deadcode does not run, because it has no start for the analysis and fails with
+      `deadcode: no main packages`. golangci-lint already runs staticcheck, because its
+      config enables all linters.
+
+   A file does not count when the Go tool ignores it: a path element between the module
+   directory and the file, or the file name, is `testdata` or `vendor`, or starts with `.` or
+   `_`. A
+   non-test file with a `//go:build ignore` line before its package clause does not count
+   for the `main` rule. This is the only build constraint that repoctl evaluates. repoctl
+   reads each file only up to its package clause. See [Risks](#risks), item 12.
+
 3. The `go:` backend of mise runs `go install`, which needs `go` on `PATH` during the
    install. Thus deadcode has the runtime package `go`, which repoctl installs in the same
    `mise install` command. deadcode then runs with that Go and not with the Go of the
@@ -859,8 +904,7 @@ by this list.
    file by language. Add the language to the globs of the tools for all files that need
    them (osv-scanner, structlint, jscpd and its `format` list).
 2. The language table (`crates/repoctl/src/tools/languages.rs`): one entry for the
-   language, and the names of its manifest files in the list of files that are not source
-   code.
+   language.
 3. `crates/repoctl/src/tools/configs/`: one file for each tool that has a config file,
    named `<tool>.repoctl.<ext>`.
 4. structlint: the grammar crate in `crates/structlint/Cargo.toml`, the syntax table in
@@ -885,7 +929,7 @@ Each step is one pull request. The pull requests form a stack in this order.
    ruff as the first tool, and `task deps:update`.
 3. `check --staged`, `hook install`, the exception file, and the release workflow.
 4. The tools for all files (typos, gitleaks, jscpd, lychee), the Rust tools, the Markdown
-   tools, the language table, and the check for files that no language covers.
+   tools, and the language table.
 5. The TypeScript and JavaScript tools.
 6. The Python tools.
 7. The root README lists the tools of each language.
@@ -929,9 +973,9 @@ Two later steps are not in this stack, and each is also one pull request:
 7. **Cost of gitleaks.** It runs one time for each file. On tft-ai (635 files) the runs
    took 13.4 seconds through `mise x` and 10.9 seconds with the plain binary, with 15
    threads.
-8. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. A project
-   needs LF in the files that oxfmt formats, for example `* text=auto eol=lf` in
-   `.gitattributes`. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
+8. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. Each
+   repository must have `* text=auto eol=lf` in its root `.gitattributes`. repoctl does
+   not check it. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
    fails on each Markdown file.
 9. **ty is a 0.0.x release.** Its rules and output can change between versions. A
    parent directory run of ty also checks the files of a nested directory with its own
@@ -947,6 +991,16 @@ Two later steps are not in this stack, and each is also one pull request:
     packages, such as `mise install uv@0.13.7 pipx:vulture@2.16`. A separate `mise install
     pipx:vulture@2.16` fails with "pipx is required". It was tested with clean mise
     directories and a `PATH` without uv.
+12. **Build constraints of Go.** repoctl evaluates only `//go:build ignore`. Other build
+    constraints are not evaluated. A `main` file that builds only with a tag can select
+    `deadcode ./...` and fail with `no main packages`. A test file does not change this
+    choice, and an exception cannot skip a `Directory` tool. The fix is one of these: give the
+    file the constraint `//go:build ignore`, move it below a directory that is named
+    `testdata` or that starts with `_`, or add a `main` file that builds on all platforms.
+13. **Version of gitleaks.** gitleaks 8.19.0 deprecated `detect` and `protect`, and 8.30.1
+    hides them. `gitleaks dir` scans the whole directory when it gets two or more paths.
+    A new gitleaks version can remove commands or change `dir`. A version update must
+    check the `dir` command and the one-path behavior.
 
 ## Deferred options
 

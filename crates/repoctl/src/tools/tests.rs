@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use globset::Glob;
 
-use super::{CONFIG, ConfigPass, Coverage, LANGUAGES, Scope, Source, TOOLS, Tool};
+use super::languages::LANGUAGES;
+use super::{CONFIG, ConfigPass, Coverage, Scope, Source, TOOLS, Tool};
 
 fn placeholders(command: &[&str]) -> usize {
     command.iter().filter(|part| **part == CONFIG).count()

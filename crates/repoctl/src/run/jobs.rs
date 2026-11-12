@@ -102,11 +102,12 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
         .iter()
         .map(|part| batch::cost(part.as_ref()))
         .sum();
-    let process = |directory: PathBuf, files: &[PathBuf]| {
+    let process = |directory: PathBuf, arguments: &[&str], files: &[PathBuf]| {
         let argv = command
             .fixed
             .iter()
             .map(OsString::from)
+            .chain(arguments.iter().map(OsString::from))
             .chain(files.iter().map(|file| {
                 let mut argument = OsString::from(tool.prefix);
                 argument.push(file.as_os_str());
@@ -137,7 +138,7 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
             for files in batch::split(fixed_cost, prefix_cost, &selection.files, command.limit) {
                 jobs.push(job(
                     format!("{} files", files.len()),
-                    process(root.to_path_buf(), files),
+                    process(root.to_path_buf(), &[], files),
                 ));
             }
         }
@@ -145,7 +146,7 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
             for file in &selection.files {
                 jobs.push(job(
                     "1 files".to_owned(),
-                    process(root.to_path_buf(), std::slice::from_ref(file)),
+                    process(root.to_path_buf(), &[], std::slice::from_ref(file)),
                 ));
             }
         }
@@ -165,11 +166,11 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
             }
             jobs.push(job(
                 format!("{} files", selection.files.len()),
-                process(root.to_path_buf(), &selection.files),
+                process(root.to_path_buf(), &[], &selection.files),
             ));
         }
         Scope::Directory { .. } => {
-            for directory in &selection.directories {
+            for (directory, arguments) in selection.directories.iter().zip(&selection.arguments) {
                 let shown = if directory.as_os_str().is_empty() {
                     ".".to_owned()
                 } else {
@@ -182,7 +183,7 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
                     .filter(|path| working.join(path).is_dir())
                     .map(PathBuf::from)
                     .collect();
-                jobs.push(job(shown, process(working, &extra)));
+                jobs.push(job(shown, process(working, arguments, &extra)));
             }
         }
     }

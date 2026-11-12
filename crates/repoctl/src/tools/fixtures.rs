@@ -1,6 +1,6 @@
 //! Test-only tool values, so that a test names only what it changes.
 
-use super::{BuiltIn, Config, ConfigPass, Scope, Source, Tool};
+use super::{BuiltIn, Condition, Config, ConfigPass, Layout, Scope, Source, Tool};
 
 /// A tool that runs in process, with no globs, no commands, and no config.
 pub(crate) const BASE: Tool = Tool {
@@ -9,6 +9,7 @@ pub(crate) const BASE: Tool = Tool {
     globs: &[],
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     scope: Scope::Files,
     prefix: "",
     fails_on_output: false,
@@ -36,3 +37,15 @@ pub(crate) const fn config(content: &'static str) -> Config {
         pass: ConfigPass::Flag("--config"),
     }
 }
+
+/// The layout rules of the Go dead code tool.
+pub(crate) const GO_LAYOUTS: &[Layout] = &[
+    Layout {
+        when: Condition::GoMainPackage,
+        args: &["./..."],
+    },
+    Layout {
+        when: Condition::GoTestFile,
+        args: &["-test", "./..."],
+    },
+];

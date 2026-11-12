@@ -31,6 +31,7 @@ pub(super) const RUSTFMT: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const CLIPPY: Tool = Tool {
@@ -80,6 +81,7 @@ pub(super) const CLIPPY: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const CARGO_MACHETE: Tool = Tool {
@@ -107,6 +109,7 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const CARGO_DENY: Tool = Tool {
@@ -143,4 +146,5 @@ pub(super) const CARGO_DENY: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };

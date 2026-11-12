@@ -1,4 +1,6 @@
-use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
+use crate::tools::{
+    CONFIG, Condition, Config, ConfigPass, Layout, Markers, Package, Scope, Source, Tool,
+};
 
 /// The latest Go release on the day of the work. It installs `go:` tools, and deadcode
 /// runs with it. A module that needs a newer Go gets it through the toolchain switch of Go.
@@ -41,6 +43,7 @@ const BASE: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     fails_on_output: false,
 };
 
@@ -83,8 +86,10 @@ pub(super) const GOLANGCI_LINT: Tool = Tool {
     ..BASE
 };
 
-/// deadcode reports findings with exit status 0, so any output is a failure. `-test` makes
-/// the test executables the start of the analysis, so that a library module works.
+/// deadcode reports findings with exit status 0, so any output is a failure. The layout rules
+/// choose the command for each module: a `main` package is the start of the analysis; a module
+/// with only tests uses `-test`, which makes the test executables the start; a module with
+/// neither has no start, so deadcode does not run.
 pub(super) const DEADCODE: Tool = Tool {
     name: "deadcode",
     source: Source::Managed {
@@ -92,7 +97,17 @@ pub(super) const DEADCODE: Tool = Tool {
         version: "0.52.0",
         runtime: &[GO],
     },
-    check: &["deadcode", "-test", "./..."],
+    check: &["deadcode"],
+    layouts: &[
+        Layout {
+            when: Condition::GoMainPackage,
+            args: &["./..."],
+        },
+        Layout {
+            when: Condition::GoTestFile,
+            args: &["-test", "./..."],
+        },
+    ],
     fails_on_output: true,
     ..BASE
 };

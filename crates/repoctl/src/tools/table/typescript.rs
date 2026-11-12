@@ -33,6 +33,7 @@ pub(super) const OXLINT: Tool = Tool {
     ],
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[
@@ -117,6 +118,7 @@ pub(super) const TSC: Tool = Tool {
     fails_on_output: false,
     setup: MODULES,
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const KNIP: Tool = Tool {
@@ -166,4 +168,5 @@ pub(super) const KNIP: Tool = Tool {
     fails_on_output: false,
     setup: MODULES,
     optional_paths: &[],
+    layouts: &[],
 };

@@ -27,6 +27,7 @@ fn selection(tool: &Tool) -> Vec<Selection<'_>> {
         files: Vec::new(),
         matched: Vec::new(),
         directories: Vec::new(),
+        arguments: Vec::new(),
     }]
 }
 
@@ -257,6 +258,7 @@ fn a_generated_file_in_each_directory_of_a_directory_tool_is_not_another_file() 
     };
     let selections = vec![Selection {
         directories: paths(&["", "sub"]),
+        arguments: vec![&[]; 2],
         ..selection(&tool).remove(0)
     }];
     let dir = tempfile::tempdir()?;

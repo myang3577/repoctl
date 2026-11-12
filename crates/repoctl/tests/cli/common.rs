@@ -23,6 +23,24 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> TestResult {
     Ok(())
 }
 
+/// Commits all files.
+pub(crate) fn commit_all(root: &Path) -> TestResult {
+    git(root, &["add", "."])?;
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "a",
+        ],
+    )
+}
+
 /// Writes `files` to the directory, with their parent directories.
 pub(crate) fn write(root: &Path, files: &[(&str, &str)]) -> TestResult {
     for (name, text) in files {

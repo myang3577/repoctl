@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::tools::fixtures::{BASE, MANAGED_SOURCE};
-use crate::tools::{Config, ConfigPass, Markers, Scope, Tool};
+use crate::tools::fixtures::{BASE, GO_LAYOUTS, MANAGED_SOURCE};
+use crate::tools::{Config, ConfigPass, Markers, Scope, TOOLS, Tool};
 
 use super::select as select_with;
 use crate::error::Result;
@@ -148,7 +148,7 @@ const WHOLE: Tool = Tool {
     ..PYTHON
 };
 
-fn manifests(
+pub(super) fn manifests(
     files: &[(&str, &str)],
 ) -> std::result::Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
@@ -231,5 +231,120 @@ fn a_whole_tool_gets_all_its_files_when_one_file_is_staged() -> TestResult {
     assert_eq!(selections[0].files, paths(&["a.py", "b.py"]));
     let other = paths(&["c.txt"]);
     assert!(select_with(&tools, &other, &all, Path::new("."), &Exceptions::default())?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn osv_scanner_is_a_whole_tool_and_a_staged_lock_file_selects_all_lock_files() -> TestResult {
+    let osv = TOOLS.iter().find(|tool| tool.name == "osv-scanner");
+    let tool = osv.map(std::slice::from_ref).unwrap_or_default();
+    assert!(matches!(tool[0].scope, Scope::Whole));
+    let all = paths(&[
+        "Cargo.lock",
+        "web/package-lock.json",
+        "go.mod",
+        "src/lib.rs",
+    ]);
+    let staged = paths(&["Cargo.lock"]);
+    let none = Exceptions::default();
+    let selections = select_with(tool, &staged, &all, Path::new("."), &none)?;
+    assert_eq!(
+        selections[0].files,
+        paths(&["Cargo.lock", "web/package-lock.json", "go.mod"])
+    );
+    let source = paths(&["src/lib.rs"]);
+    assert!(select_with(tool, &source, &all, Path::new("."), &none)?.is_empty());
+    Ok(())
+}
+
+const GO_LAYOUT: Tool = Tool {
+    name: "go-layout",
+    source: MANAGED_SOURCE,
+    globs: &["**/*.go", "**/go.mod"],
+    scope: Scope::Directory {
+        markers: Markers::FileName("go.mod"),
+    },
+    layouts: GO_LAYOUTS,
+    ..BASE
+};
+
+const MODULE: &str = "module x\n";
+
+#[test]
+fn a_layout_chooses_the_arguments_of_each_module() -> TestResult {
+    let dir = manifests(&[
+        ("app/go.mod", MODULE),
+        ("app/main.go", "package main\n"),
+        ("lib/go.mod", MODULE),
+        ("lib/lib.go", "package lib\n"),
+        ("lib/lib_test.go", "package lib\n"),
+    ])?;
+    let all = paths(&[
+        "app/go.mod",
+        "app/main.go",
+        "lib/go.mod",
+        "lib/lib.go",
+        "lib/lib_test.go",
+    ]);
+    let tools = [GO_LAYOUT];
+    let selections = select_with(&tools, &all, &all, dir.path(), &Exceptions::default())?;
+    assert_eq!(selections[0].directories, paths(&["app", "lib"]));
+    assert_eq!(
+        selections[0].arguments,
+        [&["./..."][..], &["-test", "./..."][..]]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_module_with_no_matching_layout_is_dropped_with_its_files() -> TestResult {
+    let dir = manifests(&[
+        ("app/go.mod", MODULE),
+        ("app/main.go", "package main\n"),
+        ("lib/go.mod", MODULE),
+        ("lib/lib.go", "package lib\n"),
+    ])?;
+    let all = paths(&["app/go.mod", "app/main.go", "lib/go.mod", "lib/lib.go"]);
+    let tools = [GO_LAYOUT];
+    let none = Exceptions::default();
+    let selections = select_with(&tools, &all, &all, dir.path(), &none)?;
+    assert_eq!(selections[0].directories, paths(&["app"]));
+    assert_eq!(selections[0].arguments.len(), 1);
+    assert_eq!(selections[0].files, paths(&["app/go.mod", "app/main.go"]));
+    let library = paths(&["lib/go.mod", "lib/lib.go"]);
+    assert!(select_with(&tools, &library, &all, dir.path(), &none)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_nested_module_has_its_own_layout() -> TestResult {
+    let dir = manifests(&[
+        ("go.mod", MODULE),
+        ("main.go", "package main\n"),
+        ("inner/go.mod", MODULE),
+        ("inner/inner.go", "package inner\n"),
+    ])?;
+    let all = paths(&["go.mod", "main.go", "inner/go.mod", "inner/inner.go"]);
+    let tools = [GO_LAYOUT];
+    let selections = select_with(&tools, &all, &all, dir.path(), &Exceptions::default())?;
+    assert_eq!(selections[0].directories, paths(&[""]));
+    assert_eq!(selections[0].arguments, [&["./..."][..]]);
+    Ok(())
+}
+
+#[test]
+fn with_staged_the_layout_comes_from_all_files_of_the_module() -> TestResult {
+    let dir = manifests(&[
+        ("go.mod", MODULE),
+        ("lib.go", "package lib\n"),
+        ("lib_test.go", "package lib\n"),
+    ])?;
+    let all = paths(&["go.mod", "lib.go", "lib_test.go"]);
+    let staged = paths(&["lib.go"]);
+    let tools = [GO_LAYOUT];
+    let none = Exceptions::default();
+    let selections = select_with(&tools, &staged, &all, dir.path(), &none)?;
+    assert_eq!(selections[0].arguments, [&["-test", "./..."][..]]);
+    assert_eq!(selections[0].files, staged);
     Ok(())
 }

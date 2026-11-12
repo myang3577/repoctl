@@ -48,6 +48,7 @@ pub(super) const RUFF_FORMAT: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     fails_on_output: false,
 };
 
@@ -73,6 +74,7 @@ pub(super) const RUFF: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     fails_on_output: false,
 };
 
@@ -105,6 +107,7 @@ pub(super) const TY: Tool = Tool {
         hint: "Create the virtual environment of the project, such as with `uv sync`.",
     }],
     optional_paths: &[],
+    layouts: &[],
     fails_on_output: false,
 };
 
@@ -131,6 +134,7 @@ pub(super) const VULTURE: Tool = Tool {
     project_check: None,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
     fails_on_output: false,
 };
 
@@ -182,5 +186,6 @@ pub(super) const DEPTRY: Tool = Tool {
         hint: "Run `uv lock`.",
     }],
     optional_paths: &["src"],
+    layouts: &[],
     fails_on_output: false,
 };

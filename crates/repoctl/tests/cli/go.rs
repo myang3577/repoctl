@@ -29,12 +29,14 @@ fn copy(from: &Path, to: &Path) -> TestResult {
     Ok(())
 }
 
-/// A Git repository with a copy of the fixture module and the pin of Go, where `repoctl
-/// fix` has written the generated files.
-fn module() -> Result<TempDir, Box<dyn Error>> {
+/// A Git repository with a copy of the fixture module `name` and the pin of Go, where
+/// `repoctl fix` has written the generated files.
+fn module(name: &str) -> Result<TempDir, Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     git(dir.path(), &["init", "-q"])?;
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go-module");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     copy(&fixture, dir.path())?;
     write(dir.path(), &[("mise.toml", MISE)])?;
     fixed(dir.path())?;
@@ -43,7 +45,7 @@ fn module() -> Result<TempDir, Box<dyn Error>> {
 
 #[test]
 fn the_passing_module_exits_zero() -> TestResult {
-    let dir = module()?;
+    let dir = module("go-module")?;
     let output = repoctl(dir.path(), &["check"])?;
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
     Ok(())
@@ -51,7 +53,7 @@ fn the_passing_module_exits_zero() -> TestResult {
 
 #[test]
 fn a_failing_module_exits_one_and_each_tool_reports() -> TestResult {
-    let dir = module()?;
+    let dir = module("go-module")?;
     write(dir.path(), &[("bad.go", BAD)])?;
     let mut mod_file = fs::read_to_string(dir.path().join("go.mod"))?;
     mod_file.push_str("\nrequire golang.org/x/text v0.44.0\n");
@@ -74,7 +76,7 @@ fn a_failing_module_exits_one_and_each_tool_reports() -> TestResult {
 
 #[test]
 fn fix_formats_the_file_and_tidies_the_module() -> TestResult {
-    let dir = module()?;
+    let dir = module("go-module")?;
     write(
         dir.path(),
         &[
@@ -98,13 +100,44 @@ fn fix_formats_the_file_and_tidies_the_module() -> TestResult {
 }
 
 #[test]
-fn a_library_without_tests_or_a_main_package_fails_in_deadcode() -> TestResult {
-    let dir = module()?;
+fn a_library_without_tests_or_a_main_package_skips_deadcode() -> TestResult {
+    let dir = module("go-module")?;
     fs::remove_file(dir.path().join("greeting_test.go"))?;
     fs::remove_file(dir.path().join("shout/shout_test.go"))?;
+    let output = repoctl(dir.path(), &["check"])?;
+    let out = text(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "{out}");
+    assert!(!out.contains("deadcode"), "{out}");
+    let listed = text(&repoctl(dir.path(), &["tools"])?.stdout);
+    assert!(listed.contains("golangci-lint: "), "{listed}");
+    assert!(!listed.contains("deadcode: "), "{listed}");
+    Ok(())
+}
+
+#[test]
+fn a_main_package_passes_deadcode_without_test_roots() -> TestResult {
+    let dir = module("go-main")?;
+    let output = repoctl(dir.path(), &["check"])?;
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    let listed = text(&repoctl(dir.path(), &["tools"])?.stdout);
+    assert!(listed.contains("deadcode: "), "{listed}");
+    Ok(())
+}
+
+#[test]
+fn a_main_package_does_not_count_a_function_that_only_a_test_calls() -> TestResult {
+    let dir = module("go-main")?;
+    let mut main_file = fs::read_to_string(dir.path().join("main.go"))?;
+    main_file.push_str(
+        "\n// helper is called by a test only.\nfunc helper() string {\n\treturn \"help\"\n}\n",
+    );
+    let test_file = "package main\n\nimport \"testing\"\n\nfunc TestHelper(t *testing.T) {\n\tt.Parallel()\n\n\tif helper() == \"\" {\n\t\tt.Error(\"empty\")\n\t}\n}\n";
+    write(
+        dir.path(),
+        &[("main.go", &main_file), ("helper_test.go", test_file)],
+    )?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
-    assert!(out.contains("deadcode: no main packages"), "{out}");
-    assert!(out.contains("deadcode: failed\n"), "{out}");
+    assert!(out.contains("unreachable func: helper"), "{out}");
     Ok(())
 }
