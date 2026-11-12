@@ -13,7 +13,7 @@ pub(super) const RUFF: Tool = Tool {
     check: &["ruff", "check", "--no-fix", CONFIG],
     fix: Some(&["ruff", "check", "--fix", CONFIG]),
     config: Some(Config {
-        content: include_str!("../configs/ruff.toml"),
+        content: include_str!("../configs/ruff.repoctl.toml"),
         path: "ruff.toml",
         pass: ConfigPass::Flag("--config"),
     }),

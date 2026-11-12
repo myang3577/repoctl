@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{Exceptions, FILE, Rule, Skip, load, validate};
-use crate::tools::{Config, ConfigPass, Scope, Source, Tool};
+use crate::tools::{Config, ConfigPass, Markers, Scope, Source, Tool};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -210,4 +210,70 @@ fn a_tool_without_allowed_keys_says_none() {
         .map(|fatal| fatal.to_string())
         .unwrap_or_default();
     assert!(text.contains("Allowed keys: none"), "{text}");
+}
+
+#[test]
+fn words_and_licenses_are_read() -> TestResult {
+    let parsed = loaded(
+        "[[words]]\nword = \"dota\"\nreason = \"Game name\"\n\n\
+         [[licenses]]\nlicense = \"Unicode-3.0\"\nreason = \"unicode-ident\"\n",
+    )?;
+    assert_eq!(parsed.words, ["dota"]);
+    assert_eq!(parsed.licenses, ["Unicode-3.0"]);
+    Ok(())
+}
+
+#[test]
+fn a_word_or_a_license_needs_its_key_and_a_reason() {
+    let text = problem(loaded(
+        "[[words]]\nreason = \"r\"\n[[licenses]]\nlicense = \"MIT\"\n",
+    ));
+    assert!(
+        text.contains("[[words]] entry 1: missing key `word`"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[[licenses]] entry 1: missing key `reason`"),
+        "{text}"
+    );
+    let text = problem(loaded(
+        "[[words]]\nword = \"a\"\nreason = \"r\"\nextra = 1\n",
+    ));
+    assert!(text.contains("unknown key `extra`"), "{text}");
+}
+
+#[test]
+fn the_same_word_or_license_two_times_is_an_error() {
+    let exceptions = Exceptions {
+        words: vec!["a".to_owned(), "a".to_owned()],
+        licenses: vec!["X".to_owned(), "X".to_owned()],
+        ..Exceptions::default()
+    };
+    let text = invalid(&exceptions, &[]);
+    assert!(
+        text.contains("[[words]] a: the entry is there two times"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[[licenses]] X: the entry is there two times"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_skip_for_a_directory_tool_is_an_error() {
+    let tool = Tool {
+        scope: Scope::Directory {
+            markers: Markers::CargoRoot,
+        },
+        ..TOOL
+    };
+    let text = validate(&skip("demo", "b.py"), &[tool], &files(&["b.py"]))
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default();
+    assert!(
+        text.contains("runs in directories and has no file list"),
+        "{text}"
+    );
 }

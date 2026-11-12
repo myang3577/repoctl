@@ -96,10 +96,8 @@ fn set(globs: &[&str]) -> Result<GlobSet> {
 pub(crate) fn detected(files: &[PathBuf]) -> Result<Vec<&'static Language>> {
     let mut found = Vec::new();
     for language in LANGUAGES {
-        if files
-            .iter()
-            .any(|file| set(language.globs).is_ok_and(|globs| globs.is_match(file)))
-        {
+        let globs = set(language.globs)?;
+        if files.iter().any(|file| globs.is_match(file)) {
             found.push(language);
         }
     }

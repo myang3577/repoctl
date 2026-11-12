@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::select::Selection;
-use crate::tools::{Config, ConfigPass, Scope, Source, Tool};
+use crate::tools::{Config, ConfigPass, Markers, Scope, Source, Tool};
 
 use super::{Rendered, check_drift, check_others, render_all, write};
 use crate::exceptions::Exceptions;
@@ -234,5 +234,70 @@ fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResul
         check_drift(dir.path(), &selection(&tool), &rendered(&tool)).len(),
         0
     );
+    Ok(())
+}
+
+#[test]
+fn a_table_of_a_json_file_is_a_config_of_the_tool() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(
+        dir.path().join("package.json"),
+        "{\"demo\": {\"a\": 1}, \"name\": \"x\"}",
+    )?;
+    let tool = Tool {
+        others: &["package.json:demo", "package.json:demo.b"],
+        ..TOOL
+    };
+    let found = check_others(dir.path(), &selection(&tool), &paths(&["package.json"]));
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].contains("package.json has the table `demo`"),
+        "{found:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_json_file_that_is_not_valid_is_a_problem() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("package.json"), "{")?;
+    let tool = Tool {
+        others: &["package.json:demo"],
+        ..TOOL
+    };
+    let found = check_others(dir.path(), &selection(&tool), &paths(&["package.json"]));
+    assert!(found[0].contains("is not valid JSON"), "{found:?}");
+    Ok(())
+}
+
+#[test]
+fn a_generated_file_in_each_directory_of_a_directory_tool_is_not_another_file() -> TestResult {
+    let tool = Tool {
+        scope: Scope::Directory {
+            markers: Markers::CargoRoot,
+        },
+        ..TOOL
+    };
+    let selections = vec![Selection {
+        directories: paths(&["", "sub"]),
+        ..selection(&tool).remove(0)
+    }];
+    let dir = tempfile::tempdir()?;
+    let found = check_others(
+        dir.path(),
+        &selections,
+        &paths(&["demo.toml", "sub/demo.toml", "other/demo.toml"]),
+    );
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].starts_with("other/demo.toml is a config file"),
+        "{found:?}"
+    );
+    let rendered = rendered(&tool);
+    fs::create_dir(dir.path().join("sub"))?;
+    write(dir.path(), &selections, &rendered)?;
+    assert!(dir.path().join("demo.toml").is_file());
+    assert!(dir.path().join("sub").join("demo.toml").is_file());
+    assert!(check_drift(dir.path(), &selections, &rendered).is_empty());
     Ok(())
 }

@@ -52,10 +52,8 @@ fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
 
 fn render(rules: Vec<Rule>) -> Result<String, String> {
     let exceptions = Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
-        skips: Vec::new(),
         rules,
+        ..Exceptions::default()
     };
     let mut rendered = render_all(&[TOOL], &exceptions).map_err(|e| e.to_string())?;
     rendered
@@ -171,10 +169,8 @@ fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
         ..TOOL
     };
     let exceptions = Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
-        skips: Vec::new(),
         rules: vec![rule("lint.banned.y", "1")?],
+        ..Exceptions::default()
     };
     let error = render_all(&[tool], &exceptions).err();
     assert!(error.is_some_and(|fatal| fatal.to_string().contains("do not fit")));
@@ -185,10 +181,8 @@ fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
 fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
     let dir = tempfile::tempdir()?;
     let exceptions = Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
-        skips: Vec::new(),
         rules: vec![rule("extra.banned", "[\"a\"]")?],
+        ..Exceptions::default()
     };
     let rendered = render_all(&[TOOL], &exceptions).map_err(|e| e.to_string())?;
     std::fs::write(dir.path().join("demo.toml"), EMBEDDED)?;
@@ -209,14 +203,12 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
     for tool in TOOLS {
         for key in tool.rule_keys {
             let exceptions = Exceptions {
-                words: Vec::new(),
-                licenses: Vec::new(),
-                skips: Vec::new(),
                 rules: vec![Rule {
                     tool: tool.name.to_owned(),
                     key: (*key).to_owned(),
                     value: toml::Value::Boolean(true),
                 }],
+                ..Exceptions::default()
             };
             let rendered = render_all(TOOLS, &exceptions).map_err(|e| e.to_string())?;
             let text = &rendered[tool.name];
@@ -238,10 +230,8 @@ fn the_rendered_content_has_lf_line_endings() -> TestResult {
         ..TOOL
     };
     let exceptions = Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
-        skips: Vec::new(),
         rules: vec![rule("extra.banned", "[1]")?],
+        ..Exceptions::default()
     };
     let rendered = render_all(&[tool], &exceptions).map_err(|e| e.to_string())?;
     assert!(!rendered["demo"].contains('\r'));

@@ -46,7 +46,7 @@ fn a_config_has_the_generated_comment_and_a_name_in_others() {
     for tool in TOOLS {
         let Some(config) = &tool.config else { continue };
         // A JSON file cannot have a comment.
-        if !config.path.ends_with(".json") {
+        if config.path.rsplit('.').next() != Some("json") {
             assert!(
                 config.content.contains("repoctl generates this file."),
                 "{}",
@@ -63,7 +63,7 @@ fn a_toml_config_is_valid_toml() {
         if let Some(config) = tool
             .config
             .as_ref()
-            .filter(|config| config.path.ends_with(".toml"))
+            .filter(|config| config.path.rsplit('.').next() == Some("toml"))
         {
             assert!(
                 config.content.parse::<toml::Table>().is_ok(),

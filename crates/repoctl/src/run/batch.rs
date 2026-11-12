@@ -25,7 +25,8 @@ pub(crate) fn limit() -> usize {
 }
 
 /// Splits `files` in order into batches, so that `fixed` plus the cost of the files of
-/// one batch is not more than `limit`. `extra` is the size of the prefix of each file. A batch has at least one file.
+/// one batch is not more than `limit`. `extra` is the size of the prefix of each file. A
+/// batch has at least one file.
 pub(crate) fn split(
     fixed: usize,
     extra: usize,

@@ -5,6 +5,8 @@ mod others;
 mod render;
 
 #[cfg(test)]
+mod extension_tests;
+#[cfg(test)]
 mod render_tests;
 #[cfg(test)]
 mod tests;

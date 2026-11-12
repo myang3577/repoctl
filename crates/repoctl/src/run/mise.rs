@@ -85,9 +85,9 @@ fn check_projects(selections: &[Selection<'_>], root: &Path) -> Result<()> {
         for directory in directories(selection, root) {
             checks.push(Check {
                 directory,
-                toolchain: *toolchain,
-                install_hint: *install_hint,
-                version: *version,
+                toolchain,
+                install_hint,
+                version,
             });
         }
     }

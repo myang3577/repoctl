@@ -1,42 +1,6 @@
-//! Command-line tests: the binary on temporary Git repositories.
+use std::process::Command;
 
-use std::error::Error;
-use std::fs;
-use std::path::Path;
-use std::process::{Command, Output};
-
-type TestResult = Result<(), Box<dyn Error>>;
-
-fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    git(dir.path(), &["init", "-q"])?;
-    for (name, text) in files {
-        fs::write(dir.path().join(name), text)?;
-    }
-    Ok(dir)
-}
-
-fn git(root: &Path, args: &[&str]) -> TestResult {
-    assert!(
-        Command::new("git")
-            .args(args)
-            .current_dir(root)
-            .status()?
-            .success()
-    );
-    Ok(())
-}
-
-fn repoctl(root: &Path, args: &[&str]) -> std::io::Result<Output> {
-    Command::new(env!("CARGO_BIN_EXE_repoctl"))
-        .args(args)
-        .current_dir(root)
-        .output()
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
-}
+use super::common::{RUST_PIN, TestResult, check, git, repoctl, repository, settled, text, write};
 
 #[test]
 fn help_and_version_exit_zero() -> TestResult {
@@ -82,8 +46,8 @@ fn outside_a_repository_exits_two() -> TestResult {
 }
 
 #[test]
-fn a_repository_without_matching_files_exits_zero_and_prints_nothing() -> TestResult {
-    let dir = repository(&[("notes.txt", "text\n")])?;
+fn a_repository_without_files_exits_zero_and_prints_nothing() -> TestResult {
+    let dir = repository(&[])?;
     let output = repoctl(dir.path(), &["check"])?;
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(output.stdout.len(), 0);
@@ -92,50 +56,53 @@ fn a_repository_without_matching_files_exits_zero_and_prints_nothing() -> TestRe
 }
 
 #[test]
-fn structlint_passes_on_a_clean_file() -> TestResult {
-    let dir = repository(&[("a.rs", "fn a() {}\n")])?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(text(&output.stdout), "structlint: passed\n");
-    Ok(())
-}
-
-#[test]
 fn structlint_problems_exit_one_under_a_header() -> TestResult {
-    let dir = repository(&[("a.rs", "// 1\n// 2\n// 3\n// 4\nfn a() {}\n")])?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(1));
-    let out = text(&output.stdout);
+    let dir = settled(&[("mise.toml", RUST_PIN), ("a.rs", "fn a() {}\n")])?;
+    write(
+        dir.path(),
+        &[("a.rs", "// 1\n// 2\n// 3\n// 4\nfn a() {}\n")],
+    )?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1));
     assert!(
-        out.starts_with(
-            "== structlint (1 files)\na.rs:1: comment-block: comment block has 4 lines"
-        ),
+        out.contains("== structlint (1 files)\na.rs:1: comment-block: comment block has 4 lines"),
         "{out}"
     );
-    assert!(
-        out.ends_with("structlint: 1 problems\nstructlint: failed\n"),
-        "{out}"
-    );
+    assert!(out.contains("structlint: failed\n"), "{out}");
     Ok(())
 }
 
 #[test]
-fn tools_lists_the_selected_tools_and_all_tools() -> TestResult {
-    let dir = repository(&[("a.rs", "fn a() {}\n")])?;
-    let selected = repoctl(dir.path(), &["tools"])?;
-    assert_eq!(
-        text(&selected.stdout),
-        "structlint: built in, 1 files (**/*.rs)\n"
+fn tools_lists_the_selected_tools_the_languages_and_all_tools() -> TestResult {
+    let dir = repository(&[("a.rs", "fn a() {}\n"), ("b.md", "# B\n")])?;
+    let selected = text(&repoctl(dir.path(), &["tools"])?.stdout);
+    assert!(
+        selected.starts_with("rustfmt: project, 1 files (**/*.rs)\n"),
+        "{selected}"
     );
-    let all = repoctl(dir.path(), &["tools", "--all"])?;
-    assert_eq!(text(&all.stdout), "structlint\nruff ruff 0.17.4\n");
+    assert!(
+        selected.contains("\nstructlint: built in, 1 files (**/*.rs)\n"),
+        "{selected}"
+    );
+    assert!(selected.contains("\nRust: lint: clippy\n"), "{selected}");
+    assert!(
+        selected.contains("\nMarkdown: lint: markdownlint-cli2\n"),
+        "{selected}"
+    );
+    assert!(!selected.contains("clippy:"), "no Cargo root: {selected}");
+    let all = text(&repoctl(dir.path(), &["tools", "--all"])?.stdout);
+    assert!(
+        all.starts_with("rustfmt project\noxfmt aqua:oxc-project/oxc/oxfmt 0.78.0\n"),
+        "{all}"
+    );
+    assert!(all.contains("\nmarkdownlint-cli2:node node "), "{all}");
     Ok(())
 }
 
 #[cfg(unix)]
 #[test]
 fn a_missing_mise_exits_two_with_the_install_command() -> TestResult {
-    let dir = repository(&[("a.py", "x = 1\n")])?;
+    let dir = repository(&[("a.md", "# A\n")])?;
     let bin = tempfile::tempdir()?;
     let git_path = String::from_utf8(Command::new("which").arg("git").output()?.stdout)?;
     std::os::unix::fs::symlink(git_path.trim(), bin.path().join("git"))?;
@@ -147,5 +114,15 @@ fn a_missing_mise_exits_two_with_the_install_command() -> TestResult {
     assert_eq!(output.status.code(), Some(2));
     let error = text(&output.stderr);
     assert!(error.contains("curl https://mise.run | sh"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn staged_runs_only_the_staged_files() -> TestResult {
+    let dir = settled(&[("mise.toml", RUST_PIN), ("a.md", "# A\n")])?;
+    write(dir.path(), &[("b.md", "# B\n")])?;
+    git(dir.path(), &["add", "."])?;
+    let output = repoctl(dir.path(), &["check", "--staged"])?;
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
     Ok(())
 }

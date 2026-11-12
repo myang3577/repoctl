@@ -4,6 +4,8 @@ mod languages;
 mod table;
 
 #[cfg(test)]
+mod languages_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use languages::{Coverage, LANGUAGES, Language, check_covered, detected};
@@ -134,6 +136,6 @@ pub(crate) enum ConfigPass {
     /// The flag before the path, such as "--config". It replaces `CONFIG`.
     Flag(&'static str),
     /// The environment variable that holds the directory of the file, such as
-    /// "CLIPPY_CONF_DIR". Clippy has no config flag.
+    /// "`CLIPPY_CONF_DIR`". Clippy has no config flag.
     Env(&'static str),
 }

@@ -13,29 +13,18 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
     let mut exceptions = Exceptions::default();
     for (key, value) in &table {
         match key.as_str() {
-            "skip" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions.skips.extend(skip(&label, entry, &mut problems));
-                }
-            }
-            "rules" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions.rules.extend(rule(&label, entry, &mut problems));
-                }
-            }
+            "skip" => exceptions.skips = collect(key, value, &mut problems, skip),
+            "rules" => exceptions.rules = collect(key, value, &mut problems, rule),
             "words" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions
-                        .words
-                        .extend(named(&label, entry, "word", &mut problems));
-                }
+                exceptions.words = collect(key, value, &mut problems, |label, entry, problems| {
+                    named(label, entry, "word", problems)
+                });
             }
             "licenses" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions
-                        .licenses
-                        .extend(named(&label, entry, "license", &mut problems));
-                }
+                exceptions.licenses =
+                    collect(key, value, &mut problems, |label, entry, problems| {
+                        named(label, entry, "license", problems)
+                    });
             }
             other => problems.push(format!("{FILE}: unknown key `{other}`")),
         }
@@ -45,6 +34,20 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
     } else {
         Err(Fatal(problems))
     }
+}
+
+/// Reads each entry of one kind with `read`.
+fn collect<T>(
+    kind: &str,
+    value: &toml::Value,
+    problems: &mut Vec<String>,
+    read: impl Fn(&str, &Entry, &mut Vec<String>) -> Option<T>,
+) -> Vec<T> {
+    let found = entries(kind, value, problems);
+    found
+        .into_iter()
+        .filter_map(|(label, entry)| read(&label, entry, problems))
+        .collect()
 }
 
 /// The entries of one kind, each with its label for messages.

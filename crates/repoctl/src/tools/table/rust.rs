@@ -19,7 +19,7 @@ pub(super) const RUSTFMT: Tool = Tool {
     check: &["rustfmt", "--check", "--color", "never", CONFIG],
     fix: Some(&["rustfmt", CONFIG]),
     config: Some(Config {
-        content: include_str!("../configs/rustfmt.toml"),
+        content: include_str!("../configs/rustfmt.repoctl.toml"),
         path: "rustfmt.toml",
         pass: ConfigPass::Flag("--config-path"),
     }),
@@ -60,7 +60,7 @@ pub(super) const CLIPPY: Tool = Tool {
         "--locked",
     ]),
     config: Some(Config {
-        content: include_str!("../configs/clippy.toml"),
+        content: include_str!("../configs/clippy.repoctl.toml"),
         path: "clippy.toml",
         pass: ConfigPass::Env("CLIPPY_CONF_DIR"),
     }),
@@ -121,7 +121,7 @@ pub(super) const CARGO_DENY: Tool = Tool {
     ],
     fix: None,
     config: Some(Config {
-        content: include_str!("../configs/deny.toml"),
+        content: include_str!("../configs/deny.repoctl.toml"),
         path: "deny.toml",
         pass: ConfigPass::Flag("--config"),
     }),

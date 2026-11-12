@@ -20,7 +20,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     check: &["osv-scanner", "scan", "source", CONFIG],
     fix: None,
     config: Some(Config {
-        content: include_str!("../configs/osv-scanner.toml"),
+        content: include_str!("../configs/osv-scanner.repoctl.toml"),
         path: "osv-scanner.toml",
         pass: ConfigPass::Flag("--config"),
     }),
@@ -68,7 +68,7 @@ pub(super) const TYPOS: Tool = Tool {
     ],
     fix: Some(&["typos", "--isolated", "--write-changes", CONFIG]),
     config: Some(Config {
-        content: include_str!("../configs/typos.toml"),
+        content: include_str!("../configs/typos.repoctl.toml"),
         path: "typos.toml",
         pass: ConfigPass::Flag("--config"),
     }),
@@ -100,12 +100,15 @@ pub(super) const GITLEAKS: Tool = Tool {
         "dir",
         "--no-banner",
         "--no-color",
+        "--verbose",
+        "--log-level",
+        "warn",
         "--redact",
         CONFIG,
     ],
     fix: None,
     config: Some(Config {
-        content: include_str!("../configs/gitleaks.toml"),
+        content: include_str!("../configs/gitleaks.repoctl.toml"),
         path: ".gitleaks.toml",
         pass: ConfigPass::Flag("--config"),
     }),
@@ -128,7 +131,7 @@ pub(super) const JSCPD: Tool = Tool {
     ],
     scope: Scope::Whole,
     prefix: "",
-    check: &["jscpd", CONFIG],
+    check: &["jscpd", "--no-colors", CONFIG],
     fix: None,
     config: Some(Config {
         content: include_str!("../configs/jscpd.json"),
@@ -154,7 +157,7 @@ pub(super) const LYCHEE: Tool = Tool {
     check: &["lychee", "--no-progress", CONFIG],
     fix: None,
     config: Some(Config {
-        content: include_str!("../configs/lychee.toml"),
+        content: include_str!("../configs/lychee.repoctl.toml"),
         path: "lychee.toml",
         pass: ConfigPass::Flag("--config"),
     }),

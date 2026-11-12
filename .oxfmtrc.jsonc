@@ -1,0 +1,4 @@
+// repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+{
+  "printWidth": 100
+}
