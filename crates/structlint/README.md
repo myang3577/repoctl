@@ -10,7 +10,7 @@ results cannot be suppressed. Fix the code.
 
 | Rule | Limit |
 | --- | --- |
-| `file-length` | 500 lines per file |
+| `file-length` | 500 code lines per file |
 | `directory-size` | 15 entries per directory |
 | `comment-block` | 3 lines per block of normal comments |
 | `doc-comment-block` | 10 lines per block of doc comments |

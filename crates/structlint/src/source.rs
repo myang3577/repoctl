@@ -75,6 +75,14 @@ impl<'a> Source<'a> {
         })
     }
 
+    /// Returns the 0-based rows that have code, in order.
+    pub(crate) fn code_row_numbers(&self) -> impl Iterator<Item = usize> + '_ {
+        self.code_rows
+            .iter()
+            .enumerate()
+            .filter_map(|(row, code)| code.then_some(row))
+    }
+
     /// Returns functions that are not inside another function.
     pub(crate) fn outermost_functions(&self) -> Vec<Node<'_>> {
         let mut found = Vec::new();
