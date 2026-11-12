@@ -751,19 +751,23 @@ code. A later version can run some fixers in parallel. See
 
 ## Distribution
 
-1. A release workflow runs when a `v*` tag is pushed. It builds `repoctl` for macOS
-   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It uploads one
-   archive for each target to the GitHub release.
-2. A project pins repoctl in its `mise.toml`:
+1. After CI passes for a push to `main`, a serialized release workflow allocates
+   the next patch version, starting at `0.0.1`. It stamps the build manifest and
+   lockfile without a version-bump commit, then builds `repoctl` for macOS
+   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It publishes
+   the release only after all archives and SHA-256 checksums are uploaded.
+2. A project selects the latest published repoctl release in its `mise.toml`:
 
    ```toml
    [tools]
-   "github:myang3577/repoctl" = "0.1.0"
+   "github:myang3577/repoctl" = "latest"
    ```
 
-3. A release changes the tool versions and the settings together. To upgrade, a
-   project changes one version and runs `repoctl fix`, which writes the new generated
-   files. An agent fixes the new failures in the same pull request.
+3. Private release downloads require `GITHUB_TOKEN` with repository read access.
+   A release changes the tool versions and settings together. To upgrade, run
+   `mise upgrade github:myang3577/repoctl`, then `repoctl fix` to write the new
+   generated files. An agent fixes new failures in the same pull request. `latest`
+   does not refresh on every command; projects can pin a release for reproducibility.
 4. A `task deps:update` task in this repository shows the latest version of each
    `Managed` tool with `mise latest <package>`. The table is then updated by hand.
 

@@ -91,19 +91,76 @@ installs. The tool table in `crates/repoctl/src/tools/table.rs` is updated by ha
 
 ## Release
 
-A push of a tag that starts with `v`, such as `v0.1.0`, starts
-`.github/workflows/release.yml`. The workflow creates the GitHub release and uploads one
-archive for each target: macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
-(x86-64). The archives are `tar.gz` on Unix and `zip` on Windows.
+After `ci` passes for a push to `main`, `.github/workflows/release.yml` builds and
+publishes the next patch release. The first release is `v0.0.1`. A failed CI run does
+not release. Release jobs are serialized, with up to 100 pending runs, so concurrent
+pushes do not allocate the same version. Releases follow CI completion order.
 
-```sh
-git tag v0.1.0
-git push origin v0.1.0
+Each release contains macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
+(x86-64) binaries, with SHA-256 checksums. Archives are `tar.gz` on Unix and `zip` on
+Windows. Publication happens only after all builds pass. A draft keeps incomplete
+uploads out of `latest`.
+
+The release tag points to the checked source commit. The build stamps the release
+version into the repoctl manifest and lockfile before compilation, so
+`repoctl --version` matches the tag. It does not push a version-bump commit or start
+another CI run. The manifest in Git retains the initial development version.
+
+### Install in another repository
+
+Add this entry to its `mise.toml`:
+
+```toml
+[tools]
+"github:myang3577/repoctl" = "latest"
 ```
 
-This repository is private. A machine or a CI job that installs repoctl with mise, from
-`github:myang3577/repoctl`, needs `GITHUB_TOKEN` in its environment to download the
-release.
+This repository is private. Supply `GITHUB_TOKEN` with read access to its contents.
+Do not commit the token. Then run:
+
+```sh
+mise install github:myang3577/repoctl
+mise exec -- repoctl --version
+```
+
+`latest` selects a published release, not a moving source branch. To refresh an
+existing installation, run `mise upgrade github:myang3577/repoctl`. Normal commands
+do not automatically check for a new release. Pin a release number instead of
+`latest` when reproducibility or a rollback is required.
+
+### Manual release when hosted CI is unavailable
+
+Use a clean, isolated worktree of the `main` commit to release. Authenticate `gh`
+with write access to repository contents. Run local checks before stamping:
+
+```sh
+mise install
+mise exec -- task check
+git fetch origin main --tags
+version=$(bash scripts/release.sh next-version)
+sha=$(git rev-parse HEAD)
+bash scripts/release.sh set-version "$version"
+target=$(mise exec -- rustc -vV | sed -n 's/^host: //p')
+mise exec -- cargo build --locked --release --package repoctl --target "$target"
+bash scripts/release.sh package "$version" "$target"
+"target/$target/release/repoctl" --version
+```
+
+This builds only the host target. Copy the archives and checksum files from other
+manually tested targets into `dist/` before publication, or state the limited
+platform support in the release notes. Verify all checksums, then publish:
+
+```sh
+(cd dist && shasum -a 256 --check ./*.sha256)
+gh release create "v$version" dist/* --target "$sha" --title "v$version" \
+  --notes "Manual release; see validation and supported targets in the PR." --draft
+gh release edit "v$version" --draft=false --latest
+```
+
+Do not run a manual release while the automatic release job is active. If upload
+or publication fails, inspect the draft and either finish it or delete it before
+retrying. Do not replace assets on a published version. Discard the local stamped
+manifest and lockfile changes after the manual release.
 
 Update the action versions in `.github/workflows/ci.yml` and
 `.github/workflows/release.yml` by hand. Find each latest

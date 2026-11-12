@@ -6,6 +6,12 @@ tasks:
     cmds:
       - task: repoctl
       - task: test
+      - task: release:test
+
+  release:test:
+    desc: Test release version selection, stamping, and archives
+    cmds:
+      - bash scripts/test-release.sh
 
   test:
     desc: Run tests and fail below 95% line coverage
