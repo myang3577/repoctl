@@ -73,10 +73,12 @@ The `repoctl` crate has these modules:
 
 | Module | Responsibility |
 | --- | --- |
+| `cli` | Parses the command line |
 | `files` | Lists the files and removes generated and vendored files |
 | `tools` | The tool table, the language table, and the embedded config files |
 | `select` | Matches the files to the tools |
-| `run` | Builds and runs each command, and captures its output |
+| `config` | Checks, writes, and compares the generated config files |
+| `run` | Installs the tools, builds and runs each command, and captures its output |
 | `report` | Prints the headers, the output, and the summary |
 | `exceptions` | Reads and validates the project exception file |
 
@@ -115,35 +117,65 @@ struct Tool {
     source: Source,
     /// Files that select the tool and that it checks, such as "**/*.py".
     globs: &'static [&'static str],
-    /// Files that select the tool when it checks a project, such as "Cargo.toml".
-    markers: &'static [&'static str],
     /// How the tool gets its files.
     scope: Scope,
-    /// The check command. It must not change files.
+    /// The check command. It must not change files. It contains `CONFIG` when the
+    /// tool has a config file.
     check: &'static [&'static str],
     /// The fix command, or None if the tool cannot fix.
     fix: Option<&'static [&'static str]>,
-    /// The embedded config file and the flag that passes it, if the tool has one.
+    /// The embedded config file and how the tool gets it, if the tool has one.
     config: Option<Config>,
+    /// Project files that the tool reads and that can weaken it. A name is a file
+    /// name. `file:table.path` is a TOML table in a file, such as
+    /// `pyproject.toml:tool.ruff`.
+    others: &'static [&'static str],
     /// Paths that must exist in the working directory before the tool runs.
     setup: &'static [Setup],
 }
 
+/// The placeholder element of a command. repoctl replaces it with the config
+/// arguments of the tool: the flag and the path, as two arguments.
+const CONFIG: &str = "{config}";
+
 enum Source {
     /// repoctl installs the tool through mise at this exact version.
-    Managed { package: &'static str, version: &'static str },
+    Managed {
+        package: &'static str,
+        version: &'static str,
+        /// Packages that the tool needs at run time, such as `node` for an `npm:` tool.
+        /// repoctl pins them too.
+        runtime: &'static [Package],
+    },
     /// The project supplies the tool, such as Clippy from its Rust toolchain.
-    /// `toolchain` is the mise tool that the project's mise.toml must pin, such as "rust".
-    Project { toolchain: &'static str, install_hint: &'static str },
-    /// The tool runs inside repoctl, such as structlint.
-    BuiltIn,
+    Project {
+        /// The mise tool that the project's mise.toml must pin, such as "rust".
+        toolchain: &'static str,
+        /// The step that fixes a missing pin, such as the line for `mise.toml`.
+        install_hint: &'static str,
+        /// The command that prints the version, such as `cargo clippy --version`.
+        version: &'static [&'static str],
+    },
+    /// The tool runs inside repoctl, such as structlint. The value says which one.
+    BuiltIn(BuiltIn),
+}
+
+struct Package {
+    name: &'static str,
+    version: &'static str,
 }
 
 enum Scope {
     /// repoctl appends the matching files to the command.
     Files,
-    /// The tool runs one time in the directory of each marker file.
-    Directory,
+    /// The tool runs one time in each directory that has a marker file.
+    Directory {
+        /// Files that select the tool and name its directories, such as "Cargo.toml".
+        markers: &'static [&'static str],
+        /// The files in a marker directory that the tool checks. They decide which
+        /// tools `--staged` runs, and they feed the coverage test.
+        globs: &'static [&'static str],
+    },
 }
 
 struct Config {
@@ -152,10 +184,16 @@ struct Config {
     /// The path in the working directory where the tool finds the file by
     /// default, such as "ruff.toml".
     path: &'static str,
-    /// The flag before the path, such as "--config".
-    flag: &'static str,
-    /// Other config files that the tool can read, such as ".ruff.toml".
-    others: &'static [&'static str],
+    /// How the tool gets the file.
+    pass: ConfigPass,
+}
+
+enum ConfigPass {
+    /// The flag before the path, such as "--config". It replaces `CONFIG`.
+    Flag(&'static str),
+    /// The environment variable that holds the directory of the file, such as
+    /// "CLIPPY_CONF_DIR". Clippy has no config flag.
+    Env(&'static str),
 }
 
 struct Setup {
@@ -166,27 +204,32 @@ struct Setup {
 }
 ```
 
+A tool with `ConfigPass::Flag` has exactly one `CONFIG` in `check` and one in `fix`. A
+placeholder is needed because the flag does not always go after the command. For
+example, cargo-deny needs `--config` before its `check` subcommand. A unit test checks
+the count.
+
 `package` is a mise tool name, such as `ruff`, `npm:markdownlint-cli2`, or
 `github:owner/repo`. The table pins one exact version for each tool. The order of the
-table is the order of the output, and the order of `fix`.
+table is the order of the output, and the order of `fix`. The config files are in
+`crates/repoctl/src/tools/configs/`.
 
 Example entry:
 
 ```rust
 Tool {
     name: "ruff",
-    source: Source::Managed { package: "ruff", version: "0.14.0" },
+    source: Source::Managed { package: "ruff", version: "0.17.4", runtime: &[] },
     globs: &["**/*.py", "**/*.pyi"],
-    markers: &[],
     scope: Scope::Files,
-    check: &["ruff", "check", "--no-fix"],
-    fix: Some(&["ruff", "check", "--fix"]),
+    check: &["ruff", "check", "--no-fix", CONFIG],
+    fix: Some(&["ruff", "check", "--fix", CONFIG]),
     config: Some(Config {
         content: include_str!("configs/ruff.toml"),
         path: "ruff.toml",
-        flag: "--config",
-        others: &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"],
+        pass: ConfigPass::Flag("--config"),
     }),
+    others: &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"],
     setup: &[],
 }
 ```
@@ -245,11 +288,13 @@ generated or vendored in `.gitattributes`.
    already uses this crate through `ignore`.
 2. A `Files` tool is selected when at least one file matches its globs. Its file list
    is the matching files.
-3. A `Directory` tool is selected when at least one file matches its markers. It runs
+3. A `Directory` tool is selected when at least one file matches its `markers`. It runs
    one time in the directory of each matching marker. For example, Clippy runs in
    each directory that has a `Cargo.toml` with a `[workspace]` table, or a
    `Cargo.toml` that is not part of a workspace.
-4. The exception file can remove paths from the file list of one tool. See
+4. The generated config files of all tools are not matched. A tool is never selected
+   for its own config file, such as `ruff.toml`.
+5. The exception file can remove paths from the file list of one tool. See
    [Exceptions](#exceptions).
 
 `repoctl tools` prints the selected tools, their versions, and the files or markers
@@ -262,24 +307,37 @@ that selected each one.
 repoctl runs a `Managed` tool with this command:
 
 ```text
-mise x <package>@<version> -- <command> <config flag> <config path> <files>
+mise x <runtime packages> <package>@<version> -- <command> <files>
 ```
 
-For example:
+repoctl replaces `CONFIG` in the command with the config flag and the config path. For
+example:
 
 ```text
-mise x ruff@0.14.0 -- ruff check --no-fix --config ruff.toml a.py b.py
+mise x ruff@0.17.4 -- ruff check --no-fix --config ruff.toml a.py b.py
 ```
 
-mise installs the tool when it is missing, then runs it. The installed tool stays in
-the mise data directory, so later runs do not download it again. A tool that is not
-selected never runs, so it never installs.
+Before the runs, repoctl installs each selected `Managed` tool with
+`mise install <package>@<version>`, at most one for each CPU core at the same time.
+It runs the command in the system temporary directory, so that a `mise.toml` of the
+project that is not trusted cannot make it fail. If an install fails, repoctl stops
+with exit status 2 and prints the stderr of mise. The install is a separate step for
+two reasons. `mise x` gives the same exit status 1 for a failed install and for a
+failed tool. With a package name that does not exist, `mise x` prints a warning and
+runs a tool of the same name from `PATH`. `mise install` fails for such a name, and
+it changes no `mise.toml`.
+
+The installed tool stays in the mise data directory, so later runs do not download it
+again. A tool that is not selected never runs, so it never installs. repoctl collects
+all problems of this step, prints them all, and then exits.
 
 This was tested on 2026-11-12: `mise x ruff@0.14.0 -- ruff --version` installed
 ruff 0.14.0 with no entry in any `mise.toml`, in 1.6 seconds.
 
-repoctl needs `mise` on `PATH`. If it is missing, repoctl stops with exit status 2 and
-prints the install command for mise.
+repoctl needs `mise` on `PATH` when a selected tool is not built in. If it does not
+start, repoctl stops with exit status 2 and prints the install command,
+`curl https://mise.run | sh`, and the page
+`https://mise.jdx.dev/getting-started.html`.
 
 ### Project tools
 
@@ -334,9 +392,14 @@ directory. If a path is missing, repoctl stops with exit status 2 and prints the
 
 ### Built-in tools
 
-structlint runs inside repoctl. repoctl passes it the file list from file discovery.
-This needs a new structlint library function that takes a file list, in place of the
-paths to walk.
+structlint runs inside repoctl. repoctl calls
+`structlint::check_files(root, files, all_files)` with the selected files and the full
+file list. The function runs the per-file checks on `files`, and it runs
+`directory-size` on each directory that contains a path of `files`. It counts the
+entries of the directory in `all_files`, because in `--staged` mode the size of a
+directory depends on all its files. The output is the same text as the `structlint`
+binary, in the captured stdout of the run. A structlint error, such as a file that is
+not UTF-8, is a failure of the tool with the error text in its output.
 
 ### Process details
 
@@ -344,9 +407,16 @@ paths to walk.
   directory for `Directory` tools.
 - **File arguments:** paths are relative to the working directory. repoctl splits a
   long list into batches, so that each command line stays below the limit of the
-  platform. The Windows limit is 32,767 characters, and it is the smallest.
-- **Parallel runs:** `check` runs the selected tools at the same time, at most one for
-  each CPU core. Each tool gets its own pipes for stdout and stderr.
+  platform. The Windows limit is 32,767 characters, and it is the smallest. repoctl
+  uses 32,000 on Windows and 256 KiB on other platforms, and on Unix it subtracts the
+  size of the environment. Each argument counts as its length plus 3. The fixed part
+  counts too: the `mise x` prefix, the command, and the config arguments. Each batch
+  is one run.
+- **Parallel runs:** `check` runs the selected tools at the same time, in one pool of
+  at most one thread for each CPU core. Each run gets its own pipes for stdout and
+  stderr, and repoctl reads both without a deadlock.
+- **Exit status of a tool:** 0 is a pass. Any other status, or a stop by a signal, is a
+  failure. A program that cannot start stops repoctl with exit status 2.
 - **Color:** the output goes to a pipe, not a terminal. Most tools then print no
   color codes, and agents get plain text.
 - **Environment:** each tool inherits the environment of repoctl.
@@ -355,7 +425,7 @@ paths to walk.
 
 repoctl owns the settings of each tool. A project cannot weaken them.
 
-1. **Generated config files.** The `configs/` directory of the crate has one file for
+1. **Generated config files.** The directory `src/tools/configs/` of the crate has one file for
    each tool that has a config file. `include_str!` embeds each file in the binary.
    repoctl adds the entries of the exception file, and writes the result to `path` in
    the working directory of the tool. The first line says that repoctl generates the
@@ -365,15 +435,21 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    as `repoctl check`. This is also true in a new clone and in CI.
 3. **Drift check.** `repoctl fix` writes the generated files. `repoctl check` compares
    each file with the content that repoctl would write. A missing or different file
-   is a failure, with exit status 1, under the header `== repoctl`. A manual edit to a
-   generated file therefore fails the check.
+   is a failure, with exit status 1, under the header `== repoctl`, with one line for
+   each file and the fix `run repoctl fix`. The tools still run. A manual edit to a
+   generated file therefore fails the check. A change of line endings only is not
+   drift, because a Git checkout on Windows can change them. `repoctl fix` first
+   writes the generated files, then runs the fix commands one at a time, then runs
+   `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.
 4. **Explicit config path.** repoctl still passes the path with the flag of the tool,
    such as `ruff --config ruff.toml`. Then a config file in a subdirectory cannot
    replace the settings in a repoctl run. This was tested with ruff 0.14.0: with
    `--config <path>`, ruff ignored a root `ruff.toml` and a nested `ruff.toml`.
-5. **Other config files stop the run.** A file in `others` at any place in the
-   repository stops the run with exit status 1, except the generated file itself. For
-   example, a `ruff.toml` in a subdirectory or a `[tool.ruff]` table in a
+5. **Other config files fail the check.** A file in `others` of a selected tool at any
+   place in the file list fails the check with exit status 1, under the header
+   `== repoctl`, except the generated file of the same tool. The tools still run. A
+   file that cannot be read, or that is not valid TOML when `others` names a table, is
+   also a failure. For example, a `ruff.toml` in a subdirectory or a `[tool.ruff]` table in a
    `pyproject.toml` is a failure. Without this rule, an editor would use the nested
    file, and its results would differ from `repoctl check`.
 6. **Project files that repoctl cannot generate.** Some tools read a file that the
@@ -435,13 +511,19 @@ repoctl captures the output of each tool. When all tools finish, it prints the o
 of each tool in table order, under a header:
 
 ```text
-== ruff check (12 files)
+== ruff (12 files)
 <stdout of ruff>
 <stderr of ruff>
 ```
 
-A tool that passes and prints nothing gets no header. After the last tool, repoctl
-prints one line for each selected tool:
+A run of a `Directory` tool has the directory in place of the number of files:
+`== <tool name> (<directory>)`. A long file list makes several runs of one tool, and
+each run has its own header. A run that passes and prints nothing gets no header.
+All output goes to stdout. Only the messages of exit status 2 go to stderr, as
+`repoctl: <message>`. After the last run, repoctl prints one line for each selected
+tool. The summary line of a tool is `failed` when one of its runs failed. The line
+`repoctl: failed` follows when the `== repoctl` header printed a problem. When no
+tool is selected, repoctl prints nothing and exits with 0. Example summary:
 
 ```text
 ruff: failed
@@ -466,8 +548,9 @@ Exit status of repoctl:
 | --- | --- |
 | `repoctl check` | Runs the `check` command of each selected tool. Changes no file |
 | `repoctl check --staged` | The same, with the files of the next commit only |
-| `repoctl fix` | Runs the `fix` command of each selected tool, then runs `check` |
-| `repoctl tools` | Lists the selected tools, their versions, and the reason for each selection |
+| `repoctl fix` | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check` |
+| `repoctl tools` | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`. The version of a built-in tool is `built in` |
+| `repoctl tools --all` | Lists each tool of the table, for scripts: `<name>`, and for a `Managed` tool `<name> <package> <version>` |
 | `repoctl hook install` | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci) |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the

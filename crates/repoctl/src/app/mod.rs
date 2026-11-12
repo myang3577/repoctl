@@ -1,5 +1,8 @@
 //! The commands.
 
+#[cfg(test)]
+mod tests;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -20,8 +23,8 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
             let root = files::root()?;
             list_selected(TOOLS, &files::discover(&root)?, out)?;
         }
-        Command::Check => return check(TOOLS, &files::root()?, out),
-        Command::Fix => return fix(TOOLS, &files::root()?, out),
+        Command::Check => return Ok(exit_code(check(TOOLS, &files::root()?, out)?)),
+        Command::Fix => return Ok(exit_code(fix(TOOLS, &files::root()?, out)?)),
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -55,27 +58,26 @@ fn list_selected(tools: &[Tool], files: &[PathBuf], out: &mut impl Write) -> Res
     Ok(())
 }
 
-/// Runs the check command of each selected tool. With no selected tool it prints
-/// nothing.
-pub(crate) fn check(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<ExitCode> {
+/// Runs the check command of each selected tool. Returns true when a check failed.
+/// With no selected tool it prints nothing.
+fn check(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
     let files = files::discover(root)?;
     let selections = select(tools, &files)?;
     if selections.is_empty() {
-        return Ok(ExitCode::SUCCESS);
+        return Ok(false);
     }
     run::prepare(&selections)?;
     let mut problems = config::check_drift(root, &selections);
     problems.extend(config::check_others(root, &selections, &files));
     let jobs = run::jobs(&selections, run::Mode::Check, root, &files, run::limit());
     let results = run::execute(jobs, run::threads())?;
-    let failed = report::print(out, &problems, &selections, &results)?;
-    Ok(exit_code(failed))
+    Ok(report::print(out, &problems, &selections, &results)?)
 }
 
 /// Writes the generated files, runs the fix command of each selected tool one at a
-/// time, and then runs `check`. The output of the fix commands is not printed: the
-/// check prints what remains.
-pub(crate) fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<ExitCode> {
+/// time, and then runs `check`. Returns true when the check failed. The output of the
+/// fix commands is not printed: the check prints what remains.
+fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
     let files = files::discover(root)?;
     let selections = select(tools, &files)?;
     run::prepare(&selections)?;
