@@ -1,19 +1,13 @@
-use toml::Table;
-
 use super::render_all;
 use super::render_json::parse;
+use super::render_tests::rule_of;
 use crate::exceptions::{Exceptions, Rule};
 use crate::tools::TOOLS;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
-    let table: Table = format!("value = {value}").parse()?;
-    Ok(Rule {
-        tool: "oxlint".to_owned(),
-        key: key.to_owned(),
-        value: table["value"].clone(),
-    })
+    rule_of("oxlint", key, value)
 }
 
 fn render(rules: Vec<Rule>) -> Result<String, String> {
@@ -21,10 +15,10 @@ fn render(rules: Vec<Rule>) -> Result<String, String> {
         rules,
         ..Exceptions::default()
     };
-    let mut rendered = render_all(TOOLS, &exceptions).map_err(|e| e.to_string())?;
-    rendered
-        .remove("oxlint")
-        .ok_or_else(|| "no content".to_owned())
+    match render_all(TOOLS, &exceptions) {
+        Ok(rendered) => Ok(rendered["oxlint"].clone()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn embedded() -> &'static str {
@@ -39,7 +33,7 @@ fn embedded() -> &'static str {
 fn each_embedded_json_config_parses_without_whole_line_comments() {
     for tool in TOOLS {
         let Some(config) = &tool.config else { continue };
-        if config.path.ends_with(".json") || config.path.ends_with(".jsonc") {
+        if config.is_json() {
             assert!(parse(config.content).is_ok(), "{}", tool.name);
         }
     }

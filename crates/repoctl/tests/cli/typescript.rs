@@ -68,7 +68,6 @@ fn oxfmt_and_oxlint_check_a_file_without_a_project() -> TestResult {
         &[("a.ts", "export const value = [1,2]\nconsole.log(value)\n")],
     )?;
     let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1));
     assert!(out.contains("== oxfmt (1 files)\n"), "{out}");
     assert!(out.contains("== oxlint (1 files)\n"), "{out}");
     assert!(
@@ -76,6 +75,7 @@ fn oxfmt_and_oxlint_check_a_file_without_a_project() -> TestResult {
         "{out}"
     );
     assert!(out.contains("oxfmt: failed\n"), "{out}");
+    assert_eq!(code, Some(1));
     assert!(!out.contains("tsc"), "{out}");
     Ok(())
 }

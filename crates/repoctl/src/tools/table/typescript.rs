@@ -31,6 +31,7 @@ pub(super) const OXLINT: Tool = Tool {
         "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs",
         "**/*.jsx",
     ],
+    setup: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[
@@ -57,20 +58,19 @@ pub(super) const OXLINT: Tool = Tool {
         path: ".oxlintrc.json",
         pass: ConfigPass::Flag("-c"),
     }),
+    rule_keys: &[
+        "rules.eslint/no-restricted-imports",
+        "rules.eslint/no-restricted-globals",
+        "rules.typescript/no-restricted-types",
+    ],
     others: &[
         ".oxlintrc.json",
         ".oxlintrc.jsonc",
         "oxlint.config.ts",
         "oxlint.config.mts",
     ],
-    rule_keys: &[
-        "rules.eslint/no-restricted-imports",
-        "rules.eslint/no-restricted-globals",
-        "rules.typescript/no-restricted-types",
-    ],
     extension: None,
     project_check: None,
-    setup: &[],
 };
 
 pub(super) const TSC: Tool = Tool {

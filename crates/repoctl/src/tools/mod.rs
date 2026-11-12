@@ -52,7 +52,7 @@ pub(crate) struct Tool {
 
 /// A path that a step of the project creates, and that a tool needs.
 pub(crate) struct Setup {
-    /// A path relative to the working directory, such as "node_modules".
+    /// A path relative to the working directory, such as "`node_modules`".
     pub(crate) path: &'static str,
     /// The step that creates the path, such as "Run the package install".
     pub(crate) hint: &'static str,
@@ -148,6 +148,15 @@ pub(crate) struct Config {
     pub(crate) path: &'static str,
     /// How the tool gets the file.
     pub(crate) pass: ConfigPass,
+}
+
+impl Config {
+    /// Returns true when the file is JSON, with or without comments.
+    pub(crate) fn is_json(&self) -> bool {
+        std::path::Path::new(self.path)
+            .extension()
+            .is_some_and(|extension| extension == "json" || extension == "jsonc")
+    }
 }
 
 /// How a tool gets its generated config file.
