@@ -6,13 +6,12 @@ and format checks, with the same settings, in each repository and for each langu
 Agents write most of the code in these projects, and an agent fixes each failed check.
 Thus the rules can be strict. The goal is clean code, not a low number of failures.
 
-Related documents:
+The research behind this design is in `research/`:
 
-| Document | Content |
-| --- | --- |
-| [Runner details](details/runner.md) | The tool table, detection, install, settings, output, and risks |
-| [structlint rule review](research/rule-review.md) | Findings about the structlint limits in a real repository |
-| [Prior art](research/prior-art.md) | How other tools detect languages and install tools |
+- [structlint rule review](research/rule-review.md): findings about the structlint
+  limits in a real repository.
+- [Prior art](research/prior-art.md): how other tools detect languages and install
+  tools.
 
 ## Requirements
 
@@ -27,55 +26,380 @@ Related documents:
 5. **Native output.** Each tool prints its own output, unchanged.
 6. **Two commands.** `repoctl fix` applies all formatters and automatic fixes.
    `repoctl check` reports what remains and changes no file.
-7. **All languages.** A new language or tool does not change the runner logic.
+7. **All languages.** A new language or tool is a new table entry. The runner logic
+   does not change.
 
-## Design
+## Overview
 
 ```mermaid
 flowchart TD
-  A[repoctl check or fix] --> B[List the files]
-  B --> C{Files match<br/>the tool?}
-  C -- no --> D[Skip the tool]
-  C -- yes --> E[Install on<br/>first use]
-  E --> F[Run with<br/>fixed settings]
-  F --> G[Native output<br/>and a summary]
+  A[repoctl check] --> B[git ls-files]
+  B --> C[git check-attr:<br/>remove generated]
+  C --> D[Match globs<br/>and markers]
+  D --> E[Selected tools]
+  E --> F[Write config files<br/>to the cache]
+  F --> G[mise x tool@version<br/>-- command files]
+  G --> H[Capture output]
+  H --> I[Print under headers<br/>in table order]
+  I --> J[Summary and<br/>exit status]
 ```
 
-1. **Tool table.** The runner has one table of tools in its code. Each entry has the
-   files that the tool checks, its pinned version, and its check and fix commands.
-2. **Detection.** repoctl lists the files of the repository and selects each tool that
-   has matching files. Generated and vendored files are not included.
-3. **Install.** repoctl installs a selected tool through mise the first time that the
-   tool runs. A tool that is not selected is never installed.
-4. **Project tools.** Some tools need the toolchain or the dependencies of the project,
-   such as Clippy and tsc. repoctl sets their settings, and the project installs them.
-5. **Settings.** repoctl gives each tool its settings directly. A project config file
-   cannot weaken a rule.
-6. **Output.** repoctl prints the output of each tool under a header, then the result
-   of each tool.
-7. **Exceptions.** A small file in the project holds the settings that must differ, such
-   as words for the spell checker. Each entry has a reason.
-8. **Distribution.** Each release publishes prebuilt binaries. A project pins one
-   repoctl version in its `mise.toml`. A new release changes all tool versions and
-   settings together.
+One run has these steps:
+
+1. Find the repository root and list its files.
+2. Remove generated and vendored files.
+3. Select each tool whose globs or markers match.
+4. Write the config file of each selected tool to the cache directory.
+5. Run the selected tools in parallel. mise installs a missing tool first.
+6. Print the output of each tool under a header, in table order.
+7. Print a summary, and exit with 0, 1, or 2.
 
 ## Components
 
-| Crate | Purpose | State |
-| --- | --- | --- |
-| [`structlint`](../crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript | Works |
-| `repoctl` | The runner | Not started |
+The repository is a Cargo workspace with two crates.
 
-repoctl runs structlint in process, as one tool of the table.
+| Crate | Kind | Purpose |
+| --- | --- | --- |
+| [`structlint`](../crates/structlint/README.md) | Library and binary | Structure limits for Rust, Python, JavaScript, and TypeScript |
+| `repoctl` | Binary | The runner. It uses structlint as a library |
+
+The `repoctl` crate has these modules:
+
+| Module | Responsibility |
+| --- | --- |
+| `files` | Lists the files and removes generated and vendored files |
+| `tools` | The tool table and the embedded config files |
+| `select` | Matches the files to the tools |
+| `run` | Builds and runs each command, and captures its output |
+| `report` | Prints the headers, the output, and the summary |
+| `exceptions` | Reads and validates the project exception file |
+
+## File discovery
+
+1. repoctl runs `git rev-parse --show-toplevel` to find the repository root. All later
+   commands run in the root. Outside a Git repository, repoctl stops with exit
+   status 2.
+2. repoctl lists the files with
+   `git ls-files -z --cached --others --exclude-standard`. This gives the tracked
+   files and the untracked files that Git does not ignore.
+3. repoctl sends the list to `git check-attr -z --stdin linguist-generated
+   linguist-vendored`. A file with either attribute set is removed. Git applies its own
+   attribute rules, so repoctl has no parser for `.gitattributes`.
+4. With `--staged`, repoctl uses
+   `git diff --cached --name-only -z --diff-filter=ACMR` in place of step 2. This gives
+   the added, copied, modified, and renamed files of the next commit.
+
+Steps 2 and 3 were tested with Git on 2026-11-12.
+
+## Tool table
+
+The tool table is a constant in the `tools` module. Each entry is one value of this
+type:
+
+```rust
+struct Tool {
+    /// The name in headers and in the exception file, such as "ruff".
+    name: &'static str,
+    /// Where the executable comes from.
+    source: Source,
+    /// Files that select the tool and that it checks, such as "**/*.py".
+    globs: &'static [&'static str],
+    /// Files that select the tool when it checks a project, such as "Cargo.toml".
+    markers: &'static [&'static str],
+    /// How the tool gets its files.
+    scope: Scope,
+    /// The check command. It must not change files.
+    check: &'static [&'static str],
+    /// The fix command, or None if the tool cannot fix.
+    fix: Option<&'static [&'static str]>,
+    /// The embedded config file and the flag that passes it, if the tool has one.
+    config: Option<Config>,
+}
+
+enum Source {
+    /// repoctl installs the tool through mise at this exact version.
+    Managed { package: &'static str, version: &'static str },
+    /// The project supplies the tool, such as Clippy from its Rust toolchain.
+    Project { install_hint: &'static str },
+    /// The tool runs inside repoctl, such as structlint.
+    BuiltIn,
+}
+
+enum Scope {
+    /// repoctl appends the matching files to the command.
+    Files,
+    /// The tool runs one time in the directory of each marker file.
+    Project,
+}
+
+struct Config {
+    /// The file content. `include_str!` embeds it in the binary.
+    content: &'static str,
+    /// The file name in the cache, such as "ruff.toml".
+    file_name: &'static str,
+    /// The flag before the path, such as "--config".
+    flag: &'static str,
+}
+```
+
+`package` is a mise tool name, such as `ruff`, `npm:markdownlint-cli2`, or
+`github:owner/repo`. The table pins one exact version for each tool. The order of the
+table is the order of the output, and the order of `fix`.
+
+Example entry:
+
+```rust
+Tool {
+    name: "ruff",
+    source: Source::Managed { package: "ruff", version: "0.14.0" },
+    globs: &["**/*.py", "**/*.pyi"],
+    markers: &[],
+    scope: Scope::Files,
+    check: &["ruff", "check", "--no-fix"],
+    fix: Some(&["ruff", "check", "--fix"]),
+    config: Some(Config {
+        content: include_str!("configs/ruff.toml"),
+        file_name: "ruff.toml",
+        flag: "--config",
+    }),
+}
+```
+
+## Selection
+
+1. repoctl compiles the globs of each tool with the `globset` crate. structlint
+   already uses this crate through `ignore`.
+2. A `Files` tool is selected when at least one file matches its globs. Its file list
+   is the matching files.
+3. A `Project` tool is selected when at least one file matches its markers. It runs
+   one time in the directory of each matching marker. For example, Clippy runs in
+   each directory that has a `Cargo.toml` with a `[workspace]` table, or a
+   `Cargo.toml` that is not part of a workspace.
+4. The exception file can remove paths from the file list of one tool. See
+   [Exceptions](#exceptions).
+
+`repoctl tools` prints the selected tools, their versions, and the files or markers
+that selected each one.
+
+## Running a tool
+
+### Managed tools
+
+repoctl runs a `Managed` tool with this command:
+
+```text
+mise x <package>@<version> -- <command> <config flag> <config path> <files>
+```
+
+For example:
+
+```text
+mise x ruff@0.14.0 -- ruff check --no-fix --config ~/.cache/repoctl/0.1.0/ruff.toml a.py b.py
+```
+
+mise installs the tool when it is missing, then runs it. The installed tool stays in
+the mise data directory, so later runs do not download it again. A tool that is not
+selected never runs, so it never installs.
+
+This was tested on 2026-11-12: `mise x ruff@0.14.0 -- ruff --version` installed
+ruff 0.14.0 with no entry in any `mise.toml`, in 1.6 seconds.
+
+repoctl needs `mise` on `PATH`. If it is missing, repoctl stops with exit status 2 and
+prints the install command for mise.
+
+### Project tools
+
+repoctl runs a `Project` tool through `mise x -- <command>`, with no tool argument.
+mise then uses the `mise.toml` of the project, so the project decides the version.
+For example, `mise x -- cargo clippy` uses the Rust version of the project.
+
+If the executable is missing, repoctl stops with exit status 2 and prints
+`install_hint`. It does not skip the tool, because a skipped check looks like a
+passed check.
+
+### Built-in tools
+
+structlint runs inside repoctl. repoctl passes it the file list from file discovery.
+This needs a new structlint library function that takes a file list, in place of the
+paths to walk.
+
+### Process details
+
+- **Working directory:** the repository root for `Files` tools, and the marker
+  directory for `Project` tools.
+- **File arguments:** paths are relative to the working directory. repoctl splits a
+  long list into batches, so that each command line stays below the limit of the
+  platform. The Windows limit is 32,767 characters, and it is the smallest.
+- **Parallel runs:** `check` runs the selected tools at the same time, at most one for
+  each CPU core. Each tool gets its own pipes for stdout and stderr.
+- **Color:** the output goes to a pipe, not a terminal. Most tools then print no
+  color codes, and agents get plain text.
+- **Environment:** each tool inherits the environment of repoctl.
+
+## Settings
+
+repoctl owns the settings of each tool. A project cannot weaken them.
+
+1. **Config files.** The `configs/` directory of the crate has one file for each tool
+   that has a config file. `include_str!` embeds each file in the binary. Before a run,
+   repoctl writes each needed file to `<user cache>/repoctl/<repoctl version>/`. It
+   passes the path with the flag of the tool, such as `ruff --config <path>`.
+2. **Project config files are ignored.** A tool that gets an explicit config path does
+   not read the config files of the project. This was tested with ruff 0.14.0: with
+   `--config <path>`, ruff ignored a root `ruff.toml` and a nested `ruff.toml`.
+3. **Flags.** A tool without a config file gets its settings as flags in the `check`
+   and `fix` commands of its entry.
+4. **Rust lints.** Clippy reads lint levels from the `[lints]` table of the project
+   `Cargo.toml`. repoctl adds its lint levels as flags after `--`, such as
+   `cargo clippy --workspace --all-targets --locked -- -D clippy::pedantic`. An
+   `#[expect(..., reason = "...")]` attribute in the code still applies to one item.
+   The interaction with a project `[lints]` table is open decision 6.
+5. **Exceptions.** repoctl adds the entries of the exception file to the generated
+   config files before it writes them. For example, a word entry goes into the
+   `extend-words` table of the typos config.
+
+## Exceptions
+
+The exception file holds the settings that must differ between projects. The
+proposed name is `repoctl.toml`, in the repository root.
+
+The file has a fixed schema. repoctl reads it with the `serde` and `toml` crates, and
+rejects unknown keys. Each entry must have a `reason` that is not empty.
+
+| Entry kind | Effect | Example from tft-ai |
+| --- | --- | --- |
+| `words` | Words that typos accepts | `dota`, and Riot IDs such as `DA_HerosEntrance18` |
+| `skip` | Paths that one tool does not get | `data/snapshots/` for typos, because it is raw third-party data |
+| `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident` |
+| `rules` | Stricter rules for one tool | Clippy `disallowed-types` for `HashMap`, for replay |
+
+```toml
+[[words]]
+word = "dota"
+reason = "Game name"
+
+[[skip]]
+tool = "typos"
+path = "data/snapshots/"
+reason = "Raw third-party data must stay unchanged"
+```
+
+The file cannot turn off a rule for the full project, and it cannot change a
+structlint limit. Generated code uses `.gitattributes`. The schema is open decision 2.
+
+Settings that are the same in each project are in repoctl, not in the exception file.
+For example, ruff allows `assert` in test files in each project.
+
+## Output
+
+repoctl captures the output of each tool. When all tools finish, it prints the output
+of each tool in table order, under a header:
+
+```text
+== ruff check (12 files)
+<stdout of ruff>
+<stderr of ruff>
+```
+
+A tool that passes and prints nothing gets no header. After the last tool, repoctl
+prints one line for each selected tool:
+
+```text
+ruff: failed
+structlint: passed
+typos: passed
+```
+
+repoctl does not parse the output of a tool. It uses only the exit status: 0 is a
+pass, and other values are a failure.
+
+Exit status of repoctl:
+
+| Status | Meaning |
+| --- | --- |
+| 0 | All selected tools passed |
+| 1 | At least one tool failed |
+| 2 | repoctl could not run: no Git repository, no mise, a missing project tool, a failed install, or an exception file that is not valid |
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `repoctl check` | Runs the `check` command of each selected tool. Changes no file |
+| `repoctl check --staged` | The same, with the files of the next commit only |
+| `repoctl fix` | Runs the `fix` command of each selected tool, then runs `check` |
+| `repoctl tools` | Lists the selected tools, their versions, and the reason for each selection |
+
+`fix` runs the tools one at a time, in table order, because two tools can change the
+same file. The table puts formatters before linters, so a linter sees the formatted
+code.
+
+## Distribution
+
+1. A release workflow runs when a `v*` tag is pushed. It builds `repoctl` for macOS
+   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It uploads one
+   archive for each target to the GitHub release.
+2. A project pins repoctl in its `mise.toml`:
+
+   ```toml
+   [tools]
+   "github:myang3577/repoctl" = "0.1.0"
+   ```
+
+3. A release changes the tool versions and the settings together. To upgrade, a
+   project changes one version. An agent fixes the new failures in the same pull
+   request.
+4. A `task deps:update` task in this repository shows the latest version of each
+   `Managed` tool with `mise latest <package>`. The table is then updated by hand.
+
+## Git hooks and CI
+
+- **Pre-commit hook:** runs `repoctl check --staged`. The hook manager is open
+  decision 7.
+- **CI:** runs `mise install`, then `repoctl check`. The same command runs locally and
+  in CI.
+
+## Initial tool coverage
+
+This list comes from the tools of tft-ai. Each new tool needs a maturity check before
+it is added.
+
+| Files | Tools | Source |
+| --- | --- | --- |
+| All files | structlint | BuiltIn |
+| All files | typos, gitleaks, jscpd | Managed |
+| Rust | rustfmt, Clippy | Project |
+| Rust | cargo-deny, cargo-machete | Managed |
+| Python | ruff, vulture | Managed |
+| Python | ty | Project |
+| TypeScript, JavaScript | oxfmt, oxlint | Managed. Type-aware oxlint is Project |
+| TypeScript, JavaScript | tsc, knip | Project |
+| Markdown | markdownlint-cli2, lychee | Managed |
+
+Other candidates: shellcheck and shfmt for shell, taplo for TOML, actionlint for
+GitHub workflows, and a YAML linter.
 
 ## Plan
 
-1. Add the `repoctl` crate with detection and `check`, and structlint as the first tool.
-2. Add the first installed tool, ruff, to verify the install path.
-3. Add `fix`.
-4. Add the project exception file.
-5. Add the tools of each language, one language at a time.
-6. Publish the first release. Then move tft-ai and poe-ai to repoctl, one at a time.
+1. Add the `repoctl` crate with file discovery, selection, `check`, the report, and
+   structlint as a built-in tool.
+2. Add ruff as the first `Managed` tool.
+3. Add `fix` and `--staged`.
+4. Add the exception file.
+5. Add the tools of each language, one language in each pull request. Start from the
+   settings in tft-ai.
+6. Add the release workflow and publish the first release.
+7. Move tft-ai and poe-ai to repoctl, one repository at a time.
+
+## Risks
+
+1. **Private repository.** The mise `github` backend needs a token to download a
+   release from a private repository. Each machine and CI job then needs
+   `GITHUB_TOKEN`.
+2. **First run.** The first run in a new environment installs each selected tool, and
+   takes longer.
+3. **Tool behavior.** Some tools can read project config files even with an explicit
+   config path. Each new tool needs a test for this, as ruff has.
 
 ## Open decisions
 
@@ -83,8 +407,7 @@ repoctl runs structlint in process, as one tool of the table.
    secret scanning? The recommendation is lint and format first, then the others as
    tools in the same table.
 2. **Exception file.** The name, the format, and the allowed entries. The
-   recommendation is a TOML file with a fixed schema and a required `reason` for each
-   entry.
+   recommendation is the schema in [Exceptions](#exceptions).
 3. **structlint name.** Keep `structlint` as the crate name, or rename it. The
    recommendation is to keep it: it is one tool of many, and `repoctl` is the name of
    the runner.
@@ -110,6 +433,8 @@ repoctl runs structlint in process, as one tool of the table.
   slow for a pre-commit hook.
 - **One output format for all tools:** it needs a parser for each tool, and a tool
   upgrade can break the parser. The native output also has more context for agents.
+- **`ruff --isolated` with a config file:** ruff rejects the two together. An explicit
+  `--config <path>` already ignores the project config files.
 - **A doc comment limit of 3 lines:** it conflicts with the Clippy `# Errors` and
   `# Panics` sections and with Python multi-line docstrings.
 - **Cohesion metrics such as LCOM:** they are complex and give many false results on
