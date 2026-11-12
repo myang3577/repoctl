@@ -25,7 +25,7 @@ pub(super) fn render(tool: &Tool, config: &Config, exceptions: &Exceptions) -> R
     })?;
     let mut text = config.content.to_owned();
     match tool.extension {
-        Some(Extension::Words) => add_words(&mut text, &mut expected, &exceptions.words),
+        Some(Extension::Words) => add_words(&mut text, &mut expected, &exceptions.words)?,
         Some(Extension::Licenses) => {
             add_licenses(&mut text, &mut expected, &exceptions.licenses, name)?;
         }
@@ -41,20 +41,39 @@ pub(super) fn render(tool: &Tool, config: &Config, exceptions: &Exceptions) -> R
     }
 }
 
-/// Each word is an accepted word and an accepted identifier.
-fn add_words(text: &mut String, expected: &mut Table, words: &[String]) {
-    let mut list = Table::new();
-    for word in words {
-        list.insert(word.clone(), Value::String(word.clone()));
+/// Each word is an accepted word and an accepted identifier. The lines go below the
+/// header of each table, or in a new table when the embedded config has none, because a
+/// TOML table can have one header.
+fn add_words(text: &mut String, expected: &mut Table, words: &[String]) -> Result<()> {
+    for list in ["extend-words", "extend-identifiers"] {
+        let header = format!("[default.{list}]");
+        let mut lines = String::new();
+        for word in words {
+            let mut pair = Table::new();
+            pair.insert(word.clone(), Value::String(word.clone()));
+            lines.push_str(&pair.to_string());
+        }
+        match text.find(&format!("{header}\n")) {
+            Some(at) => text.insert_str(at + header.len() + 1, &lines),
+            None => text.extend(["\n", &header, "\n", &lines]),
+        }
+        let default = expected
+            .entry("default")
+            .or_insert_with(|| Value::Table(Table::new()));
+        let table = default
+            .as_table_mut()
+            .map(|default| {
+                default
+                    .entry(list)
+                    .or_insert_with(|| Value::Table(Table::new()))
+            })
+            .and_then(Value::as_table_mut)
+            .ok_or_else(|| Fatal::one("the embedded typos config has a wrong `default` table"))?;
+        for word in words {
+            table.insert(word.clone(), Value::String(word.clone()));
+        }
     }
-    let mut default = Table::new();
-    default.insert("extend-words".to_owned(), Value::Table(list.clone()));
-    default.insert("extend-identifiers".to_owned(), Value::Table(list));
-    let mut extra = Table::new();
-    extra.insert("default".to_owned(), Value::Table(default));
-    text.push('\n');
-    text.push_str(&extra.to_string());
-    expected.insert("default".to_owned(), extra["default"].clone());
+    Ok(())
 }
 
 /// Each license is added to the `licenses.allow` list. The embedded `allow` line is

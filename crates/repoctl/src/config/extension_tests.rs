@@ -41,6 +41,10 @@ fn a_word_is_an_accepted_word_and_an_accepted_identifier() -> TestResult {
             "{list}"
         );
     }
+    assert_eq!(
+        parsed["default"]["extend-words"]["CPY"].as_str(),
+        Some("CPY")
+    );
     assert!(text.starts_with("# repoctl generates this file."));
     Ok(())
 }
@@ -48,7 +52,11 @@ fn a_word_is_an_accepted_word_and_an_accepted_identifier() -> TestResult {
 #[test]
 fn no_word_gives_the_embedded_typos_config() -> TestResult {
     let text = render("typos", &Exceptions::default())?;
-    assert!(text.parse::<Table>()?.is_empty());
+    let parsed: Table = text.parse()?;
+    assert_eq!(
+        parsed["default"]["extend-words"]["CPY"].as_str(),
+        Some("CPY")
+    );
     Ok(())
 }
 
