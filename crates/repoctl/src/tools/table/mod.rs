@@ -12,6 +12,7 @@ use super::Tool;
 pub(crate) const TOOLS: &[Tool] = &[
     rust::RUSTFMT,
     markdown::OXFMT,
+    python::RUFF_FORMAT,
     rust::CLIPPY,
     typescript::OXLINT,
     rust::CARGO_MACHETE,
@@ -21,6 +22,9 @@ pub(crate) const TOOLS: &[Tool] = &[
     typescript::KNIP,
     markdown::MARKDOWNLINT,
     python::RUFF,
+    python::TY,
+    python::VULTURE,
+    python::DEPTRY,
     general::STRUCTLINT,
     general::TYPOS,
     general::GITLEAKS,

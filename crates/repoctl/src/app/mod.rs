@@ -60,7 +60,16 @@ fn list_all(tools: &[Tool], out: &mut impl Write) -> Result<()> {
                     )?;
                 }
             }
-            Source::Project { .. } => writeln!(out, "{} project", tool.name)?,
+            Source::Project { pinned, .. } => {
+                writeln!(out, "{} project", tool.name)?;
+                for package in *pinned {
+                    writeln!(
+                        out,
+                        "{}:{} {} {}",
+                        tool.name, package.name, package.name, package.version
+                    )?;
+                }
+            }
             Source::BuiltIn(_) => writeln!(out, "{}", tool.name)?,
         }
     }

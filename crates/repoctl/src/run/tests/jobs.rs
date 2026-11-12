@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use super::TestResult;
 use crate::run::{Job, Mode, Work, jobs as try_jobs};
 use crate::select::Selection;
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
@@ -166,6 +167,7 @@ const PROJECT: Tool = Tool {
         toolchain: "rust",
         install_hint: "pin it",
         version: &["demo", "--version"],
+        pinned: &[],
     },
     config: None,
     check: &["demo", "run"],
@@ -282,4 +284,24 @@ fn a_directory_tool_runs_in_each_directory_with_the_config_directory_in_the_envi
         env,
         &[("DEMO_CONF_DIR".to_owned(), directory.clone().into())]
     );
+}
+
+const WITH_SRC: Tool = Tool {
+    check: &["demo", "."],
+    optional_paths: &["src"],
+    ..IN_DIRECTORY
+};
+
+#[test]
+fn an_optional_path_is_an_argument_only_when_the_directory_exists() -> TestResult {
+    let flat = tempfile::tempdir()?;
+    let layout = tempfile::tempdir()?;
+    std::fs::create_dir_all(layout.path().join("sub/src"))?;
+    std::fs::create_dir_all(flat.path().join("sub"))?;
+    let selections = [directories(&WITH_SRC, &["sub"])];
+    let flat_jobs = jobs(&selections, Mode::Check, flat.path(), &[], 100_000);
+    assert_eq!(&argv(&flat_jobs[0].work)[3..], ["--", "demo", "."]);
+    let layout_jobs = jobs(&selections, Mode::Check, layout.path(), &[], 100_000);
+    assert_eq!(&argv(&layout_jobs[0].work)[3..], ["--", "demo", ".", "src"]);
+    Ok(())
 }

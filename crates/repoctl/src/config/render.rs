@@ -8,9 +8,14 @@ use crate::tools::{Config, Extension, Tool};
 /// Returns the content of the generated file of `tool`: the embedded content, the
 /// entries of the extension kind of the tool, and the merged rules. The comments of the
 /// embedded content stay. New top-level keys go before the first table. New tables go at
-/// the end.
-pub(super) fn render(tool: &Tool, config: &Config, exceptions: &Exceptions) -> Result<String> {
-    let rules: Vec<&Rule> = exceptions.rules_of(tool.name).collect();
+/// the end. `sharing` are the names of all tools that use this file: their rules go in it.
+pub(super) fn render(
+    tool: &Tool,
+    config: &Config,
+    sharing: &[&str],
+    exceptions: &Exceptions,
+) -> Result<String> {
+    let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
     let extended = match tool.extension {
         Some(Extension::Words) => !exceptions.words.is_empty(),
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),

@@ -20,6 +20,7 @@ const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See 
 /// name from `PATH` for a package that does not exist. Thus the install is a separate step.
 pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     let mut packages: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut runtimes: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut projects = false;
     for selection in selections {
         match &selection.tool.source {
@@ -29,7 +30,7 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
                 runtime,
             } => {
                 packages.insert((*package, *version));
-                packages.extend(
+                runtimes.extend(
                     runtime
                         .iter()
                         .map(|package| (package.name, package.version)),
@@ -48,20 +49,29 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
         };
     }
     ensure_available("mise")?;
-    let packages: Vec<(&str, &str)> = packages.into_iter().collect();
+    // The runtime packages come first: a `pipx:` tool needs uv to install.
+    let tools: Vec<(&str, &str)> = packages.difference(&runtimes).copied().collect();
+    let runtimes: Vec<(&str, &str)> = runtimes.into_iter().collect();
+    for step in [runtimes, tools] {
+        let problems = install_all(&step);
+        if !problems.is_empty() {
+            return Err(Fatal(problems));
+        }
+    }
+    check_projects(selections, root, missing)
+}
+
+/// Installs the packages in parallel. Returns the problems.
+fn install_all(packages: &[(&str, &str)]) -> Vec<String> {
     // The system temporary directory has no `mise.toml`, so a project config that is not
     // trusted cannot make the install fail.
     let directory = std::env::temp_dir();
-    let problems: Vec<String> = pool::map(&packages, pool::threads(), |(package, version)| {
+    pool::map(packages, pool::threads(), |(package, version)| {
         install("mise", &directory, package, version)
     })
     .into_iter()
     .flatten()
-    .collect();
-    if !problems.is_empty() {
-        return Err(Fatal(problems));
-    }
-    check_projects(selections, root, missing)
+    .collect()
 }
 
 /// The working directories of a selection.
@@ -85,6 +95,7 @@ fn check_projects(selections: &[Selection<'_>], root: &Path, missing: Vec<String
             toolchain,
             install_hint,
             version,
+            ..
         } = &selection.tool.source
         else {
             continue;

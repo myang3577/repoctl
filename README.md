@@ -5,14 +5,13 @@ each repository and for each language.
 
 ## Status
 
-The runner works for structlint, ruff, the tools for all files, the Rust tools, and the
-Markdown tools. The TypeScript, JavaScript, and Python tools in the
-[design](docs/design.md) are not added yet.
+The runner works for structlint, the tools for all files, the Rust tools, the Markdown
+tools, the TypeScript and JavaScript tools, and the Python tools.
 
-| Crate                                       | Purpose                                                                    | State                                                                                                                                                                         |
-| ------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                         |
-| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check      | Works for structlint, ruff, the tools for all files, the Rust tools, and the Markdown tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
+| Crate                                       | Purpose                                                                    | State                                                                                                                                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                             |
+| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check      | Works for structlint, the tools for all files, and the Rust, Markdown, TypeScript, JavaScript, and Python tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Development
 

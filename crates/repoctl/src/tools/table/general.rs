@@ -30,6 +30,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const STRUCTLINT: Tool = Tool {
@@ -50,6 +51,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const TYPOS: Tool = Tool {
@@ -89,6 +91,7 @@ pub(super) const TYPOS: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const GITLEAKS: Tool = Tool {
@@ -124,6 +127,7 @@ pub(super) const GITLEAKS: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const JSCPD: Tool = Tool {
@@ -152,6 +156,7 @@ pub(super) const JSCPD: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const LYCHEE: Tool = Tool {
@@ -177,4 +182,5 @@ pub(super) const LYCHEE: Tool = Tool {
     project_check: None,
     fails_on_output: false,
     setup: &[],
+    optional_paths: &[],
 };

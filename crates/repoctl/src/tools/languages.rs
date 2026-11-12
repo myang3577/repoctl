@@ -88,6 +88,17 @@ pub(crate) const LANGUAGES: &[Language] = &[
         structure: Coverage::Tools(&["structlint"]),
     },
     Language {
+        name: "Python",
+        globs: &["**/*.py", "**/*.pyi"],
+        format: Coverage::Tool("ruff-format"),
+        lint: Coverage::Tool("ruff"),
+        type_check: Coverage::Tool("ty"),
+        dead_code: Coverage::Tool("vulture"),
+        unused_dependencies: Coverage::Tool("deptry"),
+        dependency_audit: Coverage::Tool("osv-scanner"),
+        structure: Coverage::Tool("structlint"),
+    },
+    Language {
         name: "Markdown",
         globs: &["**/*.md"],
         format: Coverage::Tools(&["oxfmt"]),

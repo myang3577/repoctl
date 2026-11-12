@@ -12,9 +12,11 @@ mod render_json_tests;
 #[cfg(test)]
 mod render_tests;
 #[cfg(test)]
+mod shared_tests;
+#[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -29,27 +31,40 @@ pub(crate) use others::check_others;
 pub(crate) type Rendered = HashMap<&'static str, String>;
 
 /// Builds the generated content of each tool that has a config: the embedded content
-/// and the `rules` entries of the exception file, with LF line endings.
+/// and the `rules` entries of the exception file, with LF line endings. Tools that share
+/// a config path get the same content, with the rules of all of them.
 pub(crate) fn render_all(tools: &[Tool], exceptions: &Exceptions) -> Result<Rendered> {
     let mut rendered = Rendered::new();
     for tool in tools {
         let Some(config) = &tool.config else { continue };
-        rendered.insert(tool.name, lf(&render::render(tool, config, exceptions)?));
+        let sharing: Vec<&str> = tools
+            .iter()
+            .filter(|other| other.config.as_ref().is_some_and(|c| c.path == config.path))
+            .map(|other| other.name)
+            .collect();
+        rendered.insert(
+            tool.name,
+            lf(&render::render(tool, config, &sharing, exceptions)?),
+        );
     }
     Ok(rendered)
 }
 
 /// Returns one problem for each generated file that is missing or that differs from
-/// the generated content.
+/// the generated content. Tools that share a path are checked one time.
 pub(crate) fn check_drift(
     root: &Path,
     selections: &[Selection<'_>],
     rendered: &Rendered,
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    let mut seen = HashSet::new();
     for selection in selections {
         let name = selection.tool.name;
         for path in selection.config_files() {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
             let shown = path.display();
             match fs::read_to_string(root.join(&path)) {
                 Ok(text) if lf(&text) == rendered[name] => {}
@@ -65,10 +80,15 @@ pub(crate) fn check_drift(
     problems
 }
 
-/// Writes the generated file of each selected tool that has one.
+/// Writes the generated file of each selected tool that has one. Tools that share a path
+/// write it one time.
 pub(crate) fn write(root: &Path, selections: &[Selection<'_>], rendered: &Rendered) -> Result<()> {
+    let mut seen = HashSet::new();
     for selection in selections {
         for path in selection.config_files() {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
             fs::write(root.join(&path), &rendered[selection.tool.name])
                 .map_err(|error| Fatal::one(format!("cannot write {}: {error}", path.display())))?;
         }

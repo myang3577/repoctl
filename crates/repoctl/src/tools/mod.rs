@@ -8,6 +8,8 @@ mod table;
 #[cfg(test)]
 mod languages_tests;
 #[cfg(test)]
+mod python_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use languages::{Coverage, LANGUAGES, Language, check_covered, detected};
@@ -52,6 +54,9 @@ pub(crate) struct Tool {
     pub(crate) fails_on_output: bool,
     /// Paths that must exist in the working directory before the tool runs.
     pub(crate) setup: &'static [Setup],
+    /// Directories that a `Directory` tool gets as extra arguments after its command, only
+    /// when they exist in the working directory, such as `src` for a `src` layout.
+    pub(crate) optional_paths: &'static [&'static str],
 }
 
 /// A path that a step of the project creates, and that a tool needs.
@@ -114,7 +119,8 @@ pub(crate) enum Source {
         package: &'static str,
         /// The exact version.
         version: &'static str,
-        /// Packages that the tool needs at run time, such as `node` for an `npm:` tool.
+        /// Packages that the tool needs to install or to run, such as `node` for an `npm:`
+        /// tool. repoctl installs them before the tool.
         runtime: &'static [Package],
     },
     /// The project supplies the tool, such as Clippy from its Rust toolchain.
@@ -125,6 +131,10 @@ pub(crate) enum Source {
         install_hint: &'static str,
         /// The command that prints the version, such as `cargo clippy --version`.
         version: &'static [&'static str],
+        /// Packages that the commands pin by themselves, such as `deptry==0.25.1` in a `uv
+        /// run`. repoctl does not install them. `repoctl tools --all` lists them, so that
+        /// `task deps:update` can show the latest version.
+        pinned: &'static [Package],
     },
     /// The tool runs inside repoctl.
     BuiltIn(BuiltIn),

@@ -167,6 +167,15 @@ fn outside_a_repository_is_an_error() -> TestResult {
     Ok(())
 }
 
+/// The lines of `tools` for a repository with a Python file.
+const PYTHON_CATEGORIES: &str = "Python: format: ruff-format\n\
+                                 Python: lint: ruff\n\
+                                 Python: type check: ty\n\
+                                 Python: dead code: vulture\n\
+                                 Python: unused dependencies: deptry\n\
+                                 Python: dependency audit: osv-scanner\n\
+                                 Python: structure: structlint\n";
+
 #[test]
 fn tools_lists_the_selected_tools() -> TestResult {
     let files = ["a.py", "b.txt"].map(Into::into);
@@ -181,7 +190,7 @@ fn tools_lists_the_selected_tools() -> TestResult {
     .map_err(|e| e.to_string())?;
     assert_eq!(
         String::from_utf8(out)?,
-        "demo: built in, 1 files (**/*.py)\n"
+        format!("demo: built in, 1 files (**/*.py)\n{PYTHON_CATEGORIES}")
     );
     Ok(())
 }
@@ -313,7 +322,7 @@ fn tools_applies_the_skips() -> TestResult {
     list_selected_in(dir.path(), &mut out).map_err(|e| e.to_string())?;
     assert_eq!(
         String::from_utf8(out)?,
-        "demo: built in, 1 files (**/*.py)\n"
+        format!("demo: built in, 1 files (**/*.py)\n{PYTHON_CATEGORIES}")
     );
     Ok(())
 }
