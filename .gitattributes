@@ -1,0 +1,2 @@
+# The generated config files must have LF line endings on all platforms.
+crates/repoctl/src/tools/configs/** text eol=lf

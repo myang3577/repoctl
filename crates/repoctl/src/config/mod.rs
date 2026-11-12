@@ -24,13 +24,13 @@ pub(crate) use others::check_others;
 pub(crate) type Rendered = HashMap<&'static str, String>;
 
 /// Builds the generated content of each tool that has a config: the embedded content
-/// and the `rules` entries of the exception file.
+/// and the `rules` entries of the exception file, with LF line endings.
 pub(crate) fn render_all(tools: &[Tool], exceptions: &Exceptions) -> Result<Rendered> {
     let mut rendered = Rendered::new();
     for tool in tools {
         let Some(config) = &tool.config else { continue };
         let rules: Vec<_> = exceptions.rules_of(tool.name).collect();
-        rendered.insert(tool.name, render::render(tool, config, &rules)?);
+        rendered.insert(tool.name, lf(&render::render(tool, config, &rules)?));
     }
     Ok(rendered)
 }
@@ -49,8 +49,7 @@ pub(crate) fn check_drift(
         };
         let name = selection.tool.name;
         match fs::read_to_string(root.join(config.path)) {
-            // A checkout on Windows can change the line endings of a file.
-            Ok(text) if text.replace("\r\n", "\n") == rendered[name] => {}
+            Ok(text) if lf(&text) == rendered[name] => {}
             Ok(_) => problems.push(format!(
                 "{} differs from the generated file of {name}. Run `repoctl fix`.",
                 config.path
@@ -74,4 +73,10 @@ pub(crate) fn write(root: &Path, selections: &[Selection<'_>], rendered: &Render
             .map_err(|error| Fatal::one(format!("cannot write {}: {error}", config.path)))?;
     }
     Ok(())
+}
+
+/// A Git checkout on Windows can change the line endings of a file, also of the
+/// embedded content. The generated files always have LF.
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
