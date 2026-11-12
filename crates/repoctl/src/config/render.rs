@@ -34,12 +34,14 @@ pub(super) fn render(tool: &Tool, config: &Config, rules: &[&Rule]) -> Result<St
         insert(&mut expected, key, value.clone());
     }
     for parent in parents {
-        text.push_str(&format!("\n[{parent}]\n"));
+        text.push_str("\n[");
+        text.push_str(parent);
+        text.push_str("]\n");
         for (key, value) in &merged {
             if let Ok((owner, last)) = split(key)
                 && owner == parent
             {
-                text.push_str(&format!("{last} = {value}\n"));
+                text.extend([last, " = ", &value.to_string(), "\n"]);
             }
         }
     }
