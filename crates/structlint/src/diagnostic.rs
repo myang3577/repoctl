@@ -43,12 +43,15 @@ impl Rule {
     pub const fn help(self) -> &'static str {
         match self {
             Self::FileLength => {
-                "Move a group of related items to a new file. Do not delete comments, \
-                 blank lines, or tests to get below the limit."
+                "Move a group of related items to a new file, and name the file for what \
+                 it contains. Do not use a name that only shows the split, such as \
+                 `part_2` or `more`. Do not delete comments, blank lines, or tests to get \
+                 below the limit."
             }
             Self::DirectorySize => {
-                "Group related files into a subdirectory. Do not make a subdirectory \
-                 that has one file."
+                "Group related files into a subdirectory, and name the subdirectory for \
+                 what its files have in common. Do not use a name such as `misc` or \
+                 `group_2`. Do not make a subdirectory that has one file."
             }
             Self::CommentBlock => {
                 "Keep only the reason that the code does not show. Use clearer names or \
