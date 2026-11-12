@@ -8,6 +8,7 @@ pub(crate) const BASE: Tool = Tool {
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
     setup: &[],
+    optional_paths: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[],

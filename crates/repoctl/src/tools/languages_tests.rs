@@ -52,13 +52,13 @@ fn a_file_type_that_is_not_source_code_is_covered() {
 
 #[test]
 fn a_file_that_no_language_covers_is_an_error_with_the_list_and_the_fix() {
-    let text = problem(&["a.py", "src/lib.rs", "run.sh", "Makefile"]);
+    let text = problem(&["a.sh", "src/lib.rs", "run.sh", "Makefile"]);
     assert!(
         text.starts_with("no language of repoctl covers these files"),
         "{text}"
     );
     assert!(
-        text.contains("\nrepoctl:   a.py\nrepoctl:   run.sh\nrepoctl:   Makefile\n"),
+        text.contains("\nrepoctl:   a.sh\nrepoctl:   run.sh\nrepoctl:   Makefile\n"),
         "{text}"
     );
     assert!(!text.contains("lib.rs"), "{text}");

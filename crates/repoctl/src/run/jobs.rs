@@ -174,7 +174,14 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
                 } else {
                     directory.display().to_string()
                 };
-                jobs.push(job(shown, process(root.join(directory), &[])));
+                let working = root.join(directory);
+                let extra: Vec<PathBuf> = tool
+                    .optional_paths
+                    .iter()
+                    .filter(|path| working.join(path).is_dir())
+                    .map(PathBuf::from)
+                    .collect();
+                jobs.push(job(shown, process(working, &extra)));
             }
         }
     }

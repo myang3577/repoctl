@@ -7,5 +7,6 @@ mod common;
 mod coverage;
 mod hook;
 mod markdown;
+mod python;
 mod rust;
 mod typescript;

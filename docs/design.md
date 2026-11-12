@@ -147,6 +147,9 @@ struct Tool {
     project_check: Option<ProjectCheck>,
     /// Paths that must exist in the working directory before the tool runs.
     setup: &'static [Setup],
+    /// Directories that a `Directory` tool gets as extra arguments after its command, only
+    /// when they exist in the working directory, such as `src` for deptry.
+    optional_paths: &'static [&'static str],
 }
 
 /// The placeholder element of a command. repoctl replaces it with the config
@@ -158,8 +161,9 @@ enum Source {
     Managed {
         package: &'static str,
         version: &'static str,
-        /// Packages that the tool needs at run time, such as `node` for an `npm:` tool.
-        /// repoctl pins them too.
+        /// Packages that the tool needs to install or to run, such as `node` for an `npm:`
+        /// tool, or `uv` for a `pipx:` tool. repoctl pins them too, and installs them
+        /// before the tool.
         runtime: &'static [Package],
     },
     /// The project supplies the tool, such as Clippy from its Rust toolchain.
@@ -170,6 +174,9 @@ enum Source {
         install_hint: &'static str,
         /// The command that prints the version, such as `cargo clippy --version`.
         version: &'static [&'static str],
+        /// Packages that the commands pin by themselves, such as `deptry==0.25.1` in a
+        /// `uv run`. repoctl does not install them. `repoctl tools --all` lists them.
+        pinned: &'static [Package],
     },
     /// The tool runs inside repoctl, such as structlint. The value says which one.
     BuiltIn(BuiltIn),
@@ -696,7 +703,7 @@ Exit status of repoctl:
 | `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                                                                                                                                                                                                                            |
 | `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check`                                                                                                                                                                                                    |
 | `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`, or `<N> directories` for a `Directory` tool. The version of a built-in tool is `built in`, and of a `Project` tool `project`. Then it lists the tool or the reason of each category for each language that has a file: `<language>: <category>: <tool>` |
-| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project`                                                                                                                                                                |
+| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project` and a line `<name>:<package> <package> <version>` for each `pinned` package                                                                                    |
 | `repoctl hook install`   | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci)                                                                                                                                                                                                                                                                                                                       |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
@@ -770,10 +777,25 @@ advisory check is off, so that each advisory is reported one time.
 | gitleaks                  | Managed. `EachFile` scope                                                                                                        |
 | jscpd                     | Managed. `Whole` scope, with the runtime `node`                                                                                  |
 | markdownlint-cli2         | Managed, with the runtime `node` and the file prefix `:`                                                                         |
-| ty                        | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`                                           |
+| ruff format, ruff         | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                |
+| ty                        | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                    |
+| vulture                   | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                           |
+| deptry                    | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src` |
 | oxlint                    | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                 |
 | tsc, knip                 | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`     |
 | All other tools           | Managed                                                                                                                          |
+
+deptry gives wrong results without the project environment and has no option for the
+interpreter. Thus repoctl runs it as `uv run --locked --with deptry==<version> deptry
+--no-ansi .` in each directory with a `pyproject.toml`, and the project must pin `uv` in
+its `mise.toml`. repoctl pins the version of deptry in the command, and `repoctl tools
+--all` lists it, so that `task deps:update` shows the latest version. deptry marks only
+the top-level modules of the directories that it gets as first party. For a `src` layout
+the root `.` alone reports the own package as a transitive dependency (`DEP003`). Thus
+deptry has the optional path `src`: repoctl adds it as an argument when the directory
+exists. A file in `src` is then scanned two times, and deptry reports a finding in it
+two times. It was tested on a copy of tft-ai `python/`: `.` gave 31 false `DEP003`, and `.
+src` gave none. With one unused and one missing dependency it reported both.
 
 oxlint is not split in a native run and a type-aware run. oxlint reports a disable
 directive as unused when the rule of the directive did not run in that run, so a split
@@ -839,6 +861,20 @@ Two later steps are not in this stack, and each is also one pull request:
    needs LF in the files that oxfmt formats, for example `* text=auto eol=lf` in
    `.gitattributes`. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
    fails on each Markdown file.
+9. **ty is a 0.0.x release.** Its rules and output can change between versions. A
+   parent directory run of ty also checks the files of a nested directory with its own
+   `pyproject.toml`.
+10. **`uv run --locked` changes the environment.** The deptry run syncs `.venv` of the
+    project, and it can build the project, such as the maturin extension of tft-ai. The
+    first run can be slow. It changed only files that Git ignores. On a copy of tft-ai
+    with a cold uv cache, the first run took 7.5 seconds and the second run 0.28 seconds.
+    repoctl does not add `--no-sync`.
+11. **vulture installs through uv.** The `pipx:` backend of mise needs uv to install.
+    mise does not activate a uv that no config names. Thus repoctl installs the runtime
+    packages first, one by one, and then each tool in one command with its runtime
+    packages, such as `mise install uv@0.13.7 pipx:vulture@2.16`. A separate `mise install
+    pipx:vulture@2.16` fails with "pipx is required". It was tested with clean mise
+    directories and a `PATH` without uv.
 
 ## Deferred options
 

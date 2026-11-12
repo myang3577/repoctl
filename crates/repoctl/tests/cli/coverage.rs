@@ -3,7 +3,7 @@ use super::common::{TestResult, check_cannot_run, git, repoctl, repository, text
 #[test]
 fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestResult {
     let dir = repository(&[
-        ("a.py", "x = 1\n"),
+        ("a.sh", "x = 1\n"),
         ("b.md", "# B\n"),
         ("data.csv", "a,b\n"),
     ])?;
@@ -12,7 +12,7 @@ fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestR
         error.contains("no language of repoctl covers these files"),
         "{error}"
     );
-    assert!(error.contains("repoctl:   a.py\n"), "{error}");
+    assert!(error.contains("repoctl:   a.sh\n"), "{error}");
     assert!(!error.contains("b.md"), "{error}");
     assert!(!error.contains("data.csv"), "{error}");
     assert!(error.contains("`.gitattributes`"), "{error}");
@@ -22,12 +22,12 @@ fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestR
 #[test]
 fn a_file_that_is_marked_as_generated_is_not_checked() -> TestResult {
     let dir = repository(&[
-        ("a.py", "x = 1\n"),
-        (".gitattributes", "a.py linguist-generated\n"),
+        ("a.sh", "x = 1\n"),
+        (".gitattributes", "a.sh linguist-generated\n"),
     ])?;
     let output = repoctl(dir.path(), &["tools"])?;
     assert_eq!(output.status.code(), Some(0));
-    assert!(!text(&output.stdout).contains("a.py"));
+    assert!(!text(&output.stdout).contains("a.sh"));
     let checked = repoctl(dir.path(), &["check"])?;
     assert!(
         !text(&checked.stderr).contains("no language"),
@@ -39,7 +39,7 @@ fn a_file_that_is_marked_as_generated_is_not_checked() -> TestResult {
 
 #[test]
 fn with_staged_only_the_staged_files_are_checked() -> TestResult {
-    let dir = repository(&[("a.py", "x = 1\n"), ("b.txt", "text\n")])?;
+    let dir = repository(&[("a.sh", "x = 1\n"), ("b.txt", "text\n")])?;
     git(dir.path(), &["add", "b.txt"])?;
     let output = repoctl(dir.path(), &["check", "--staged"])?;
     assert!(
@@ -47,12 +47,12 @@ fn with_staged_only_the_staged_files_are_checked() -> TestResult {
         "{}",
         text(&output.stderr)
     );
-    write(dir.path(), &[("c.py", "y = 2\n")])?;
-    git(dir.path(), &["add", "c.py"])?;
+    write(dir.path(), &[("c.sh", "y = 2\n")])?;
+    git(dir.path(), &["add", "c.sh"])?;
     let output = repoctl(dir.path(), &["check", "--staged"])?;
     assert_eq!(output.status.code(), Some(2));
     let error = text(&output.stderr);
-    assert!(error.contains("repoctl:   c.py\n"), "{error}");
-    assert!(!error.contains("a.py"), "{error}");
+    assert!(error.contains("repoctl:   c.sh\n"), "{error}");
+    assert!(!error.contains("a.sh"), "{error}");
     Ok(())
 }

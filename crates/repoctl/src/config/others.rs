@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,30 +6,55 @@ use crate::select::Selection;
 
 /// Returns one problem for each file in `files` that a selected tool reads as a config
 /// file, except the generated file of the same tool. Such a file can weaken the
-/// settings of repoctl.
+/// settings of repoctl. Tools that share a generated file share their other config files,
+/// so only the first of them reports.
 pub(crate) fn check_others(
     root: &Path,
     selections: &[Selection<'_>],
     files: &[PathBuf],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    let mut reported = HashSet::new();
     for selection in selections {
         let tool = selection.tool;
         let generated = selection.config_files();
+        if already_reported(&generated, &mut reported) {
+            continue;
+        }
         for entry in tool.others {
-            let (name, table) = match entry.split_once(':') {
-                Some((name, table)) => (name, Some(table)),
-                None => (*entry, None),
-            };
-            for file in files {
-                if file.file_name().is_some_and(|found| found == name) && !generated.contains(file)
-                {
-                    problems.extend(check_file(root, file, tool.name, table));
-                }
-            }
+            problems.extend(entry_problems(root, files, tool.name, entry, &generated));
         }
     }
     problems
+}
+
+/// The problems for one `others` entry of a tool.
+fn entry_problems(
+    root: &Path,
+    files: &[PathBuf],
+    tool: &str,
+    entry: &str,
+    generated: &[PathBuf],
+) -> Vec<String> {
+    let (name, table) = match entry.split_once(':') {
+        Some((name, table)) => (name, Some(table)),
+        None => (entry, None),
+    };
+    files
+        .iter()
+        .filter(|file| file.file_name().is_some_and(|found| found == name))
+        .filter(|file| !generated.contains(file))
+        .filter_map(|file| check_file(root, file, tool, table))
+        .collect()
+}
+
+/// True when the tool has a generated file and each of its files has a report already.
+fn already_reported(generated: &[PathBuf], reported: &mut HashSet<PathBuf>) -> bool {
+    let mut new = false;
+    for path in generated {
+        new |= reported.insert(path.clone());
+    }
+    !new && !generated.is_empty()
 }
 
 fn check_file(root: &Path, file: &Path, tool: &str, table: Option<&str>) -> Option<String> {

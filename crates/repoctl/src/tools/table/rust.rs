@@ -12,6 +12,7 @@ pub(super) const RUSTFMT: Tool = Tool {
         toolchain: "rust",
         install_hint: RUST_PIN,
         version: &["rustfmt", "--version"],
+        pinned: &[],
     },
     globs: &["**/*.rs"],
     scope: Scope::Files,
@@ -28,6 +29,7 @@ pub(super) const RUSTFMT: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CLIPPY: Tool = Tool {
@@ -36,6 +38,7 @@ pub(super) const CLIPPY: Tool = Tool {
         toolchain: "rust",
         install_hint: RUST_PIN,
         version: &["cargo", "clippy", "--version"],
+        pinned: &[],
     },
     globs: &["**/*.rs", "**/Cargo.toml", "**/Cargo.lock"],
     scope: Scope::Directory {
@@ -74,6 +77,7 @@ pub(super) const CLIPPY: Tool = Tool {
     extension: None,
     project_check: Some(ProjectCheck::CargoLints),
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CARGO_MACHETE: Tool = Tool {
@@ -99,6 +103,7 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
     extension: None,
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
 
 pub(super) const CARGO_DENY: Tool = Tool {
@@ -133,4 +138,5 @@ pub(super) const CARGO_DENY: Tool = Tool {
     extension: Some(Extension::Licenses),
     project_check: None,
     setup: &[],
+    optional_paths: &[],
 };
