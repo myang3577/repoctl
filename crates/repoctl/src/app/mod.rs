@@ -9,9 +9,10 @@ use std::process::ExitCode;
 
 use crate::cli::{self, Command};
 use crate::error::Result;
+use crate::exceptions::{self, Exceptions};
 use crate::select::{Selection, select};
 use crate::tools::{Source, TOOLS, Tool};
-use crate::{config, files, report, run};
+use crate::{config, files, hook, report, run};
 
 /// Runs the command in `args` and returns the exit status. Output goes to `out`.
 pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
@@ -20,11 +21,14 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
         Command::Version => writeln!(out, "repoctl {}", env!("CARGO_PKG_VERSION"))?,
         Command::Tools { all: true } => list_all(TOOLS, out)?,
         Command::Tools { all: false } => {
-            let root = files::root()?;
-            list_selected(TOOLS, &files::discover(&root)?, out)?;
+            let inputs = Inputs::load(TOOLS, &files::root()?)?;
+            list_selected(TOOLS, &inputs.files, &inputs.exceptions, out)?;
         }
-        Command::Check => return Ok(exit_code(check(TOOLS, &files::root()?, out)?)),
+        Command::Check { staged } => {
+            return Ok(exit_code(check(TOOLS, &files::root()?, staged, out)?));
+        }
         Command::Fix => return Ok(exit_code(fix(TOOLS, &files::root()?, out)?)),
+        Command::HookInstall => hook::install(out)?,
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -41,8 +45,28 @@ fn list_all(tools: &[Tool], out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-fn list_selected(tools: &[Tool], files: &[PathBuf], out: &mut impl Write) -> Result<()> {
-    for selection in select(tools, files)? {
+/// The full file list of the repository and the validated exception file.
+struct Inputs {
+    files: Vec<PathBuf>,
+    exceptions: Exceptions,
+}
+
+impl Inputs {
+    fn load(tools: &[Tool], root: &Path) -> Result<Self> {
+        let files = files::discover(root)?;
+        let exceptions = exceptions::load(root)?;
+        exceptions::validate(&exceptions, tools, &files)?;
+        Ok(Self { files, exceptions })
+    }
+}
+
+fn list_selected(
+    tools: &[Tool],
+    files: &[PathBuf],
+    exceptions: &Exceptions,
+    out: &mut impl Write,
+) -> Result<()> {
+    for selection in select(tools, files, exceptions)? {
         let version = match &selection.tool.source {
             Source::Managed { version, .. } => version,
             Source::BuiltIn(_) => "built in",
@@ -59,15 +83,25 @@ fn list_selected(tools: &[Tool], files: &[PathBuf], out: &mut impl Write) -> Res
 }
 
 /// Runs the check command of each selected tool. Returns true when a check failed.
-/// With no selected tool it prints nothing.
-fn check(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
-    let files = files::discover(root)?;
-    let selections = select(tools, &files)?;
+/// With no selected tool it prints nothing. With `staged`, the tools get the files of the
+/// next commit. The drift check, the check for other config files, and `all_files` of
+/// structlint use the full list, because they check the state of the repository.
+fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Result<bool> {
+    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
+    let rendered = config::render_all(tools, &exceptions)?;
+    let staged_files;
+    let listed = if staged {
+        staged_files = files::staged(root)?;
+        &staged_files
+    } else {
+        &files
+    };
+    let selections = select(tools, listed, &exceptions)?;
     if selections.is_empty() {
         return Ok(false);
     }
     run::prepare(&selections)?;
-    let mut problems = config::check_drift(root, &selections);
+    let mut problems = config::check_drift(root, &selections, &rendered);
     problems.extend(config::check_others(root, &selections, &files));
     let jobs = run::jobs(&selections, run::Mode::Check, root, &files, run::limit());
     let results = run::execute(jobs, run::threads())?;
@@ -78,12 +112,13 @@ fn check(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
 /// time, and then runs `check`. Returns true when the check failed. The output of the
 /// fix commands is not printed: the check prints what remains.
 fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
-    let files = files::discover(root)?;
-    let selections = select(tools, &files)?;
+    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
+    let rendered = config::render_all(tools, &exceptions)?;
+    let selections = select(tools, &files, &exceptions)?;
     run::prepare(&selections)?;
-    config::write(root, &selections)?;
+    config::write(root, &selections, &rendered)?;
     fix_selected(&selections, root, &files)?;
-    check(tools, root, out)
+    check(tools, root, false, out)
 }
 
 fn fix_selected(selections: &[Selection<'_>], root: &Path, files: &[PathBuf]) -> Result<()> {

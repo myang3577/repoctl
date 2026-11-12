@@ -12,6 +12,7 @@ const BUILT_IN: Tool = Tool {
     fix: None,
     config: None,
     others: &[],
+    rule_keys: &[],
 };
 
 const MISSING: Tool = Tool {
@@ -25,6 +26,7 @@ const MISSING: Tool = Tool {
     fix: None,
     config: None,
     others: &[],
+    rule_keys: &[],
 };
 
 fn selection(tool: &Tool) -> Selection<'_> {

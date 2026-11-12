@@ -1,6 +1,7 @@
 //! File discovery: the repository root and the files that the tools may check.
 
 mod git;
+mod staged;
 
 #[cfg(test)]
 mod tests;
@@ -9,6 +10,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Fatal, Result};
+
+pub(crate) use staged::staged;
 
 /// Returns the root of the Git repository of the current directory.
 pub(crate) fn root() -> Result<PathBuf> {
@@ -87,4 +90,17 @@ fn nul_separated(bytes: &[u8]) -> Result<Vec<&str>> {
         fields.pop();
     }
     Ok(fields)
+}
+
+/// Returns the path of the pre-commit hook that Git uses, as Git prints it: relative to
+/// the current directory, or absolute.
+pub(crate) fn hook_path() -> Result<PathBuf> {
+    let output = git::run(
+        Path::new("."),
+        &["rev-parse", "--git-path", "hooks/pre-commit"],
+        &[],
+    )?;
+    let text =
+        String::from_utf8(output).map_err(|_| Fatal::one("the hook path is not valid UTF-8"))?;
+    Ok(PathBuf::from(text.trim_end_matches(['\n', '\r'])))
 }

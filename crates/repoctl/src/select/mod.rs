@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 
 use crate::error::{Fatal, Result};
+use crate::exceptions::Exceptions;
 use crate::tools::Tool;
 
 /// A tool with the files that selected it.
@@ -22,8 +23,13 @@ pub(crate) struct Selection<'a> {
 
 /// Selects each tool that has at least one file that matches its globs. The result
 /// is in the order of `tools`. The generated config files of all tools are not
-/// matched, so a tool is never selected for its own config file.
-pub(crate) fn select<'a>(tools: &'a [Tool], files: &[PathBuf]) -> Result<Vec<Selection<'a>>> {
+/// matched, so a tool is never selected for its own config file. A file that a `skip`
+/// entry names for a tool is not a file of that tool.
+pub(crate) fn select<'a>(
+    tools: &'a [Tool],
+    files: &[PathBuf],
+    exceptions: &Exceptions,
+) -> Result<Vec<Selection<'a>>> {
     let generated: Vec<&Path> = tools
         .iter()
         .filter_map(|tool| tool.config.as_ref())
@@ -36,7 +42,10 @@ pub(crate) fn select<'a>(tools: &'a [Tool], files: &[PathBuf]) -> Result<Vec<Sel
         let mut matched = BTreeSet::new();
         for file in files {
             let hits = globs.matches(file);
-            if !hits.is_empty() && !generated.contains(&file.as_path()) {
+            if !hits.is_empty()
+                && !generated.contains(&file.as_path())
+                && !exceptions.skipped(tool.name, file)
+            {
                 matched.extend(hits);
                 selected.push(file.clone());
             }

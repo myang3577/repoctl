@@ -13,6 +13,7 @@ const fn tool(name: &'static str) -> Tool {
         fix: None,
         config: None,
         others: &[],
+        rule_keys: &[],
     }
 }
 

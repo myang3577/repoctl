@@ -13,6 +13,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         fix: None,
         config: None,
         others: &[],
+        rule_keys: &[],
     },
     Tool {
         name: "ruff",
@@ -29,5 +30,9 @@ pub(crate) const TOOLS: &[Tool] = &[
             flag: "--config",
         }),
         others: &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"],
+        rule_keys: &[
+            "lint.flake8-tidy-imports.banned-api",
+            "lint.flake8-import-conventions.banned-from",
+        ],
     },
 ];

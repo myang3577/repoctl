@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use crate::exceptions::Exceptions;
 use crate::tools::{BuiltIn, Config, Source, Tool};
 
 use super::{check, fix, list_all, list_selected, run};
@@ -21,6 +22,7 @@ const DEMO: Tool = Tool {
         flag: "--config",
     }),
     others: &["demo.toml", "pyproject.toml:tool.demo"],
+    rule_keys: &[],
 };
 
 fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
@@ -44,7 +46,7 @@ fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::
 
 fn checked(root: &Path, tools: &[Tool]) -> Result<(bool, String), Box<dyn std::error::Error>> {
     let mut out = Vec::new();
-    let failed = check(tools, root, &mut out).map_err(|e| e.to_string())?;
+    let failed = check(tools, root, false, &mut out).map_err(|e| e.to_string())?;
     Ok((failed, String::from_utf8(out)?))
 }
 
@@ -124,7 +126,7 @@ fn fix_writes_the_config_and_then_checks() -> TestResult {
 #[test]
 fn outside_a_repository_is_an_error() -> TestResult {
     let dir = tempfile::tempdir()?;
-    assert!(check(&[DEMO], dir.path(), &mut Vec::new()).is_err());
+    assert!(check(&[DEMO], dir.path(), false, &mut Vec::new()).is_err());
     Ok(())
 }
 
@@ -132,7 +134,7 @@ fn outside_a_repository_is_an_error() -> TestResult {
 fn tools_lists_the_selected_tools() -> TestResult {
     let files = ["a.py", "b.txt"].map(Into::into);
     let mut out = Vec::new();
-    list_selected(&[DEMO], &files, &mut out).map_err(|e| e.to_string())?;
+    list_selected(&[DEMO], &files, &Exceptions::default(), &mut out).map_err(|e| e.to_string())?;
     assert_eq!(
         String::from_utf8(out)?,
         "demo: built in, 1 files (**/*.py)\n"
