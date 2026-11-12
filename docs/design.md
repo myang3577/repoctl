@@ -332,7 +332,8 @@ Exit status of repoctl:
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
 same file. The table puts formatters before linters, so a linter sees the formatted
-code.
+code. A later version can run some fixers in parallel. See
+[Deferred options](#deferred-options).
 
 ## Distribution
 
@@ -421,6 +422,19 @@ GitHub workflows, and a YAML linter.
    lint that repoctl denies?
 7. **Pre-commit hook.** A `repoctl hook install` command, or a separate hook manager
    such as lefthook.
+
+## Deferred options
+
+These options are accepted for a later version. They are not in the plan.
+
+- **Parallel fixers with a conflict check.** Before the run, repoctl compares the file
+  sets of the selected fixers. A `Files` tool has its matching files. A `Project` tool
+  has the files in its marker directory that match its globs. A fixer waits for each
+  earlier fixer in table order whose file set overlaps its own. Other fixers run at the
+  same time, so fixers of different languages run in parallel. This needs no file
+  locks, because the file sets are known before the run. Each tool must change only
+  the files in its set. A tool that writes other files, such as a lockfile, must add
+  those files to its set.
 
 ## Appendix: Rejected decisions
 
