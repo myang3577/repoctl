@@ -52,6 +52,22 @@ fn f(xs: &[i32]) {
 }
 
 #[test]
+fn ifs_inside_else_if_and_else_bodies_nest_one_level() -> TestResult {
+    let text = r"
+fn f(a: bool, b: bool, c: bool, d: bool) {
+    if a {
+    } else if b {
+        if c {}
+    } else {
+        if d {}
+    }
+}
+";
+    assert_eq!(complexities("a.rs", text)?, [1 + 1 + 2 + 1 + 2]);
+    Ok(())
+}
+
+#[test]
 fn each_run_of_logical_operators_adds_one() -> TestResult {
     let text = r"
 fn f(a: bool, b: bool, c: bool, d: bool, e: bool, g: bool) -> bool {

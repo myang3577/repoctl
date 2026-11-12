@@ -103,8 +103,9 @@ impl Scorer<'_> {
                 .is_some_and(|field| HEADER_FIELDS.contains(&field));
             let field = cursor.field_name();
             let kind = child.kind();
-            let alternative =
-                self.syntax.elses.contains(&kind) || self.syntax.flat_branches.contains(&kind);
+            let alternative = self.syntax.elses.contains(&kind)
+                || self.syntax.flat_branches.contains(&kind)
+                || self.is_guard_else(node, field);
             let level = if header || alternative {
                 nesting
             } else {

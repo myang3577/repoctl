@@ -125,3 +125,22 @@ func f(a, b bool) int {
     assert_eq!(complexities("a.go", text)?, [1 + 1 + 2]);
     Ok(())
 }
+
+#[test]
+fn ifs_inside_else_if_and_else_bodies_nest_one_level() -> TestResult {
+    let text = r"package a
+
+func f(a, b, c, d bool) {
+	if a {
+	} else if b {
+		if c {
+		}
+	} else {
+		if d {
+		}
+	}
+}
+";
+    assert_eq!(complexities("a.go", text)?, [1 + 1 + 2 + 1 + 2]);
+    Ok(())
+}
