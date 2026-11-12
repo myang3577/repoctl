@@ -6,18 +6,20 @@ that match the files, and runs them with fixed versions and fixed settings. See 
 
 ## Commands
 
-| Command                  | Effect                                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                    |
-| `repoctl check --staged` | The same, with the files of the next commit only                                                   |
-| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check` |
-| `repoctl tools`          | Lists the selected tools, their versions, and the files that selected them                         |
-| `repoctl tools --all`    | Lists each tool of the table, one line for each tool                                               |
-| `repoctl hook install`   | Writes the pre-commit hook, which runs `repoctl check --staged`                                    |
+| Command                  | Effect                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                              |
+| `repoctl check --staged` | The same, with the files of the next commit only                                                                             |
+| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`                           |
+| `repoctl tools`          | Lists the selected tools, their versions, and the files that selected them, then the tool of each category for each language |
+| `repoctl tools --all`    | Lists each tool of the table, one line for each tool                                                                         |
+| `repoctl hook install`   | Writes the pre-commit hook, which runs `repoctl check --staged`                                                              |
 
 Run repoctl in a Git repository. It uses the tracked files and the untracked files that
 Git does not ignore. Files that `.gitattributes` marks as `linguist-generated` or
-`linguist-vendored` are not checked.
+`linguist-vendored` are not checked. A file that no language of repoctl covers stops
+`check` and `fix` with exit status 2, except files that are not source code, such as
+`.lock`, `.toml`, `.json`, and images. Add a `target/` directory to `.gitignore`.
 
 With `--staged`, the tools get the staged files. A staged file that also has unstaged
 changes stops repoctl with exit status 2: stage or revert the changes. The check for
@@ -51,13 +53,43 @@ reason = "Use subprocess.run"
   only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and
   `lint.flake8-import-conventions.banned-from`. A key that the generated config already
   has is an error. Entries for the same key are merged: arrays and tables are joined.
+- `words` adds a word that typos accepts: `[[words]]` with `word` and `reason`.
+- `licenses` adds a license that cargo-deny accepts: `[[licenses]]` with `license` and
+  `reason`. A license that the base list has is an error.
+
+A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
+`rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.
 
 ## Tools
 
-| Tool       | Source               | Files                                           |
-| ---------- | -------------------- | ----------------------------------------------- |
-| structlint | Built in             | Rust, Python, JavaScript, and TypeScript source |
-| ruff       | mise, pinned version | Python                                          |
+| Tool              | Source                          | Files                                           |
+| ----------------- | ------------------------------- | ----------------------------------------------- |
+| rustfmt           | The Rust pin of the project     | Rust                                            |
+| Clippy            | The Rust pin of the project     | Each Cargo root                                 |
+| cargo-machete     | mise, pinned version            | Each Cargo root                                 |
+| cargo-deny        | mise, pinned version            | Each Cargo root. Licenses, bans, and sources    |
+| osv-scanner       | mise, pinned version            | Lock files. Needs the network                   |
+| oxfmt             | mise, pinned version            | Markdown                                        |
+| markdownlint-cli2 | mise, pinned version, with Node | Markdown                                        |
+| structlint        | Built in                        | Rust, Python, JavaScript, and TypeScript source |
+| ruff              | mise, pinned version            | Python                                          |
+| typos             | mise, pinned version            | All files                                       |
+| gitleaks          | mise, pinned version            | All files, one run for each file                |
+| jscpd             | mise, pinned version, with Node | Source files, one run for all files             |
+| lychee            | mise, pinned version            | Markdown. Offline                               |
+
+A `Project` tool, such as rustfmt and Clippy, needs a `mise.toml` in the repository that
+pins the toolchain. If the pin is missing, repoctl stops with exit status 2 and prints
+the line to add:
+
+```toml
+[tools]
+rust = { version = "1.99.1", profile = "minimal", components = "clippy,rustfmt" }
+```
+
+Clippy needs the lint levels of repoctl in the `[workspace.lints]` table of the
+workspace, and `[lints] workspace = true` in each member. A package that is not in a
+workspace needs them in its `[lints]` table. `repoctl check` reports the missing lints.
 
 repoctl installs a tool from mise when a selected file needs it. It needs
 [mise](https://mise.jdx.dev/getting-started.html) on `PATH` for these tools.
@@ -74,10 +106,10 @@ subdirectory. Commit the generated files.
 Each run that fails or prints output has a header, `== <tool> (<N> files)`, followed by
 the output of the tool. A summary line for each selected tool ends the output.
 
-| Status | Meaning                                                                                                                                                    |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | All selected tools passed                                                                                                                                  |
-| 1      | A tool failed, or a generated file is not up to date                                                                                                       |
-| 2      | repoctl could not run: no Git repository, no mise, a failed install, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
+| Status | Meaning                                                                                                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | All selected tools passed                                                                                                                                                                                                             |
+| 1      | A tool failed, or a generated file is not up to date                                                                                                                                                                                  |
+| 2      | repoctl could not run: no Git repository, no mise, a failed install, a toolchain that the project does not pin, a file that no language covers, an unknown command, an invalid `repoctl.toml`, or a staged file with unstaged changes |
 
 Messages of status 2 go to stderr. All other output goes to stdout.

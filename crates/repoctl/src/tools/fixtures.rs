@@ -26,10 +26,10 @@ pub(crate) const MANAGED_SOURCE: Source = Source::Managed {
 };
 
 /// A config file at `demo.toml` that the tool gets with `--config`.
-pub(crate) const fn config(content: &'static str) -> Option<Config> {
-    Some(Config {
+pub(crate) const fn config(content: &'static str) -> Config {
+    Config {
         content,
         path: "demo.toml",
         pass: ConfigPass::Flag("--config"),
-    })
+    }
 }

@@ -27,17 +27,17 @@ fn licenses(names: &[&str]) -> Exceptions {
 
 #[test]
 fn a_word_is_an_accepted_word_and_an_accepted_identifier() -> TestResult {
-    let text = render("typos", &words(&["dota", "DA_HerosEntrance18"]))?;
+    let text = render("typos", &words(&["example", "Example_Id_18"]))?;
     let parsed: Table = text.parse()?;
     for list in ["extend-words", "extend-identifiers"] {
         assert_eq!(
-            parsed["default"][list]["dota"].as_str(),
-            Some("dota"),
+            parsed["default"][list]["example"].as_str(),
+            Some("example"),
             "{list}"
         );
         assert_eq!(
-            parsed["default"][list]["DA_HerosEntrance18"].as_str(),
-            Some("DA_HerosEntrance18"),
+            parsed["default"][list]["Example_Id_18"].as_str(),
+            Some("Example_Id_18"),
             "{list}"
         );
     }

@@ -10,7 +10,7 @@ const MANAGED: Tool = Tool {
     source: MANAGED_SOURCE,
     check: &["demo", "check", CONFIG, "--quiet"],
     fix: Some(&["demo", "fix", CONFIG]),
-    config: config(""),
+    config: Some(config("")),
     ..BASE
 };
 

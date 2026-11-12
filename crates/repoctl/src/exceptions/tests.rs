@@ -9,7 +9,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const TOOL: Tool = Tool {
     source: MANAGED_SOURCE,
-    config: config(""),
+    config: Some(config("")),
     rule_keys: &["a.b"],
     ..BASE
 };
@@ -200,10 +200,10 @@ fn a_tool_without_allowed_keys_says_none() {
 #[test]
 fn words_and_licenses_are_read() -> TestResult {
     let parsed = loaded(
-        "[[words]]\nword = \"dota\"\nreason = \"Game name\"\n\n\
+        "[[words]]\nword = \"example\"\nreason = \"Game name\"\n\n\
          [[licenses]]\nlicense = \"Unicode-3.0\"\nreason = \"unicode-ident\"\n",
     )?;
-    assert_eq!(parsed.words, ["dota"]);
+    assert_eq!(parsed.words, ["example"]);
     assert_eq!(parsed.licenses, ["Unicode-3.0"]);
     Ok(())
 }

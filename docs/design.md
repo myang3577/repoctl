@@ -78,6 +78,7 @@ The `repoctl` crate has these modules:
 | `tools`      | The tool table, the language table, and the embedded config files         |
 | `select`     | Matches the files to the tools                                            |
 | `config`     | Checks, writes, and compares the generated config files                   |
+| `lints`      | Checks the lint tables of `Cargo.toml`                                    |
 | `run`        | Installs the tools, builds and runs each command, and captures its output |
 | `report`     | Prints the headers, the output, and the summary                           |
 | `exceptions` | Reads and validates the project exception file                            |
@@ -118,10 +119,14 @@ struct Tool {
     name: &'static str,
     /// Where the executable comes from.
     source: Source,
-    /// Files that select the tool and that it checks, such as "**/*.py".
+    /// Files that select the tool and that it checks, such as "**/*.py". For a
+    /// `Directory` tool, the files in a marker directory that concern the tool.
     globs: &'static [&'static str],
     /// How the tool gets its files.
     scope: Scope,
+    /// Text before each file argument. markdownlint-cli2 reads each argument as a
+    /// glob, and the prefix `:` makes it a literal path. Empty for other tools.
+    prefix: &'static str,
     /// The check command. It must not change files. It contains `CONFIG` when the
     /// tool has a config file.
     check: &'static [&'static str],
@@ -133,6 +138,13 @@ struct Tool {
     /// name. `file:table.path` is a TOML table in a file, such as
     /// `pyproject.toml:tool.ruff`.
     others: &'static [&'static str],
+    /// The keys of the generated config that a `rules` entry can set. Only keys that
+    /// make the tool stricter are here.
+    rule_keys: &'static [&'static str],
+    /// The exception kind that changes the generated config: `words` or `licenses`.
+    extension: Option<Extension>,
+    /// A check of a project file that repoctl cannot generate, such as `CargoLints`.
+    project_check: Option<ProjectCheck>,
     /// Paths that must exist in the working directory before the tool runs.
     setup: &'static [Setup],
 }
@@ -169,20 +181,38 @@ struct Package {
 }
 
 enum Scope {
-    /// repoctl appends the matching files to the command.
+    /// repoctl appends the matching files to the command, in batches.
     Files,
-    /// The tool runs one time in each directory that has a marker file.
-    Directory {
-        /// Files that select the tool and name its directories, such as "Cargo.toml".
-        markers: &'static [&'static str],
-        /// The files in a marker directory that the tool checks. They decide which
-        /// tools `--staged` runs, and they feed the coverage test.
-        globs: &'static [&'static str],
-    },
+    /// The tool runs one time for each matching file, with one file argument.
+    /// gitleaks takes one path: two or more paths make it scan the whole directory.
+    EachFile,
+    /// The tool runs one time with all its matching files, also with `--staged`. It
+    /// finds problems only inside one run, such as clones of code in jscpd.
+    Whole,
+    /// The tool runs one time in each marker directory, with no file argument.
+    Directory { markers: Markers },
+}
+
+enum Extension {
+    Words,
+    Licenses,
+}
+
+enum ProjectCheck {
+    CargoLints,
+}
+
+enum Markers {
+    /// The roots of Cargo projects: a `Cargo.toml` with a `[workspace]` table, or a
+    /// `Cargo.toml` that has no `Cargo.toml` with a `[workspace]` table in a parent
+    /// directory. Clippy runs once for a workspace, and not for each member.
+    CargoRoot,
 }
 
 struct Config {
-    /// The file content. `include_str!` embeds it in the binary.
+    /// The file content. `include_str!` embeds it in the binary. The file name of the
+    /// embedded file is not the name in `path`, so that it is not a config file of the
+    /// tool for the check of other config files.
     content: &'static str,
     /// The path in the working directory where the tool finds the file by
     /// default, such as "ruff.toml".
@@ -207,7 +237,8 @@ struct Setup {
 }
 ```
 
-A tool with `ConfigPass::Flag` has exactly one `CONFIG` in `check` and one in `fix`. A
+A tool with `ConfigPass::Flag` has exactly one `CONFIG` in `check` and one in `fix`. A tool
+with `ConfigPass::Env` has none. A
 placeholder is needed because the flag does not always go after the command. For
 example, cargo-deny needs `--config` before its `check` subcommand. A unit test checks
 the count.
@@ -215,7 +246,8 @@ the count.
 `package` is a mise tool name, such as `ruff`, `npm:markdownlint-cli2`, or
 `github:owner/repo`. The table pins one exact version for each tool. The order of the
 table is the order of the output, and the order of `fix`. The config files are in
-`crates/repoctl/src/tools/configs/`.
+`crates/repoctl/src/tools/configs/`. The file of ruff is `ruff.repoctl.toml`, so that
+repoctl itself has no file that is a `ruff.toml` in the file list.
 
 Example entry:
 
@@ -225,14 +257,18 @@ Tool {
     source: Source::Managed { package: "ruff", version: "0.17.4", runtime: &[] },
     globs: &["**/*.py", "**/*.pyi"],
     scope: Scope::Files,
+    prefix: "",
     check: &["ruff", "check", "--no-fix", CONFIG],
     fix: Some(&["ruff", "check", "--fix", CONFIG]),
     config: Some(Config {
-        content: include_str!("configs/ruff.toml"),
+        content: include_str!("configs/ruff.repoctl.toml"),
         path: "ruff.toml",
         pass: ConfigPass::Flag("--config"),
     }),
     others: &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"],
+    rule_keys: &["lint.flake8-tidy-imports.banned-api"],
+    extension: None,
+    project_check: None,
     setup: &[],
 }
 ```
@@ -272,32 +308,48 @@ the decision in the diff.
 A unit test checks each entry:
 
 1. Each `Coverage::Tool` names an entry in the tool table.
-2. The globs of that tool match the globs of the language.
+2. Each glob of the language is in the globs of that tool. This applies to all
+   categories except `unused_dependencies` and `dependency_audit`, because those tools
+   select by manifest and lock files, not by source files.
+
+`repoctl tools` prints, for each language that has a file in the repository, the tool or
+the reason of each category.
 
 Tools that check all files, such as typos and gitleaks, are not part of a language.
 The tool table lists them, and they run in each repository.
 
 ### Files that no language covers
 
-A file is covered when a language selects it, or when its file type is in the list of
-types that are not source code, such as `.png`, `.lock`, and `.txt`. When a
-repository has a file that is not covered, repoctl stops with exit status 2 and lists
-the files. The fix is to add the language to repoctl, or to mark the file as
-generated or vendored in `.gitattributes`.
+A file is covered when a glob of a language matches it, or when its file type is in the
+list of types that are not source code. The list has the extensions `lock`, `txt`, `toml`,
+`yml`, `yaml`, `json`, `jsonc`, `png`, `jpg`, `jpeg`, `gif`, `svg`, `ico`, `webp`, `pdf`,
+and `csv`, and the file names `.gitignore`, `.gitattributes`, `.editorconfig`, `.npmrc`,
+`.python-version`, `.node-version`, `LICENSE`, and `LICENSE-*`. When a repository has a
+file that is not covered, `repoctl check` and `repoctl fix` stop with exit status 2 and
+list the files. With `--staged`, repoctl checks the staged files. The fix is to add the
+language to repoctl, or to mark the file as generated or vendored in `.gitattributes`.
+A build directory such as `target/` must be in `.gitignore`.
 
 ## Selection
 
 1. repoctl compiles the globs of each tool with the `globset` crate. structlint
    already uses this crate through `ignore`.
-2. A `Files` tool is selected when at least one file matches its globs. Its file list
-   is the matching files.
-3. A `Directory` tool is selected when at least one file matches its `markers`. It runs
-   one time in the directory of each matching marker. For example, Clippy runs in
-   each directory that has a `Cargo.toml` with a `[workspace]` table, or a
-   `Cargo.toml` that is not part of a workspace.
-4. The generated config files of all tools are not matched. A tool is never selected
+2. A `Files` or `EachFile` tool is selected when at least one file matches its globs. Its
+   file list is the matching files.
+3. A `Whole` tool is selected when at least one file matches its globs. Its file list is
+   all matching files of the repository. With `--staged`, the tool is selected when a
+   staged file matches, and it still gets all matching files, because a partial list
+   gives wrong results.
+4. A `Directory` tool runs in each marker directory that has a matching file. repoctl
+   finds the marker directories in the full file list. For `CargoRoot`, a `Cargo.toml` is
+   a marker when it has a `[workspace]` table, or when no `Cargo.toml` in a parent
+   directory has a `[workspace]` table. A matching file belongs to the deepest marker
+   directory above it. With `--staged`, repoctl runs the tool in a marker directory when a
+   staged file in it matches the globs. A staged list rarely has the `Cargo.toml`, but a
+   changed `.rs` file must run Clippy.
+5. The generated config files of all tools are not matched. A tool is never selected
    for its own config file, such as `ruff.toml`.
-5. The exception file can remove paths from the file list of one tool. See
+6. The exception file can remove paths from the file list of one tool. See
    [Exceptions](#exceptions).
 
 `repoctl tools` prints the selected tools, their versions, and the files or markers
@@ -356,8 +408,12 @@ repoctl checks the pin in the working directory:
 mise ls --current --json <toolchain>
 ```
 
-The pin is valid when the result has an entry whose `source.path` is a `mise.toml`
-inside the repository. The result is `[]` when nothing pins the tool. A pin in the
+The pin is valid when the result has an entry whose `source.path` is a file with the name
+`mise.toml` inside the repository. repoctl compares the canonical paths. A `.mise.toml`,
+a `mise.local.toml`, and a `.tool-versions` file are not accepted. repoctl runs the check
+one time for each toolchain and directory. If the command fails, for example for a
+`mise.toml` that mise does not trust, repoctl stops with exit status 2 and prints the
+stderr of mise. The result is `[]` when nothing pins the tool. A pin in the
 global mise config of the user is not accepted. If the pin is not valid, repoctl stops
 with exit status 2 and prints `install_hint`.
 
@@ -406,15 +462,19 @@ not UTF-8, is a failure of the tool with the error text in its output.
 
 ### Process details
 
-- **Working directory:** the repository root for `Files` tools, and the marker
-  directory for `Directory` tools.
+- **Working directory:** the repository root for `Files`, `EachFile`, and `Whole` tools,
+  and the marker directory for `Directory` tools. A tool with `ConfigPass::Env` gets
+  the variable with the working directory, such as `CLIPPY_CONF_DIR`.
 - **File arguments:** paths are relative to the working directory. repoctl splits a
   long list into batches, so that each command line stays below the limit of the
   platform. The Windows limit is 32,767 characters, and it is the smallest. repoctl
   uses 32,000 on Windows and 256 KiB on other platforms, and on Unix it subtracts the
   size of the environment. Each argument counts as its length plus 3. The fixed part
   counts too: the `mise x` prefix, the command, and the config arguments. Each batch
-  is one run.
+  is one run. An `EachFile` tool has one run for each file, and a `Whole` tool has one
+  run with all files. If the files of a `Whole` tool do not fit in one command line,
+  repoctl stops with exit status 2, because jscpd has no option to read a list of files.
+  The `prefix` of a tool counts in the size of each file argument.
 - **Parallel runs:** `check` runs the selected tools at the same time, in one pool of
   at most one thread for each CPU core. Each run gets its own pipes for stdout and
   stderr, and repoctl reads both without a deadlock.
@@ -431,8 +491,9 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 1. **Generated config files.** The directory `src/tools/configs/` of the crate has one file for
    each tool that has a config file. `include_str!` embeds each file in the binary.
    repoctl adds the entries of the exception file, and writes the result to `path` in
-   the working directory of the tool. The first line says that repoctl generates the
-   file, when the file format has comments.
+   the working directory of the tool: the root, or each marker directory of a `Directory`
+   tool. The first line says that repoctl generates the file, when the file format has
+   comments. A JSON file without comments, such as `.jscpd.json`, has no such line.
 2. **The files are committed.** Each repository commits its generated files. Then
    editors, agents, and direct tool runs, such as `ruff check`, use the same settings
    as `repoctl check`. This is also true in a new clone and in CI.
@@ -443,7 +504,8 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    generated file therefore fails the check. A change of line endings only is not
    drift, because a Git checkout on Windows can change them. The root `.gitattributes`
    sets `eol=lf` for the embedded files, and repoctl also writes and compares the
-   embedded content with LF. `repoctl fix` first
+   embedded content with LF. The `others` of a tool can name a table or a key in a JSON
+   file, such as `package.json:jscpd`. `repoctl fix` first
    writes the generated files, then runs the fix commands one at a time, then runs
    `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.
 4. **Explicit config path.** repoctl still passes the path with the flag of the tool,
@@ -465,12 +527,20 @@ repoctl owns the settings of each tool. A project cannot weaken them.
      compiler options, such as `"strict": true`. An option with a different value
      stops the run.
    - **Rust lints:** Clippy reads lint levels from the `[workspace.lints]` or `[lints]`
-     table of `Cargo.toml`. repoctl checks that the table has each lint level of
-     repoctl, at the same or a higher level. It also checks that each workspace
-     member has `[lints] workspace = true`. The lint levels are not passed as flags,
+     table of `Cargo.toml`. The embedded file `lints/cargo-lints.toml` has the lint
+     levels of repoctl. For each Cargo root where Clippy runs, repoctl checks that a
+     workspace root has each lint in `[workspace.lints]` at the same or a higher level
+     (`allow`, `warn`, `deny`, `forbid`), with the same `priority` for a group such as
+     `pedantic`. A package that is not in a workspace needs the lints in its own
+     `[lints]` table. repoctl also checks that each workspace member has `[lints]
+     workspace = true`. It gets the members from `cargo metadata --no-deps`, so that
+     `members` and `exclude` apply as in Cargo. The lint levels are not passed as flags,
      so rust-analyzer and a direct `cargo clippy` use the same levels. An
-     `#[expect(..., reason = "...")]` attribute in the code still applies to one
-     item.
+     `#[expect(..., reason = "...")]` attribute in the code still applies to one item.
+     The table of tft-ai has three more lints that repoctl leaves out: `float_cmp` is
+     already denied through `pedantic`, and `disallowed_methods` and `disallowed_types`
+     are denied through `all` and do nothing without a list. The Clippy `rules` entries
+     add such lists for a project.
 
    A new tool that reads a project file needs one of these two methods: a generated
    file, or a check of the project file.
@@ -478,6 +548,28 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 7. **Flags.** A tool without a config file gets its settings as flags in the `check`
    and `fix` commands of its entry. An editor does not see these flags, so a tool
    with a config file is preferred.
+
+### Notes on tool settings
+
+- **rustfmt:** the generated `rustfmt.toml` sets `edition = "2024"` and
+  `style_edition = "2024"` for each project, because rustfmt reads a file that it gets
+  directly as edition 2015. A project on an older edition gets the 2024 parse and style.
+- **typos:** repoctl passes `--isolated` with `--config`. Without it, typos still reads a
+  `_typos.toml` of a parent or a subdirectory.
+- **cargo-deny:** repoctl runs `check licenses bans sources`. The advisory check is off,
+  so that osv-scanner reports each advisory one time. The old `yanked = "deny"` setting
+  of the repoctl `deny.toml` is gone for this reason.
+- **markdownlint-cli2:** the tool cannot stop its search for config files. With a
+  literal path argument, a config file in a subdirectory and a config file above the
+  repository did not change the result in the tests of 2026-11-12. The check for other
+  config files still reports the files in the repository.
+- **oxfmt:** `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
+  `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
+  check this file.
+- **gitleaks:** `gitleaks dir` does not respect `.gitignore`, and it scans the whole
+  directory when it gets two or more paths. Thus it runs one time for each file.
+- **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
+  tokens than `minTokens`.
 
 ## Exceptions
 
@@ -493,15 +585,15 @@ status 2. The message has the file, the entry, and the problem.
 
 | Entry kind | Effect                                 | Example from tft-ai                                             |
 | ---------- | -------------------------------------- | --------------------------------------------------------------- |
-| `words`    | Words that typos accepts               | `dota`, and Riot IDs such as `DA_HerosEntrance18`               |
+| `words`    | Words that typos accepts               | A game name, and source IDs that have a spelling error          |
 | `skip`     | Paths that one tool does not get       | `data/snapshots/` for typos, because it is raw third-party data |
 | `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident`                               |
 | `rules`    | Stricter rules for one tool            | Clippy `disallowed-types` for `HashMap`, for replay             |
 
 ```toml
 [[words]]
-word = "dota"
-reason = "Game name"
+word = "Zhonya"
+reason = "Item name"
 
 [[skip]]
 tool = "typos"
@@ -511,10 +603,18 @@ reason = "Raw third-party data must stay unchanged"
 
 Rules for each kind:
 
+- **`words`:** repoctl adds the word to `default.extend-words` and to
+  `default.extend-identifiers` of the generated `typos.toml`. The same word two times is
+  an error.
+- **`licenses`:** repoctl adds the SPDX id to `licenses.allow` of the generated
+  `deny.toml`. A license that the base list has, and the same license two times, is an
+  error with exit status 2.
+
 - **`skip`:** the path is relative to the root. A trailing `/` means a directory. The
   path is removed from the file list of that tool only. An unknown tool, or a path that
   matches no file of the repository, stops repoctl with exit status 2, because a stale
-  exception must be removed.
+  exception must be removed. A `Directory` tool has no file list, so a `skip` for it also
+  stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
   list has only keys that make the tool stricter. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
@@ -522,8 +622,10 @@ Rules for each kind:
   with exit status 2. Several entries for the same key are merged in file order: arrays
   are joined, tables are joined, and any other value or any inner key can be set only one
   time. Entries for the same key with different types are an error. The generated file
-  keeps the embedded content and its comments. repoctl adds the new keys as tables at
-  the end.
+  keeps the embedded content and its comments. repoctl adds a top-level key, such as the
+  Clippy key `disallowed-types`, before the first table, and other keys as new tables at
+  the end. The Clippy keys are `disallowed-types`, `disallowed-methods`, and
+  `disallowed-macros`.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a
@@ -544,8 +646,8 @@ of each tool in table order, under a header:
 ```
 
 A run of a `Directory` tool has the directory in place of the number of files:
-`== <tool name> (<directory>)`. A long file list makes several runs of one tool, and
-each run has its own header. A run that passes and prints nothing gets no header.
+`== <tool name> (<directory>)`. The root directory is `.`. A long file list makes several
+runs of one tool, and each run has its own header. A run that passes and prints nothing gets no header.
 All output goes to stdout. Only the messages of exit status 2 go to stderr, as
 `repoctl: <message>`. After the last run, repoctl prints one line for each selected
 tool. The summary line of a tool is `failed` when one of its runs failed. The line
@@ -571,14 +673,14 @@ Exit status of repoctl:
 
 ## Commands
 
-| Command                  | Effect                                                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                                                                                          |
-| `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                         |
-| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check` |
-| `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`. The version of a built-in tool is `built in`         |
-| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, and for a `Managed` tool `<name> <package> <version>`                                                                               |
-| `repoctl hook install`   | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci)                                                                                                                    |
+| Command                  | Effect                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                                                                                                                                                                                                                                                                                             |
+| `repoctl check --staged` | The same, with the files of the next commit only                                                                                                                                                                                                                                                                                                                                            |
+| `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check`                                                                                                                                                                                                    |
+| `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`, or `<N> directories` for a `Directory` tool. The version of a built-in tool is `built in`, and of a `Project` tool `project`. Then it lists the tool or the reason of each category for each language that has a file: `<language>: <category>: <tool>` |
+| `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project`                                                                                                                                                                |
+| `repoctl hook install`   | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci)                                                                                                                                                                                                                                                                                                                       |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
 same file. The table puts formatters before linters, so a linter sees the formatted
@@ -643,14 +745,18 @@ duplicate code, and lychee for links. osv-scanner reads the lockfiles of all thr
 languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
 advisory check is off, so that each advisory is reported one time.
 
-| Tool            | Source                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------- |
-| structlint      | BuiltIn                                                                                |
-| rustfmt, Clippy | Project                                                                                |
-| ty              | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
-| oxlint          | Managed. Type-aware oxlint is Project                                                  |
-| tsc, knip       | Project, with the setup path `node_modules`                                            |
-| All other tools | Managed                                                                                |
+| Tool                      | Source                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| structlint                | BuiltIn                                                                                                                          |
+| rustfmt, Clippy           | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                   |
+| cargo-machete, cargo-deny | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives |
+| gitleaks                  | Managed. `EachFile` scope                                                                                                        |
+| jscpd                     | Managed. `Whole` scope, with the runtime `node`                                                                                  |
+| markdownlint-cli2         | Managed, with the runtime `node` and the file prefix `:`                                                                         |
+| ty                        | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`                                           |
+| oxlint                    | Managed. Type-aware oxlint is Project                                                                                            |
+| tsc, knip                 | Project, with the setup path `node_modules`                                                                                      |
+| All other tools           | Managed                                                                                                                          |
 
 Other candidates: shellcheck and shfmt for shell, actionlint for GitHub workflows, and
 a YAML linter. oxfmt also formats YAML, TOML, and JSON.
@@ -684,9 +790,24 @@ Two later steps are not in this stack, and each is also one pull request:
    takes longer.
 3. **Tool behavior.** Some tools can read project config files even with an explicit
    config path. Each new tool needs a test for this, as ruff has.
-4. **Not yet tested.** The oxfmt documentation lists Markdown as a native format, and
-   osv-scanner lists the lockfiles that it reads. Neither was run on a repository of
-   this project. The pull request that adds each tool tests it on tft-ai.
+4. **oxfmt and osv-scanner on real repositories.** Both ran on this repository and on
+   tft-ai on 2026-11-12. osv-scanner found no advisory in `Cargo.lock` of this repository
+   and in `crates/Cargo.lock`, `python/uv.lock`, and `app/pnpm-lock.yaml` of tft-ai. oxfmt
+   formats Markdown, and its output passes markdownlint-cli2 with one exception: oxfmt
+   joins a wrapped line when the next line starts with a number and a period, such as
+   `2. The message`. The joined line can be longer than 100 characters, and
+   markdownlint-cli2 then reports it. The fix is to wrap the text in another place. tft-ai
+   has this pattern in two files.
+5. **osv-scanner needs the network.** It also needs it in the pre-commit hook. Without
+   the network the hook fails with the error of osv-scanner.
+6. **Other config files.** oxfmt reads `.editorconfig` with an explicit config path, and
+   repoctl does not check this file. markdownlint-cli2 cannot stop its search for
+   config files. In the tests, a file in a subdirectory and a file above the repository
+   did not change the result, and the check for other config files covers the files
+   inside the repository.
+7. **Cost of gitleaks.** It runs one time for each file. On tft-ai (635 files) the runs
+   took 13.4 seconds through `mise x` and 10.9 seconds with the plain binary, with 15
+   threads.
 
 ## Deferred options
 

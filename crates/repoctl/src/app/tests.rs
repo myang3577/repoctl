@@ -13,7 +13,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 /// A tool that runs in process, so that the tests need no mise.
 const DEMO: Tool = Tool {
     globs: &["**/*.py"],
-    config: config("# repoctl generates this file.\n"),
+    config: Some(config("# repoctl generates this file.\n")),
     others: &["demo.toml", "pyproject.toml:tool.demo"],
     rule_keys: &["extra.banned"],
     ..BASE

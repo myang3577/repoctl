@@ -15,7 +15,7 @@ const EMBEDDED: &str = "# repoctl generates this file.\n\
 
 const TOOL: Tool = Tool {
     source: MANAGED_SOURCE,
-    config: config(EMBEDDED),
+    config: Some(config(EMBEDDED)),
     rule_keys: &[
         "extra.banned",
         "extra.other",
@@ -146,7 +146,9 @@ fn a_table_that_the_embedded_config_has_is_an_error() -> TestResult {
 #[test]
 fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
     let tool = Tool {
-        config: config("# repoctl generates this file.\n[lint.banned]\nx = 1\n"),
+        config: Some(config(
+            "# repoctl generates this file.\n[lint.banned]\nx = 1\n",
+        )),
         ..TOOL
     };
     let exceptions = Exceptions {
@@ -203,7 +205,7 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
 #[test]
 fn the_rendered_content_has_lf_line_endings() -> TestResult {
     let tool = Tool {
-        config: config("# repoctl generates this file.\r\na = 1\r\n"),
+        config: Some(config("# repoctl generates this file.\r\na = 1\r\n")),
         ..TOOL
     };
     let exceptions = Exceptions {

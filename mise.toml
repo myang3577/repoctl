@@ -1,7 +1,5 @@
 [tools]
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.1"
 "cargo:cargo-edit" = "0.13.14"
-cargo-deny = "0.20.2"
-"github:bnjbvr/cargo-machete" = "0.9.2"
 rust = { version = "1.99.1", profile = "minimal", components = "clippy,llvm-tools,rustfmt" }
 task = "3.54.0"

@@ -12,7 +12,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const TOOL: Tool = Tool {
     source: MANAGED_SOURCE,
-    config: config("# repoctl generates this file.\na = 1\n"),
+    config: Some(config("# repoctl generates this file.\na = 1\n")),
     others: &["demo.toml", ".demo.toml", "pyproject.toml:tool.demo"],
     ..BASE
 };
@@ -191,7 +191,7 @@ fn a_file_that_cannot_be_read_is_a_problem() -> TestResult {
 fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResult {
     let dir = tempfile::tempdir()?;
     let tool = Tool {
-        config: config("# repoctl generates this file.\r\na = 1\r\n"),
+        config: Some(config("# repoctl generates this file.\r\na = 1\r\n")),
         ..TOOL
     };
     write(dir.path(), &selection(&tool), &rendered(&tool)).map_err(|e| e.to_string())?;
@@ -275,6 +275,9 @@ fn a_generated_file_in_each_directory_of_a_directory_tool_is_not_another_file() 
     write(dir.path(), &selections, &rendered)?;
     assert!(dir.path().join("demo.toml").is_file());
     assert!(dir.path().join("sub").join("demo.toml").is_file());
-    assert!(check_drift(dir.path(), &selections, &rendered).is_empty());
+    assert_eq!(
+        check_drift(dir.path(), &selections, &rendered),
+        Vec::<String>::new()
+    );
     Ok(())
 }

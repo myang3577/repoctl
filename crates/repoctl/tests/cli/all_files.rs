@@ -3,7 +3,16 @@
 use super::common::{RUST_PIN, TestResult, check, git, repoctl, settled, text, write};
 
 const CLEAN: &str = "# Title\n\nA short clean text.\n";
-const TYPO: &str = "# Title\n\nThis word is a recieve typo.\n";
+/// A word that typos reads as a misspelling. The parts are separate, so that typos finds
+/// nothing in this source file.
+const MISSPELLED: &str = concat!("re", "cieve");
+/// A game name and a source ID that typos reads as misspellings.
+const NAME: &str = concat!("do", "ta");
+const SOURCE_ID: &str = concat!("DA_Her", "osEntrance18");
+
+fn typo_text() -> String {
+    format!("# Title\n\nThis word is a {MISSPELLED} typo.\n")
+}
 
 /// Two functions: enough tokens for a clone.
 const FUNCTIONS: &str = "fn total(values: &[u32]) -> u32 {\n    let mut sum = 0;\n    for value in \
@@ -17,11 +26,14 @@ const FUNCTIONS: &str = "fn total(values: &[u32]) -> u32 {\n    let mut sum = 0;
 #[test]
 fn typos_reports_a_misspelling_under_its_header() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
-    write(dir.path(), &[("a.md", TYPO)])?;
+    write(dir.path(), &[("a.md", &typo_text())])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
     assert!(out.contains("== typos (1 files)\n"), "{out}");
-    assert!(out.contains("`recieve` should be `receive`"), "{out}");
+    assert!(
+        out.contains(&format!("`{MISSPELLED}` should be `receive`")),
+        "{out}"
+    );
     assert!(out.contains("typos: failed\n"), "{out}");
     Ok(())
 }
@@ -34,9 +46,9 @@ fn a_nested_typos_config_fails_the_check_and_does_not_change_the_result() -> Tes
         &[
             (
                 "sub/_typos.toml",
-                "[default.extend-words]\nrecieve = \"recieve\"\n",
+                &format!("[default.extend-words]\n{MISSPELLED} = \"{MISSPELLED}\"\n"),
             ),
-            ("sub/b.md", TYPO),
+            ("sub/b.md", &typo_text()),
         ],
     )?;
     let (code, out) = check(dir.path())?;
@@ -45,21 +57,29 @@ fn a_nested_typos_config_fails_the_check_and_does_not_change_the_result() -> Tes
         out.contains("== repoctl\nsub/_typos.toml is a config file of typos."),
         "{out}"
     );
-    assert!(out.contains("`recieve` should be `receive`"), "{out}");
+    assert!(
+        out.contains(&format!("`{MISSPELLED}` should be `receive`")),
+        "{out}"
+    );
     Ok(())
 }
 
 #[test]
 fn a_word_exception_is_in_the_generated_config_and_typos_accepts_the_word() -> TestResult {
-    let words = "[[words]]\nword = \"dota\"\nreason = \"Game name\"\n\n[[words]]\nword = \
-                 \"DA_HerosEntrance18\"\nreason = \"Source ID\"\n";
+    let words = format!(
+        "[[words]]\nword = \"{NAME}\"\nreason = \"Game name\"\n\n[[words]]\nword = \
+         \"{SOURCE_ID}\"\nreason = \"Source ID\"\n"
+    );
     let dir = settled(&[
-        ("repoctl.toml", words),
-        ("a.md", "# Title\n\nThe dota game and DA_HerosEntrance18.\n"),
+        ("repoctl.toml", &words),
+        (
+            "a.md",
+            &format!("# Title\n\nThe {NAME} game and {SOURCE_ID}.\n"),
+        ),
     ])?;
     let config = std::fs::read_to_string(dir.path().join("typos.toml"))?;
     assert!(config.contains("[default.extend-words]"), "{config}");
-    assert!(config.contains("DA_HerosEntrance18"), "{config}");
+    assert!(config.contains(SOURCE_ID), "{config}");
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     assert!(!out.contains("== typos"), "{out}");
@@ -69,17 +89,20 @@ fn a_word_exception_is_in_the_generated_config_and_typos_accepts_the_word() -> T
 #[test]
 fn a_word_that_has_no_exception_is_a_misspelling() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
-    write(dir.path(), &[("a.md", "# Title\n\nThe dota game.\n")])?;
+    write(
+        dir.path(),
+        &[("a.md", &format!("# Title\n\nThe {NAME} game.\n"))],
+    )?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
-    assert!(out.contains("`dota` should be `data`"), "{out}");
+    assert!(out.contains(&format!("`{NAME}` should be `data`")), "{out}");
     Ok(())
 }
 
 #[test]
 fn gitleaks_reports_a_secret_for_one_file() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
-    let secret = "token = \"ghp_a8Kd93Lm2Xq7Zr4Tb6Yw1Vn5Cj0Pf3Hs9Ue\"\n";
+    let secret = "token = \"ghp_a8Kd93Lm2Xq7Zr4Tb6Yw1Vn5Cj0Pf3Hs9Qx\"\n";
     write(dir.path(), &[("secret.txt", secret)])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));

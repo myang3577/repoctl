@@ -28,21 +28,17 @@ fn complete() -> Result<String, Box<dyn std::error::Error>> {
 }
 
 fn table_body(lints: &toml::Value) -> String {
-    lints
-        .as_table()
-        .map(|table| {
-            table
-                .iter()
-                .map(|(name, value)| format!("{name} = {value}\n"))
-                .collect()
-        })
-        .unwrap_or_default()
+    let mut text = String::new();
+    for (name, value) in lints.as_table().into_iter().flatten() {
+        text.extend([name.as_str(), " = ", &value.to_string(), "\n"]);
+    }
+    text
 }
 
 #[test]
 fn the_embedded_levels_are_valid() -> TestResult {
     assert!(required()?.contains_key("clippy"));
-    assert!(compare(&complete()?)?.is_empty());
+    assert_eq!(compare(&complete()?)?, Vec::<String>::new());
     Ok(())
 }
 
@@ -69,7 +65,7 @@ fn a_missing_table_is_a_problem_for_each_lint() -> TestResult {
         problems.len(),
         required()?
             .values()
-            .map(|t| t.as_table().map_or(0, |t| t.len()))
+            .map(|t| t.as_table().map_or(0, toml::map::Map::len))
             .sum::<usize>()
     );
     Ok(())
@@ -95,7 +91,7 @@ fn the_same_and_a_stronger_level_pass() -> TestResult {
             "missing_docs = \"deny\"",
             "missing_docs = { level = \"forbid\" }",
         );
-    assert!(compare(&stronger)?.is_empty());
+    assert_eq!(compare(&stronger)?, Vec::<String>::new());
     Ok(())
 }
 
@@ -191,7 +187,7 @@ fn a_workspace_with_the_lints_and_members_that_use_them_passes() -> TestResult {
         ),
     )?;
     write(dir.path(), "crates/a/Cargo.toml", MEMBER)?;
-    assert!(workspace_problems(dir.path())?.is_empty());
+    assert_eq!(workspace_problems(dir.path())?, Vec::<String>::new());
     Ok(())
 }
 
