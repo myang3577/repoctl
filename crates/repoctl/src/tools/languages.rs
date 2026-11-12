@@ -63,6 +63,20 @@ pub(crate) const LANGUAGES: &[Language] = &[
         structure: Coverage::Tool("structlint"),
     },
     Language {
+        name: "TypeScript and JavaScript",
+        globs: &[
+            "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs",
+            "**/*.jsx",
+        ],
+        format: Coverage::Tool("oxfmt"),
+        lint: Coverage::Tool("oxlint"),
+        type_check: Coverage::Tool("tsc"),
+        dead_code: Coverage::Tool("knip"),
+        unused_dependencies: Coverage::Tool("knip"),
+        dependency_audit: Coverage::Tool("osv-scanner"),
+        structure: Coverage::Tool("structlint"),
+    },
+    Language {
         name: "Markdown",
         globs: &["**/*.md"],
         format: Coverage::Tool("oxfmt"),

@@ -9,8 +9,11 @@ const TSGOLINT: Package = Package {
     version: "7.0.2006",
 };
 
-const NODE_PIN: &str = "Pin node in mise.toml, for example: node = \"26.13.1\", and run \
-                        the package install of the project.";
+const TSC_PIN: &str = "Pin node in mise.toml, for example: node = \"26.13.1\", add `typescript` \
+                       to devDependencies, and run the package install of the project.";
+
+const KNIP_PIN: &str = "Pin node in mise.toml, for example: node = \"26.13.1\", add `knip` to \
+                        devDependencies, and run the package install of the project.";
 
 const MODULES: &[Setup] = &[Setup {
     path: "node_modules",
@@ -74,7 +77,7 @@ pub(super) const TSC: Tool = Tool {
     name: "tsc",
     source: Source::Project {
         toolchain: "node",
-        install_hint: NODE_PIN,
+        install_hint: TSC_PIN,
         version: &["npx", "--no", "--", "tsc", "--version"],
     },
     globs: &[
@@ -115,7 +118,7 @@ pub(super) const KNIP: Tool = Tool {
     name: "knip",
     source: Source::Project {
         toolchain: "node",
-        install_hint: NODE_PIN,
+        install_hint: KNIP_PIN,
         version: &["npx", "--no", "--", "knip", "--version"],
     },
     globs: &[

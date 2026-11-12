@@ -8,3 +8,4 @@ mod coverage;
 mod hook;
 mod markdown;
 mod rust;
+mod typescript;
