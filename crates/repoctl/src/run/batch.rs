@@ -25,13 +25,19 @@ pub(crate) fn limit() -> usize {
 }
 
 /// Splits `files` in order into batches, so that `fixed` plus the cost of the files of
-/// one batch is not more than `limit`. A batch has at least one file.
-pub(crate) fn split(fixed: usize, files: &[PathBuf], limit: usize) -> Vec<&[PathBuf]> {
+/// one batch is not more than `limit`. `extra` is the size of the prefix of each file. A
+/// batch has at least one file.
+pub(crate) fn split(
+    fixed: usize,
+    extra: usize,
+    files: &[PathBuf],
+    limit: usize,
+) -> Vec<&[PathBuf]> {
     let mut batches = Vec::new();
     let mut start = 0;
     let mut used = fixed;
     for (index, file) in files.iter().enumerate() {
-        let size = cost(file.as_os_str());
+        let size = cost(file.as_os_str()) + extra;
         if index > start && used + size > limit {
             batches.push(&files[start..index]);
             start = index;

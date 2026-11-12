@@ -48,6 +48,10 @@ pub(crate) struct Rule {
 pub(crate) struct Exceptions {
     pub(crate) skips: Vec<Skip>,
     pub(crate) rules: Vec<Rule>,
+    /// Words that typos accepts.
+    pub(crate) words: Vec<String>,
+    /// SPDX ids of licenses that cargo-deny accepts.
+    pub(crate) licenses: Vec<String>,
 }
 
 impl Exceptions {

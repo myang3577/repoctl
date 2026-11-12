@@ -13,15 +13,18 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
     let mut exceptions = Exceptions::default();
     for (key, value) in &table {
         match key.as_str() {
-            "skip" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions.skips.extend(skip(&label, entry, &mut problems));
-                }
+            "skip" => exceptions.skips = collect(key, value, &mut problems, skip),
+            "rules" => exceptions.rules = collect(key, value, &mut problems, rule),
+            "words" => {
+                exceptions.words = collect(key, value, &mut problems, |label, entry, problems| {
+                    named(label, entry, "word", problems)
+                });
             }
-            "rules" => {
-                for (label, entry) in entries(key, value, &mut problems) {
-                    exceptions.rules.extend(rule(&label, entry, &mut problems));
-                }
+            "licenses" => {
+                exceptions.licenses =
+                    collect(key, value, &mut problems, |label, entry, problems| {
+                        named(label, entry, "license", problems)
+                    });
             }
             other => problems.push(format!("{FILE}: unknown key `{other}`")),
         }
@@ -31,6 +34,20 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
     } else {
         Err(Fatal(problems))
     }
+}
+
+/// Reads each entry of one kind with `read`.
+fn collect<T>(
+    kind: &str,
+    value: &toml::Value,
+    problems: &mut Vec<String>,
+    read: impl Fn(&str, &Entry, &mut Vec<String>) -> Option<T>,
+) -> Vec<T> {
+    let found = entries(kind, value, problems);
+    found
+        .into_iter()
+        .filter_map(|(label, entry)| read(&label, entry, problems))
+        .collect()
 }
 
 /// The entries of one kind, each with its label for messages.
@@ -63,6 +80,14 @@ fn skip(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Skip> 
         tool: tool?,
         path: non_empty(label, "path", path?, problems)?,
     })
+}
+
+/// An entry with one name key and a reason: a word or a license.
+fn named(label: &str, entry: &Entry, key: &str, problems: &mut Vec<String>) -> Option<String> {
+    unknown_keys(label, entry, &[key, "reason"], problems);
+    let name = string(label, entry, key, problems);
+    reason(label, entry, problems);
+    non_empty(label, key, name?, problems)
 }
 
 fn rule(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Rule> {

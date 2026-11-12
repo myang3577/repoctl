@@ -2,62 +2,170 @@ use toml::{Table, Value};
 
 use super::merge::merge;
 use crate::error::{Fatal, Result};
-use crate::exceptions::{FILE, Rule};
-use crate::tools::{Config, Tool};
+use crate::exceptions::{Exceptions, FILE, Rule};
+use crate::tools::{Config, Extension, Tool};
 
-/// Returns the content of the generated file of `tool`: the embedded content, and the
-/// merged rules as new tables at the end. The comments of the embedded content stay.
-pub(super) fn render(tool: &Tool, config: &Config, rules: &[&Rule]) -> Result<String> {
-    if rules.is_empty() {
+/// Returns the content of the generated file of `tool`: the embedded content, the
+/// entries of the extension kind of the tool, and the merged rules. The comments of the
+/// embedded content stay. New top-level keys go before the first table. New tables go at
+/// the end.
+pub(super) fn render(tool: &Tool, config: &Config, exceptions: &Exceptions) -> Result<String> {
+    let rules: Vec<&Rule> = exceptions.rules_of(tool.name).collect();
+    let extended = match tool.extension {
+        Some(Extension::Words) => !exceptions.words.is_empty(),
+        Some(Extension::Licenses) => !exceptions.licenses.is_empty(),
+        None => false,
+    };
+    if rules.is_empty() && !extended {
         return Ok(config.content.to_owned());
     }
     let name = tool.name;
     let mut expected: Table = config.content.parse().map_err(|error| {
         Fatal::one(format!("the embedded config of {name} is invalid: {error}"))
     })?;
-    let merged = merge(rules)?;
     let mut text = config.content.to_owned();
-    let mut parents: Vec<&str> = Vec::new();
-    for (key, _) in &merged {
-        let (parent, _) = split(key)?;
-        if !parents.contains(&parent) {
-            parents.push(parent);
+    match tool.extension {
+        Some(Extension::Words) => add_words(&mut text, &mut expected, &exceptions.words)?,
+        Some(Extension::Licenses) => {
+            add_licenses(&mut text, &mut expected, &exceptions.licenses, name)?;
+        }
+        None => {}
+    }
+    add_rules(&mut text, &mut expected, &rules, name)?;
+    // The text must be valid TOML and hold the embedded content and the new keys only.
+    match text.parse::<Table>() {
+        Ok(parsed) if parsed == expected => Ok(text),
+        _ => Err(Fatal::one(format!(
+            "{FILE}: the entries for {name} do not fit in the generated config of repoctl"
+        ))),
+    }
+}
+
+/// Each word is an accepted word and an accepted identifier. The lines go below the
+/// header of each table, or in a new table when the embedded config has none, because a
+/// TOML table can have one header.
+fn add_words(text: &mut String, expected: &mut Table, words: &[String]) -> Result<()> {
+    for list in ["extend-words", "extend-identifiers"] {
+        let header = format!("[default.{list}]");
+        let mut lines = String::new();
+        for word in words {
+            let mut pair = Table::new();
+            pair.insert(word.clone(), Value::String(word.clone()));
+            lines.push_str(&pair.to_string());
+        }
+        match text.find(&format!("{header}\n")) {
+            Some(at) => text.insert_str(at + header.len() + 1, &lines),
+            None => text.extend(["\n", &header, "\n", &lines]),
+        }
+        let default = expected
+            .entry("default")
+            .or_insert_with(|| Value::Table(Table::new()));
+        let table = default
+            .as_table_mut()
+            .map(|default| {
+                default
+                    .entry(list)
+                    .or_insert_with(|| Value::Table(Table::new()))
+            })
+            .and_then(Value::as_table_mut)
+            .ok_or_else(|| Fatal::one("the embedded typos config has a wrong `default` table"))?;
+        for word in words {
+            table.insert(word.clone(), Value::String(word.clone()));
         }
     }
-    for (key, value) in &merged {
-        if lookup(&expected, key).is_some() {
+    Ok(())
+}
+
+/// Each license is added to the `licenses.allow` list. The embedded `allow` line is
+/// replaced, because a TOML key can be set one time.
+fn add_licenses(
+    text: &mut String,
+    expected: &mut Table,
+    licenses: &[String],
+    tool: &str,
+) -> Result<()> {
+    let Some(Value::Array(allowed)) = expected
+        .get_mut("licenses")
+        .and_then(Value::as_table_mut)
+        .and_then(|table| table.get_mut("allow"))
+    else {
+        return Err(Fatal::one(format!(
+            "the embedded config of {tool} has no `licenses.allow` list"
+        )));
+    };
+    for license in licenses {
+        if allowed.iter().any(|known| known.as_str() == Some(license)) {
             return Err(Fatal::one(format!(
-                "{FILE}: [[rules]] {name} {key}: the generated config of repoctl already has \
+                "{FILE}: [[licenses]] {license}: the generated config of repoctl already allows \
+                 this license. Remove the entry."
+            )));
+        }
+        allowed.push(Value::String(license.clone()));
+    }
+    let line = format!("allow = {}", Value::Array(allowed.clone()));
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut at = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, found)| found.starts_with("allow = ["));
+    let (Some((index, _)), None) = (at.next(), at.next()) else {
+        return Err(Fatal::one(format!(
+            "the embedded config of {tool} must have one line that starts with `allow = [`"
+        )));
+    };
+    lines[index] = line;
+    *text = lines.join("\n") + "\n";
+    Ok(())
+}
+
+fn add_rules(text: &mut String, expected: &mut Table, rules: &[&Rule], tool: &str) -> Result<()> {
+    let merged = merge(rules)?;
+    let mut parents: Vec<&str> = Vec::new();
+    let mut top_level = String::new();
+    for (key, value) in &merged {
+        if lookup(expected, key).is_some() {
+            return Err(Fatal::one(format!(
+                "{FILE}: [[rules]] {tool} {key}: the generated config of repoctl already has \
                  this key"
             )));
         }
-        insert(&mut expected, key, value.clone());
+        insert(expected, key, value.clone());
+        match key.rsplit_once('.') {
+            Some((parent, _)) if !parents.contains(&parent) => parents.push(parent),
+            Some(_) => {}
+            None => top_level.extend([key, " = ", &value.to_string(), "\n"]),
+        }
+    }
+    if !top_level.is_empty() {
+        let at = first_table(text);
+        text.insert_str(at, &top_level);
     }
     for parent in parents {
         text.push_str("\n[");
         text.push_str(parent);
         text.push_str("]\n");
         for (key, value) in &merged {
-            if let Ok((owner, last)) = split(key)
+            if let Some((owner, last)) = key.rsplit_once('.')
                 && owner == parent
             {
                 text.extend([last, " = ", &value.to_string(), "\n"]);
             }
         }
     }
-    // The text must be valid TOML and hold the embedded content and the new keys only.
-    match text.parse::<Table>() {
-        Ok(parsed) if parsed == expected => Ok(text),
-        _ => Err(Fatal::one(format!(
-            "{FILE}: the rules for {name} do not fit in the generated config of repoctl"
-        ))),
-    }
+    Ok(())
 }
 
-/// Splits a dotted key into the table path and the last name.
-fn split(key: &str) -> Result<(&str, &str)> {
-    key.rsplit_once('.')
-        .ok_or_else(|| Fatal::one(format!("the rule key `{key}` has no table path")))
+/// The byte position of the first table header, or the end of the text. A key after
+/// a table header would belong to that table.
+fn first_table(text: &str) -> usize {
+    let mut position = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with('[') {
+            return position;
+        }
+        position += line.len();
+    }
+    position
 }
 
 fn lookup<'a>(table: &'a Table, key: &str) -> Option<&'a Value> {

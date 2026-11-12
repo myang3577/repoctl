@@ -1,0 +1,14 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unlicense", "Zlib"]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

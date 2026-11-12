@@ -2,10 +2,14 @@ use std::collections::HashSet;
 
 use globset::Glob;
 
-use super::{CONFIG, TOOLS};
+use super::{CONFIG, ConfigPass, Coverage, LANGUAGES, Scope, Source, TOOLS, Tool};
 
 fn placeholders(command: &[&str]) -> usize {
     command.iter().filter(|part| **part == CONFIG).count()
+}
+
+fn tool(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|tool| tool.name == name)
 }
 
 #[test]
@@ -24,9 +28,12 @@ fn globs_compile() {
 }
 
 #[test]
-fn a_tool_with_a_config_has_one_placeholder_in_each_command() {
+fn a_tool_with_a_flag_has_one_placeholder_in_each_command() {
     for tool in TOOLS {
-        let expected = usize::from(tool.config.is_some());
+        let expected = usize::from(matches!(
+            tool.config.as_ref().map(|config| &config.pass),
+            Some(ConfigPass::Flag(_))
+        ));
         assert_eq!(placeholders(tool.check), expected, "{} check", tool.name);
         if let Some(fix) = tool.fix {
             assert_eq!(placeholders(fix), expected, "{} fix", tool.name);
@@ -35,23 +42,104 @@ fn a_tool_with_a_config_has_one_placeholder_in_each_command() {
 }
 
 #[test]
-fn a_config_starts_with_the_generated_comment_and_uses_a_name_in_others() {
+fn a_config_has_the_generated_comment_and_a_name_in_others() {
     for tool in TOOLS {
         let Some(config) = &tool.config else { continue };
-        assert!(config.content.starts_with("# repoctl generates this file."));
+        // A JSON file cannot have a comment.
+        if config.path.rsplit('.').next() != Some("json") {
+            assert!(
+                config.content.contains("repoctl generates this file."),
+                "{}",
+                tool.name
+            );
+        }
         assert!(tool.others.contains(&config.path), "{}", tool.name);
     }
 }
 
 #[test]
-fn ruff_config_is_valid_toml() {
+fn a_toml_config_is_valid_toml() {
     for tool in TOOLS {
-        if let Some(config) = &tool.config {
+        if let Some(config) = tool
+            .config
+            .as_ref()
+            .filter(|config| config.path.rsplit('.').next() == Some("toml"))
+        {
             assert!(
                 config.content.parse::<toml::Table>().is_ok(),
                 "{}",
                 tool.name
             );
+        }
+    }
+}
+
+#[test]
+fn an_npm_package_has_node_in_its_runtime() {
+    for tool in TOOLS {
+        if let Source::Managed {
+            package, runtime, ..
+        } = &tool.source
+            && package.starts_with("npm:")
+        {
+            assert!(
+                runtime.iter().any(|package| package.name == "node"),
+                "{}",
+                tool.name
+            );
+        }
+    }
+}
+
+#[test]
+fn a_directory_tool_has_no_file_prefix_and_no_whole_tool_has_a_fix() {
+    for tool in TOOLS {
+        if matches!(tool.scope, Scope::Directory { .. }) {
+            assert!(tool.prefix.is_empty(), "{}", tool.name);
+        }
+        if matches!(tool.scope, Scope::Whole) {
+            assert!(tool.fix.is_none(), "{}", tool.name);
+        }
+    }
+}
+
+#[test]
+fn a_coverage_names_an_entry_of_the_tool_table() {
+    for language in LANGUAGES {
+        for (category, coverage) in language.categories() {
+            match coverage {
+                Coverage::Tool(name) => {
+                    assert!(tool(name).is_some(), "{} {category}: {name}", language.name);
+                }
+                Coverage::NotApplicable { reason } => {
+                    assert!(!reason.trim().is_empty(), "{} {category}", language.name);
+                }
+            }
+        }
+    }
+}
+
+/// The tools of these categories select by manifest and lock files, not by source files.
+const BY_MANIFEST: [&str; 2] = ["unused dependencies", "dependency audit"];
+
+#[test]
+fn the_globs_of_a_tool_include_the_globs_of_its_language() {
+    for language in LANGUAGES {
+        for (category, coverage) in language.categories() {
+            let Coverage::Tool(name) = coverage else {
+                continue;
+            };
+            if BY_MANIFEST.contains(&category) {
+                continue;
+            }
+            let globs = tool(name).map(|tool| tool.globs).unwrap_or_default();
+            for glob in language.globs {
+                assert!(
+                    globs.contains(glob),
+                    "{} {category}: {name} has no glob {glob}",
+                    language.name
+                );
+            }
         }
     }
 }

@@ -1,0 +1,8 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+# The generated ruff config of a Python repository ignores the ruff rule CPY001, and typos
+# reads its prefix CPY as a misspelling.
+[default.extend-words]
+CPY = "CPY"
+
+[default.extend-identifiers]
+CPY001 = "CPY001"

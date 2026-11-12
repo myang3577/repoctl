@@ -4,6 +4,7 @@ mod batch;
 mod builtin;
 mod jobs;
 mod mise;
+mod pin;
 mod pool;
 
 #[cfg(test)]
@@ -44,6 +45,8 @@ pub(crate) enum Work<'a> {
     Process {
         argv: Vec<OsString>,
         directory: PathBuf,
+        /// Environment variables to set, in addition to the environment of repoctl.
+        env: Vec<(String, OsString)>,
     },
     /// A tool inside repoctl. `files` are the files to check, and `all_files` are all
     /// files of the repository.
@@ -100,13 +103,18 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
             files,
             all_files,
         } => Ok(builtin::run(*tool, root, files, all_files)),
-        Work::Process { argv, directory } => {
+        Work::Process {
+            argv,
+            directory,
+            env,
+        } => {
             let Some((program, args)) = argv.split_first() else {
                 return Err("a command is empty".to_owned());
             };
             Command::new(program)
                 .args(args)
                 .current_dir(directory)
+                .envs(env.iter().map(|(name, value)| (name, value)))
                 .output()
                 .map(|output| Outcome {
                     passed: output.status.success(),

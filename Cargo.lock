@@ -252,6 +252,7 @@ name = "repoctl"
 version = "0.1.0"
 dependencies = [
  "globset",
+ "serde_json",
  "structlint",
  "tempfile",
  "toml",

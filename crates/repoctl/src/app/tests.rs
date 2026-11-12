@@ -3,7 +3,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::exceptions::Exceptions;
-use crate::tools::{BuiltIn, Config, Source, Tool};
+use crate::tools::fixtures::{BASE, config};
+use crate::tools::{Coverage, Language, Tool};
 
 use super::{check, fix, list_all, list_selected, run};
 
@@ -11,19 +12,27 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// A tool that runs in process, so that the tests need no mise.
 const DEMO: Tool = Tool {
-    name: "demo",
-    source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &["**/*.py"],
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: "# repoctl generates this file.\n",
-        path: "demo.toml",
-        flag: "--config",
-    }),
+    config: Some(config("# repoctl generates this file.\n")),
     others: &["demo.toml", "pyproject.toml:tool.demo"],
     rule_keys: &["extra.banned"],
+    ..BASE
 };
+
+const NONE: Coverage = Coverage::NotApplicable { reason: "test" };
+
+/// The languages of the tests: Python files only.
+const LANGS: &[Language] = &[Language {
+    name: "Python",
+    globs: &["**/*.py"],
+    format: NONE,
+    lint: NONE,
+    type_check: NONE,
+    dead_code: NONE,
+    unused_dependencies: NONE,
+    dependency_audit: NONE,
+    structure: NONE,
+}];
 
 fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
@@ -57,8 +66,16 @@ fn git(root: &Path, args: &[&str]) -> TestResult {
 
 fn staged_check(root: &Path) -> Result<(bool, String), Box<dyn std::error::Error>> {
     let mut out = Vec::new();
-    let failed = check(&[DEMO], root, true, &mut out).map_err(|e| e.to_string())?;
+    let failed = check(&[DEMO], LANGS, root, true, &mut out).map_err(|e| e.to_string())?;
     Ok((failed, String::from_utf8(out)?))
+}
+
+/// Asserts that the staged check fails with drift of `demo.toml`.
+fn assert_staged_drift(root: &Path) -> TestResult {
+    let (failed, text) = staged_check(root)?;
+    assert!(failed);
+    assert!(text.contains("demo.toml differs"), "{text}");
+    Ok(())
 }
 
 const BAD: &str = "# 1\n# 2\n# 3\n# 4\nx = 1\n";
@@ -66,7 +83,7 @@ const CONFIG: (&str, &str) = ("demo.toml", "# repoctl generates this file.\n");
 
 fn checked(root: &Path, tools: &[Tool]) -> Result<(bool, String), Box<dyn std::error::Error>> {
     let mut out = Vec::new();
-    let failed = check(tools, root, false, &mut out).map_err(|e| e.to_string())?;
+    let failed = check(tools, LANGS, root, false, &mut out).map_err(|e| e.to_string())?;
     Ok((failed, String::from_utf8(out)?))
 }
 
@@ -133,7 +150,7 @@ fn another_config_file_fails_the_check() -> TestResult {
 fn fix_writes_the_config_and_then_checks() -> TestResult {
     let dir = repository(&[("a.py", "x = 1\n")])?;
     let mut out = Vec::new();
-    let failed = fix(&[DEMO], dir.path(), &mut out).map_err(|e| e.to_string())?;
+    let failed = fix(&[DEMO], LANGS, dir.path(), &mut out).map_err(|e| e.to_string())?;
     assert!(!failed);
     assert_eq!(String::from_utf8(out)?, "demo: passed\n");
     assert_eq!(
@@ -146,7 +163,7 @@ fn fix_writes_the_config_and_then_checks() -> TestResult {
 #[test]
 fn outside_a_repository_is_an_error() -> TestResult {
     let dir = tempfile::tempdir()?;
-    assert!(check(&[DEMO], dir.path(), false, &mut Vec::new()).is_err());
+    assert!(check(&[DEMO], LANGS, dir.path(), false, &mut Vec::new()).is_err());
     Ok(())
 }
 
@@ -154,7 +171,14 @@ fn outside_a_repository_is_an_error() -> TestResult {
 fn tools_lists_the_selected_tools() -> TestResult {
     let files = ["a.py", "b.txt"].map(Into::into);
     let mut out = Vec::new();
-    list_selected(&[DEMO], &files, &Exceptions::default(), &mut out).map_err(|e| e.to_string())?;
+    list_selected(
+        &[DEMO],
+        Path::new("."),
+        &files,
+        &Exceptions::default(),
+        &mut out,
+    )
+    .map_err(|e| e.to_string())?;
     assert_eq!(
         String::from_utf8(out)?,
         "demo: built in, 1 files (**/*.py)\n"
@@ -167,7 +191,12 @@ fn tools_all_lists_each_table_entry() -> TestResult {
     let mut out = Vec::new();
     list_all(crate::tools::TOOLS, &mut out).map_err(|e| e.to_string())?;
     let text = String::from_utf8(out)?;
-    assert!(text.starts_with("structlint\nruff ruff "), "{text}");
+    assert!(
+        text.starts_with("rustfmt project\noxfmt aqua:oxc-project/oxc/oxfmt "),
+        "{text}"
+    );
+    assert!(text.contains("\nmarkdownlint-cli2:node node "), "{text}");
+    assert!(text.contains("\nstructlint\n"), "{text}");
     Ok(())
 }
 
@@ -207,9 +236,7 @@ fn staged_runs_the_drift_check_on_the_full_state() -> TestResult {
         ("demo.toml", "# repoctl generates this file.\na = 1\n"),
     ])?;
     git(dir.path(), &["add", "good.py"])?;
-    let (failed, text) = staged_check(dir.path())?;
-    assert!(failed);
-    assert!(text.contains("demo.toml differs"), "{text}");
+    assert_staged_drift(dir.path())?;
     Ok(())
 }
 
@@ -270,7 +297,13 @@ fn a_stale_skip_is_an_error() -> TestResult {
 
 fn list_selected_in(root: &Path, out: &mut Vec<u8>) -> crate::error::Result<()> {
     let inputs = super::Inputs::load(&[DEMO], root)?;
-    list_selected(&[DEMO], &inputs.files, &inputs.exceptions, out)
+    list_selected(
+        &[DEMO],
+        Path::new("."),
+        &inputs.files,
+        &inputs.exceptions,
+        out,
+    )
 }
 
 #[test]
@@ -295,7 +328,7 @@ fn a_rule_changes_the_generated_file_and_the_drift_check() -> TestResult {
     assert!(failed);
     assert!(text.contains("demo.toml differs"), "{text}");
     let mut out = Vec::new();
-    assert!(!fix(&[DEMO], dir.path(), &mut out).map_err(|e| e.to_string())?);
+    assert!(!fix(&[DEMO], LANGS, dir.path(), &mut out).map_err(|e| e.to_string())?);
     let written = fs::read_to_string(dir.path().join("demo.toml"))?;
     assert_eq!(
         written,
@@ -334,9 +367,7 @@ fn staging_only_a_new_rule_fails_the_drift_check() -> TestResult {
         "[[rules]]\ntool = \"demo\"\nkey = \"extra.banned\"\nvalue = [\"a\"]\nreason = \"r\"\n",
     )?;
     git(dir.path(), &["add", "repoctl.toml"])?;
-    let (failed, text) = staged_check(dir.path())?;
-    assert!(failed);
-    assert!(text.contains("demo.toml differs"), "{text}");
+    assert_staged_drift(dir.path())?;
     Ok(())
 }
 

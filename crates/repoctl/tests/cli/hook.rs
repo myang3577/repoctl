@@ -1,42 +1,20 @@
 //! `repoctl hook install` on temporary Git repositories.
 
-use std::error::Error;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
-type TestResult = Result<(), Box<dyn Error>>;
+use super::common::{TestResult, git, repoctl, repository};
 
 const HOOK: &str = "#!/bin/sh\nexec repoctl check --staged\n";
 
-fn git(root: &Path, args: &[&str]) -> TestResult {
-    assert!(
-        Command::new("git")
-            .args(args)
-            .current_dir(root)
-            .status()?
-            .success(),
-        "git {args:?}"
-    );
-    Ok(())
-}
-
 fn install(directory: &Path) -> std::io::Result<Output> {
-    Command::new(env!("CARGO_BIN_EXE_repoctl"))
-        .args(["hook", "install"])
-        .current_dir(directory)
-        .output()
-}
-
-fn repository() -> Result<tempfile::TempDir, Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    git(dir.path(), &["init", "-q"])?;
-    Ok(dir)
+    repoctl(directory, &["hook", "install"])
 }
 
 #[test]
 fn a_new_hook_is_written_and_executable() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     // A new repository can have no hooks directory.
     let hooks = dir.path().join(".git/hooks");
     fs::remove_dir_all(&hooks)?;
@@ -55,7 +33,7 @@ fn a_new_hook_is_written_and_executable() -> TestResult {
 
 #[test]
 fn the_same_hook_is_not_changed() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     assert_eq!(install(dir.path())?.status.code(), Some(0));
     let output = install(dir.path())?;
     assert_eq!(output.status.code(), Some(0));
@@ -65,7 +43,7 @@ fn the_same_hook_is_not_changed() -> TestResult {
 
 #[test]
 fn another_hook_is_an_error_and_stays() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     let path = dir.path().join(".git/hooks/pre-commit");
     fs::create_dir_all(dir.path().join(".git/hooks"))?;
     fs::write(&path, "#!/bin/sh\necho mine\n")?;
@@ -85,7 +63,7 @@ fn outside_a_repository_is_an_error() -> TestResult {
 
 #[test]
 fn a_worktree_uses_the_hooks_of_the_main_repository() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     git(dir.path(), &["config", "user.email", "a@b.c"])?;
     git(dir.path(), &["config", "user.name", "a"])?;
     git(
@@ -108,7 +86,7 @@ fn a_worktree_uses_the_hooks_of_the_main_repository() -> TestResult {
 
 #[test]
 fn core_hooks_path_is_used() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     let hooks = tempfile::tempdir()?;
     git(
         dir.path(),
@@ -122,7 +100,7 @@ fn core_hooks_path_is_used() -> TestResult {
 
 #[test]
 fn a_subdirectory_writes_to_the_repository_hooks() -> TestResult {
-    let dir = repository()?;
+    let dir = repository(&[])?;
     fs::create_dir(dir.path().join("sub"))?;
     assert_eq!(install(&dir.path().join("sub"))?.status.code(), Some(0));
     assert_eq!(

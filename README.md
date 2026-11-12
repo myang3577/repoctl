@@ -5,13 +5,14 @@ each repository and for each language.
 
 ## Status
 
-The runner works for structlint and ruff. The other tools in the [design](docs/design.md)
-are not added yet.
+The runner works for structlint, ruff, the tools for all files, the Rust tools, and the
+Markdown tools. The TypeScript, JavaScript, and Python tools in the
+[design](docs/design.md) are not added yet.
 
-| Crate | Purpose | State |
-| --- | --- | --- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works |
-| [`repoctl`](crates/repoctl/README.md) | Runner that detects the languages of a repository and runs each check | Works for structlint and ruff. `--staged`, `hook install`, and the exception file work. Other tools are planned |
+| Crate                                       | Purpose                                                                    | State                                                                                                                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                         |
+| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check      | Works for structlint, ruff, the tools for all files, the Rust tools, and the Markdown tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Development
 
@@ -23,12 +24,15 @@ task check
 
 `task check` runs:
 
-1. `cargo fmt --check`.
-2. Clippy with all warnings as errors. The lints are in the root `Cargo.toml`.
-3. `cargo deny check` for advisories, licenses, duplicate versions, and sources, with
-   the settings in `deny.toml`. Then `cargo machete` for unused dependencies.
-4. The tests through `cargo llvm-cov`. The task fails below 95% line coverage.
-5. `repoctl check` on this repository. It runs structlint on the source.
+1. `repoctl check` on this repository. It runs rustfmt, oxfmt, Clippy, cargo-machete,
+   cargo-deny, osv-scanner, markdownlint-cli2, structlint, typos, gitleaks, jscpd, and
+   lychee. The lint levels in the root `Cargo.toml` and the settings in the generated
+   config files are the settings of repoctl.
+2. The tests through `cargo llvm-cov`. The task fails below 95% line coverage.
+
+Run `repoctl fix` to apply the formatters and the automatic fixes, and to write the
+generated config files. Commit them. In this repository, run
+`cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
 
 To update the tools in `mise.toml` and the crates in each `Cargo.toml` and in
 `Cargo.lock` to their latest versions, major versions included, run:

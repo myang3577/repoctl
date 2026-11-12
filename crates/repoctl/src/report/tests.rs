@@ -1,20 +1,12 @@
 use crate::run::{Outcome, RunResult};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, Source, Tool};
+use crate::tools::Tool;
+use crate::tools::fixtures::BASE;
 
 use super::print;
 
 const fn tool(name: &'static str) -> Tool {
-    Tool {
-        name,
-        source: Source::BuiltIn(BuiltIn::Structlint),
-        globs: &[],
-        check: &[],
-        fix: None,
-        config: None,
-        others: &[],
-        rule_keys: &[],
-    }
+    Tool { name, ..BASE }
 }
 
 const FIRST: Tool = tool("first");
@@ -27,6 +19,7 @@ fn selections() -> Vec<Selection<'static>> {
             tool,
             files: Vec::new(),
             matched: Vec::new(),
+            directories: Vec::new(),
         })
         .collect()
 }

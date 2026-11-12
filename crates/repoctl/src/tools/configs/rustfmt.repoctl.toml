@@ -1,0 +1,4 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+# rustfmt reads a file that it formats directly as edition 2015 without this setting.
+edition = "2024"
+style_edition = "2024"

@@ -1,45 +1,48 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::run::{Mode, Work, jobs};
+use crate::run::{Job, Mode, Work, jobs as try_jobs};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, CONFIG, Config, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
 
 const MANAGED: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo-package",
-        version: "1.2.3",
-    },
-    globs: &[],
+    source: MANAGED_SOURCE,
     check: &["demo", "check", CONFIG, "--quiet"],
     fix: Some(&["demo", "fix", CONFIG]),
-    config: Some(Config {
-        content: "",
-        path: "demo.toml",
-        flag: "--config",
-    }),
-    others: &[],
-    rule_keys: &[],
+    config: Some(config("")),
+    ..BASE
 };
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
-    source: Source::BuiltIn(BuiltIn::Structlint),
-    globs: &[],
-    check: &[],
-    fix: None,
-    config: None,
-    others: &[],
-    rule_keys: &[],
+    ..BASE
 };
+
+/// The jobs, or none when the list is not valid.
+fn jobs<'a>(
+    selections: &'a [Selection<'a>],
+    mode: Mode,
+    root: &'a Path,
+    all_files: &'a [PathBuf],
+    limit: usize,
+) -> Vec<Job<'a>> {
+    try_jobs(selections, mode, root, all_files, limit).unwrap_or_default()
+}
 
 fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
     Selection {
         tool,
         files: names.iter().map(PathBuf::from).collect(),
         matched: Vec::new(),
+        directories: Vec::new(),
     }
+}
+
+/// The command line of the first job of `tool` for the files `names`.
+fn first_argv(tool: &Tool, names: &[&str]) -> Vec<String> {
+    let selections = [selection(tool, names)];
+    argv(&jobs(&selections, Mode::Check, Path::new("."), &[], 100_000)[0].work)
 }
 
 fn argv(work: &Work<'_>) -> Vec<String> {
@@ -137,4 +140,146 @@ fn jobs_are_in_the_order_of_the_selections() {
         .map(|job| job.selection)
         .collect();
     assert_eq!(order, [0, 1]);
+}
+
+const NODE: Package = Package {
+    name: "node",
+    version: "9.9.9",
+};
+
+const NPM: Tool = Tool {
+    name: "npm-tool",
+    source: Source::Managed {
+        package: "npm:demo",
+        version: "2.0.0",
+        runtime: &[NODE],
+    },
+    prefix: ":",
+    config: None,
+    check: &["demo"],
+    ..MANAGED
+};
+
+const PROJECT: Tool = Tool {
+    name: "project-tool",
+    source: Source::Project {
+        toolchain: "rust",
+        install_hint: "pin it",
+        version: &["demo", "--version"],
+    },
+    config: None,
+    check: &["demo", "run"],
+    ..MANAGED
+};
+
+const IN_DIRECTORY: Tool = Tool {
+    name: "directory-tool",
+    scope: Scope::Directory {
+        markers: Markers::CargoRoot,
+    },
+    config: Some(Config {
+        content: "",
+        path: "dir.toml",
+        pass: ConfigPass::Env("DEMO_CONF_DIR"),
+    }),
+    check: &["demo", "run"],
+    ..MANAGED
+};
+
+fn directories<'a>(tool: &'a Tool, directories: &[&str]) -> Selection<'a> {
+    Selection {
+        directories: directories.iter().map(PathBuf::from).collect(),
+        ..selection(tool, &["a.rs"])
+    }
+}
+
+#[test]
+fn a_runtime_package_comes_before_the_tool_and_the_prefix_is_in_each_file() {
+    assert_eq!(
+        first_argv(&NPM, &["a.md", "b.md"]),
+        [
+            "mise",
+            "x",
+            "node@9.9.9",
+            "npm:demo@2.0.0",
+            "--",
+            "demo",
+            ":a.md",
+            ":b.md"
+        ]
+    );
+}
+
+#[test]
+fn the_prefix_counts_in_the_size_of_a_batch() {
+    let selections = [selection(&NPM, &["a1.md", "a2.md"])];
+    // The fixed part is mise, x, node@9.9.9, npm:demo@2.0.0, --, and demo: 53. Each file
+    // costs 8 and its prefix 1.
+    let fits_one = 53 + 9;
+    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], fits_one);
+    assert_eq!(jobs.len(), 2);
+}
+
+#[test]
+fn a_project_tool_runs_through_mise_without_a_package() {
+    assert_eq!(
+        first_argv(&PROJECT, &["a.rs"]),
+        ["mise", "x", "--", "demo", "run", "a.rs"]
+    );
+}
+
+#[test]
+fn an_each_file_tool_has_one_job_for_each_file() {
+    let tool = Tool {
+        scope: Scope::EachFile,
+        ..MANAGED
+    };
+    let selections = [selection(&tool, &["a.py", "b.py"])];
+    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], 100_000);
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(&argv(&jobs[1].work)[9..], ["b.py"]);
+}
+
+#[test]
+fn a_whole_tool_has_one_job_with_all_files() {
+    let tool = Tool {
+        scope: Scope::Whole,
+        ..MANAGED
+    };
+    let selections = [selection(&tool, &["a.py", "b.py", "c.py"])];
+    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], 100_000);
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].detail, "3 files");
+}
+
+#[test]
+fn a_whole_tool_that_does_not_fit_in_one_command_line_is_an_error() {
+    let tool = Tool {
+        scope: Scope::Whole,
+        ..MANAGED
+    };
+    let selections = [selection(&tool, &["a.py", "b.py", "c.py"])];
+    let error = try_jobs(&selections, Mode::Check, Path::new("."), &[], 100).err();
+    let text = error.map(|fatal| fatal.to_string()).unwrap_or_default();
+    assert!(
+        text.contains("demo needs all its 3 files in one run"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_directory_tool_runs_in_each_directory_with_the_config_directory_in_the_environment() {
+    let selections = [directories(&IN_DIRECTORY, &["", "sub"])];
+    let jobs = jobs(&selections, Mode::Check, Path::new("/root"), &[], 100_000);
+    let details: Vec<&str> = jobs.iter().map(|job| job.detail.as_str()).collect();
+    assert_eq!(details, [".", "sub"]);
+    assert_eq!(&argv(&jobs[1].work)[3..], ["--", "demo", "run"]);
+    let Work::Process { directory, env, .. } = &jobs[1].work else {
+        return;
+    };
+    assert_eq!(directory, &Path::new("/root").join("sub"));
+    assert_eq!(
+        env,
+        &[("DEMO_CONF_DIR".to_owned(), directory.clone().into())]
+    );
 }

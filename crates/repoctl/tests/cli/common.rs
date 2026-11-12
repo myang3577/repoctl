@@ -1,0 +1,92 @@
+//! Helpers for the tests: temporary repositories and the repoctl binary.
+
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+pub(crate) type TestResult = Result<(), Box<dyn Error>>;
+
+/// The Rust pin that the `Project` tools need. It is the pin of this repository.
+pub(crate) const RUST_PIN: &str = "[tools]\nrust = { version = \"1.99.1\", profile = \"minimal\", \
+                                   components = \"clippy,rustfmt\" }\n";
+
+pub(crate) fn git(root: &Path, args: &[&str]) -> TestResult {
+    assert!(
+        Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .status()?
+            .success(),
+        "git {args:?}"
+    );
+    Ok(())
+}
+
+/// Writes `files` to the directory, with their parent directories.
+pub(crate) fn write(root: &Path, files: &[(&str, &str)]) -> TestResult {
+    for (name, text) in files {
+        let path = root.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, text)?;
+    }
+    Ok(())
+}
+
+/// A new Git repository with `files`.
+pub(crate) fn repository(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    git(dir.path(), &["init", "-q"])?;
+    write(dir.path(), files)?;
+    Ok(dir)
+}
+
+/// Runs repoctl. The temporary directory is a trusted path of mise, because a `mise.toml`
+/// that mise does not trust makes `mise ls` fail.
+pub(crate) fn repoctl(root: &Path, args: &[&str]) -> std::io::Result<Output> {
+    Command::new(env!("CARGO_BIN_EXE_repoctl"))
+        .args(args)
+        .current_dir(root)
+        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
+        .output()
+}
+
+pub(crate) fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
+}
+
+/// The exit status and the stdout of `repoctl check`.
+pub(crate) fn check(root: &Path) -> Result<(Option<i32>, String), Box<dyn Error>> {
+    let output = repoctl(root, &["check"])?;
+    Ok((output.status.code(), text(&output.stdout)))
+}
+
+/// Runs `repoctl check`, asserts exit status 2, and returns the text of stderr.
+pub(crate) fn check_cannot_run(root: &Path) -> Result<String, Box<dyn Error>> {
+    let output = repoctl(root, &["check"])?;
+    assert_eq!(output.status.code(), Some(2));
+    Ok(text(&output.stderr))
+}
+
+/// Runs `repoctl fix` and asserts that it passes.
+pub(crate) fn fixed(root: &Path) -> TestResult {
+    let output = repoctl(root, &["fix"])?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}{}",
+        text(&output.stdout),
+        text(&output.stderr)
+    );
+    Ok(())
+}
+
+/// A repository with `files`, where `repoctl fix` has written the generated files. The
+/// `files` must be clean, so that the fix changes nothing else.
+pub(crate) fn settled(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn Error>> {
+    let dir = repository(files)?;
+    fixed(dir.path())?;
+    Ok(dir)
+}

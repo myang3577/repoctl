@@ -2,26 +2,16 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{Exceptions, FILE, Rule, Skip, load, validate};
-use crate::tools::{Config, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{Markers, Scope, Tool};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const TOOL: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo",
-        version: "1.0.0",
-    },
-    globs: &[],
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: "",
-        path: "demo.toml",
-        flag: "--config",
-    }),
-    others: &[],
+    source: MANAGED_SOURCE,
+    config: Some(config("")),
     rule_keys: &["a.b"],
+    ..BASE
 };
 
 fn loaded(text: &str) -> Result<Exceptions, String> {
@@ -81,9 +71,9 @@ fn invalid_toml_names_the_file_and_the_line() {
 #[test]
 fn unknown_keys_are_errors_with_their_names() {
     let text = problem(loaded(
-        "words = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",
+        "other = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",
     ));
-    assert!(text.contains("unknown key `words`"), "{text}");
+    assert!(text.contains("unknown key `other`"), "{text}");
     assert!(
         text.contains("[[skip]] entry 1: unknown key `extra`"),
         "{text}"
@@ -124,6 +114,8 @@ fn an_entry_kind_must_be_an_array_of_tables() {
 
 fn skip(tool: &str, path: &str) -> Exceptions {
     Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: vec![Skip {
             tool: tool.to_owned(),
             path: path.to_owned(),
@@ -134,6 +126,8 @@ fn skip(tool: &str, path: &str) -> Exceptions {
 
 fn rule(tool: &str, key: &str) -> Exceptions {
     Exceptions {
+        words: Vec::new(),
+        licenses: Vec::new(),
         skips: Vec::new(),
         rules: vec![Rule {
             tool: tool.to_owned(),
@@ -192,6 +186,8 @@ fn a_rule_needs_a_known_tool_and_an_allowed_key() {
 fn a_tool_without_allowed_keys_says_none() {
     let tool = Tool {
         rule_keys: &[],
+        extension: None,
+        project_check: None,
         ..TOOL
     };
     let text = validate(&rule("demo", "a.b"), &[tool], &[])
@@ -199,4 +195,70 @@ fn a_tool_without_allowed_keys_says_none() {
         .map(|fatal| fatal.to_string())
         .unwrap_or_default();
     assert!(text.contains("Allowed keys: none"), "{text}");
+}
+
+#[test]
+fn words_and_licenses_are_read() -> TestResult {
+    let parsed = loaded(
+        "[[words]]\nword = \"example\"\nreason = \"Game name\"\n\n\
+         [[licenses]]\nlicense = \"Unicode-3.0\"\nreason = \"unicode-ident\"\n",
+    )?;
+    assert_eq!(parsed.words, ["example"]);
+    assert_eq!(parsed.licenses, ["Unicode-3.0"]);
+    Ok(())
+}
+
+#[test]
+fn a_word_or_a_license_needs_its_key_and_a_reason() {
+    let text = problem(loaded(
+        "[[words]]\nreason = \"r\"\n[[licenses]]\nlicense = \"MIT\"\n",
+    ));
+    assert!(
+        text.contains("[[words]] entry 1: missing key `word`"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[[licenses]] entry 1: missing key `reason`"),
+        "{text}"
+    );
+    let text = problem(loaded(
+        "[[words]]\nword = \"a\"\nreason = \"r\"\nextra = 1\n",
+    ));
+    assert!(text.contains("unknown key `extra`"), "{text}");
+}
+
+#[test]
+fn the_same_word_or_license_two_times_is_an_error() {
+    let exceptions = Exceptions {
+        words: vec!["a".to_owned(), "a".to_owned()],
+        licenses: vec!["X".to_owned(), "X".to_owned()],
+        ..Exceptions::default()
+    };
+    let text = invalid(&exceptions, &[]);
+    assert!(
+        text.contains("[[words]] a: the entry is there two times"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[[licenses]] X: the entry is there two times"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_skip_for_a_directory_tool_is_an_error() {
+    let tool = Tool {
+        scope: Scope::Directory {
+            markers: Markers::CargoRoot,
+        },
+        ..TOOL
+    };
+    let text = validate(&skip("demo", "b.py"), &[tool], &files(&["b.py"]))
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default();
+    assert!(
+        text.contains("runs in directories and has no file list"),
+        "{text}"
+    );
 }

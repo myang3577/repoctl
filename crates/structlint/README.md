@@ -8,16 +8,16 @@ results cannot be suppressed. Fix the code.
 
 ## Rules
 
-| Rule | Limit |
-| --- | --- |
-| `file-length` | 500 code lines per file |
-| `directory-size` | 15 entries per directory |
-| `comment-block` | 3 lines per block of normal comments |
-| `doc-comment-block` | 10 lines per block of doc comments |
-| `comment-width` | 100 characters per line that contains a comment |
-| `function-length` | 100 code lines per function |
-| `cognitive-complexity` | 15 per function |
-| `parse-error` | Files must parse. Other checks do not run on a file that does not parse |
+| Rule                   | Limit                                                                   |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `file-length`          | 500 code lines per file                                                 |
+| `directory-size`       | 15 entries per directory                                                |
+| `comment-block`        | 3 lines per block of normal comments                                    |
+| `doc-comment-block`    | 10 lines per block of doc comments                                      |
+| `comment-width`        | 100 characters per line that contains a comment                         |
+| `function-length`      | 100 code lines per function                                             |
+| `cognitive-complexity` | 15 per function                                                         |
+| `parse-error`          | Files must parse. Other checks do not run on a file that does not parse |
 
 Definitions:
 
@@ -46,10 +46,10 @@ Definitions:
 
 Files and extensions:
 
-| Language | Extensions |
-| --- | --- |
-| Rust | `.rs` |
-| Python | `.py`, `.pyi` |
+| Language   | Extensions                    |
+| ---------- | ----------------------------- |
+| Rust       | `.rs`                         |
+| Python     | `.py`, `.pyi`                 |
 | JavaScript | `.js`, `.mjs`, `.cjs`, `.jsx` |
 | TypeScript | `.ts`, `.mts`, `.cts`, `.tsx` |
 

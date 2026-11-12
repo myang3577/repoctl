@@ -2,29 +2,10 @@ version: "3"
 
 tasks:
   check:
-    desc: Run all checks
+    desc: Run repoctl on this repository and the tests
     cmds:
-      - task: fmt
-      - task: lint
-      - task: deps
-      - task: test
       - task: repoctl
-
-  fmt:
-    desc: Check formatting
-    cmds:
-      - cargo fmt --check
-
-  lint:
-    desc: Run Clippy with all warnings as errors
-    cmds:
-      - cargo clippy --all-targets --locked -- -D warnings
-
-  deps:
-    desc: Check advisories, licenses, duplicate versions, sources, and unused dependencies
-    cmds:
-      - cargo deny --locked check
-      - cargo machete
+      - task: test
 
   test:
     desc: Run tests and fail below 95% line coverage
@@ -32,7 +13,7 @@ tasks:
       - cargo llvm-cov --locked --fail-under-lines 95
 
   repoctl:
-    desc: Run repoctl on this repository
+    desc: Run repoctl, which runs the formatters, the linters, and the other checks
     cmds:
       - cargo run --locked --quiet -p repoctl -- check
 
