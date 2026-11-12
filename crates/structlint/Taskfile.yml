@@ -1,0 +1,49 @@
+version: "3"
+
+tasks:
+  check:
+    desc: Run all checks
+    cmds:
+      - task: fmt
+      - task: lint
+      - task: deps
+      - task: test
+      - task: self
+
+  fmt:
+    desc: Check formatting
+    cmds:
+      - cargo fmt --check
+
+  lint:
+    desc: Run Clippy with all warnings as errors
+    cmds:
+      - cargo clippy --all-targets --locked -- -D warnings
+
+  deps:
+    desc: Check advisories, licenses, duplicate versions, sources, and unused dependencies
+    cmds:
+      - cargo deny --locked check
+      - cargo machete
+
+  test:
+    desc: Run tests and fail below 95% line coverage
+    cmds:
+      - cargo llvm-cov --locked --fail-under-lines 95
+
+  self:
+    desc: Run structlint on its own source
+    cmds:
+      - cargo run --locked --quiet -- .
+
+  deps:update:
+    desc: >-
+      Update tools and crates to their latest versions, including major versions.
+      Update GitHub Actions versions by hand
+    vars:
+      TOOLS:
+        sh: mise ls --local --json
+    cmds:
+      - mise upgrade --bump {{.TOOLS | fromJson | keys | sortAlpha | join " "}}
+      - cargo upgrade --incompatible
+      - cargo update
