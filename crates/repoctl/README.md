@@ -91,8 +91,8 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 | gofmt             | The Go pin of the project                    | Go                                                  |
 | golangci-lint     | mise, pinned version                         | Each directory with a `go.mod`. All linters         |
 | deadcode          | mise, pinned version, with Go                | Each directory with a `go.mod`. Output fails        |
-| go vet            | The Go pin of the project                    | Each directory with a `go.mod`                      |
-| go mod tidy       | The Go pin of the project                    | Each directory with a `go.mod`                      |
+| go-vet            | The Go pin of the project                    | Each directory with a `go.mod`                      |
+| go-mod-tidy       | The Go pin of the project                    | Each directory with a `go.mod`                      |
 | typos             | mise, pinned version                         | All files                                           |
 | gitleaks          | mise, pinned version                         | All files, one run for each file                    |
 | jscpd             | mise, pinned version, with Node              | Source files, one run for all files                 |

@@ -768,9 +768,9 @@ before it is added.
 | ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- |
 | Format              | rustfmt       | ruff format | oxfmt                  | gofmt                   | oxfmt             |
 | Lint                | Clippy        | ruff        | oxlint                 | golangci-lint           | markdownlint-cli2 |
-| Type check          | Clippy        | ty          | tsc                    | go vet                  | Not applicable    |
+| Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    |
 | Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    |
-| Unused dependencies | cargo-machete | deptry      | knip                   | go mod tidy             | Not applicable    |
+| Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    |
 | Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    |
 | Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    |
 
@@ -793,7 +793,7 @@ advisory check is off, so that each advisory is reported one time.
 | deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`                                                                |
 | oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                |
 | tsc, knip                  | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`                                                                    |
-| gofmt, go vet, go mod tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                |
+| gofmt, go-vet, go-mod-tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                |
 | golangci-lint              | Managed (version 2.15.0), `Directory` scope with `go.mod` markers. It runs with `--allow-parallel-runners`, because it locks a global cache and parallel runs in several directories would fail |
 | deadcode                   | Managed (`go:golang.org/x/tools/cmd/deadcode`), with the runtime `go`. `Directory` scope with `go.mod` markers, and `fails_on_output`. It runs `deadcode -test ./...`                           |
 | All other tools            | Managed                                                                                                                                                                                         |

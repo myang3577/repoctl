@@ -62,8 +62,8 @@ fn a_failing_module_exits_one_and_each_tool_reports() -> TestResult {
         "gofmt",
         "golangci-lint",
         "deadcode",
-        "go vet",
-        "go mod tidy",
+        "go-vet",
+        "go-mod-tidy",
     ] {
         assert!(out.contains(&format!("{tool}: failed\n")), "{tool}\n{out}");
     }

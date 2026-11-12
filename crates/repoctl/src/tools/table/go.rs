@@ -98,13 +98,13 @@ pub(super) const DEADCODE: Tool = Tool {
 };
 
 pub(super) const GO_VET: Tool = Tool {
-    name: "go vet",
+    name: "go-vet",
     check: &["go", "vet", "./..."],
     ..BASE
 };
 
 pub(super) const GO_MOD_TIDY: Tool = Tool {
-    name: "go mod tidy",
+    name: "go-mod-tidy",
     check: &["go", "mod", "tidy", "-diff"],
     fix: Some(&["go", "mod", "tidy"]),
     ..BASE
