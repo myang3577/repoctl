@@ -11,6 +11,7 @@ pub(crate) const BASE: Tool = Tool {
     optional_paths: &[],
     scope: Scope::Files,
     prefix: "",
+    fails_on_output: false,
     check: &[],
     fix: None,
     config: None,

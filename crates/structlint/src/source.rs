@@ -56,6 +56,9 @@ impl<'a> Source<'a> {
             if let Some(range) = mask.get_mut(node.byte_range()) {
                 range.fill(true);
             }
+            if is_directive(node, text, syntax) {
+                continue;
+            }
             let (start_row, end_row) = rows(node);
             comments.push(Comment {
                 start_row,
@@ -183,11 +186,23 @@ fn is_doc(node: Node<'_>, text: &str, syntax: &Syntax) -> bool {
         && documents(node, syntax)
 }
 
+fn is_directive(node: Node<'_>, text: &str, syntax: &Syntax) -> bool {
+    node.utf8_text(text.as_bytes()).is_ok_and(|comment| {
+        syntax
+            .directive_prefixes
+            .iter()
+            .any(|prefix| comment.starts_with(prefix))
+    })
+}
+
 /// Returns whether a comment is at a position where it documents code: first in the
 /// file, or directly before a declaration.
 fn documents(comment: Node<'_>, syntax: &Syntax) -> bool {
     if syntax.doc_targets.is_empty() {
         return true;
+    }
+    if syntax.doc_adjacent {
+        return documents_adjacent(comment, syntax);
     }
     let first_in_file = comment.prev_sibling().is_none()
         && comment
@@ -197,6 +212,33 @@ fn documents(comment: Node<'_>, syntax: &Syntax) -> bool {
         || comment
             .next_named_sibling()
             .is_some_and(|next| syntax.doc_targets.contains(&next.kind()))
+}
+
+/// Returns whether the comments on adjacent rows that start with `comment` end on the
+/// row directly before a top-level declaration.
+fn documents_adjacent(comment: Node<'_>, syntax: &Syntax) -> bool {
+    if comment
+        .parent()
+        .is_none_or(|parent| parent.parent().is_some())
+    {
+        return false;
+    }
+    if comment
+        .prev_sibling()
+        .is_some_and(|previous| rows(previous).1 == rows(comment).0)
+    {
+        return false;
+    }
+    let mut last = comment;
+    while let Some(next) = last.next_named_sibling() {
+        let end = rows(last).1;
+        if syntax.comments.contains(&next.kind()) && rows(next).0 <= end + 1 {
+            last = next;
+            continue;
+        }
+        return syntax.doc_targets.contains(&next.kind()) && next.start_position().row == end + 1;
+    }
+    false
 }
 
 /// Marks each row that has a character outside comments and docstrings.

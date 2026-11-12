@@ -118,7 +118,9 @@ fn list_selected(
     for language in detected(files)? {
         for (category, coverage) in language.categories() {
             match coverage {
-                Coverage::Tool(name) => writeln!(out, "{}: {category}: {name}", language.name)?,
+                Coverage::Tools(names) => {
+                    writeln!(out, "{}: {category}: {}", language.name, names.join(", "))?;
+                }
                 Coverage::NotApplicable { reason } => {
                     writeln!(
                         out,

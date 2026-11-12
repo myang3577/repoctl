@@ -145,6 +145,8 @@ struct Tool {
     extension: Option<Extension>,
     /// A check of a project file that repoctl cannot generate, such as `CargoLints`.
     project_check: Option<ProjectCheck>,
+    /// A run that exits with 0 and prints to stdout is a failure. Only deadcode sets it.
+    fails_on_output: bool,
     /// Paths that must exist in the working directory before the tool runs.
     setup: &'static [Setup],
     /// Directories that a `Directory` tool gets as extra arguments after its command, only
@@ -307,8 +309,8 @@ struct Language {
 }
 
 enum Coverage {
-    /// The name of an entry in the tool table.
-    Tool(&'static str),
+    /// The names of entries in the tool table. Each category has at least one name.
+    Tools(&'static [&'static str]),
     /// The category does not apply, such as type checks for Markdown.
     NotApplicable { reason: &'static str },
 }
@@ -320,13 +322,15 @@ the decision in the diff.
 
 A unit test checks each entry:
 
-1. Each `Coverage::Tool` names an entry in the tool table.
+1. Each name of each `Coverage::Tools` list is an entry in the tool table, and no list is
+   empty.
 2. Each glob of the language is in the globs of that tool. This applies to all
    categories except `unused_dependencies` and `dependency_audit`, because those tools
    select by manifest and lock files, not by source files.
 
-`repoctl tools` prints, for each language that has a file in the repository, the tool or
-the reason of each category.
+`repoctl tools` prints, for each language that has a file in the repository, the tools or
+the reason of each category. A category with two tools, such as dead code for Go, prints
+both names.
 
 Tools that check all files, such as typos and gitleaks, are not part of a language.
 The tool table lists them, and they run in each repository.
@@ -337,7 +341,8 @@ A file is covered when a glob of a language matches it, or when its file type is
 list of types that are not source code. The list has the extensions `lock`, `txt`, `toml`,
 `yml`, `yaml`, `json`, `jsonc`, `png`, `jpg`, `jpeg`, `gif`, `svg`, `ico`, `webp`, `pdf`,
 and `csv`, and the file names `.gitignore`, `.gitattributes`, `.editorconfig`, `.npmrc`,
-`.python-version`, `.node-version`, `LICENSE`, and `LICENSE-*`. When a repository has a
+`.python-version`, `.node-version`, `go.mod`, `go.sum`, `go.work`, `go.work.sum`, `LICENSE`,
+and `LICENSE-*`. When a repository has a
 file that is not covered, `repoctl check` and `repoctl fix` stop with exit status 2 and
 list the files. With `--staged`, repoctl checks the staged files. The fix is to add the
 language to repoctl, or to mark the file as generated or vendored in `.gitattributes`.
@@ -385,8 +390,10 @@ example:
 mise x ruff@0.17.4 -- ruff check --no-fix --config ruff.toml a.py b.py
 ```
 
-Before the runs, repoctl installs each selected `Managed` tool with
-`mise install <package>@<version>`, at most one for each CPU core at the same time.
+Before the runs, repoctl installs the runtime packages, and then each selected `Managed`
+tool with `mise install <runtime packages> <package>@<version>`, at most one for each CPU
+core at the same time. The command names the runtime packages too, because a `go:` tool
+finds `go` only when `go` is in the same install.
 It runs the command in the system temporary directory, so that a `mise.toml` of the
 project that is not trusted cannot make it fail. If an install fails, repoctl stops
 with exit status 2 and prints the stderr of mise. The install is a separate step for
@@ -685,7 +692,10 @@ typos: passed
 ```
 
 repoctl does not parse the output of a tool. It uses only the exit status: 0 is a
-pass, and other values are a failure.
+pass, and other values are a failure. There is one exception. A tool with
+`fails_on_output` fails when it exits with 0 and prints anything to stdout. repoctl looks
+only at whether stdout is empty. The reason: deadcode reports dead code with exit status
+0, and it has no flag to change this.
 
 Exit status of repoctl:
 
@@ -754,36 +764,39 @@ The language table starts with these entries. Most tools come from tft-ai. oxfmt
 Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity check
 before it is added.
 
-| Category            | Rust          | Python      | TypeScript, JavaScript | Markdown          |
-| ------------------- | ------------- | ----------- | ---------------------- | ----------------- |
-| Format              | rustfmt       | ruff format | oxfmt                  | oxfmt             |
-| Lint                | Clippy        | ruff        | oxlint                 | markdownlint-cli2 |
-| Type check          | Clippy        | ty          | tsc                    | Not applicable    |
-| Dead code           | Clippy        | vulture     | knip                   | Not applicable    |
-| Unused dependencies | cargo-machete | deptry      | knip                   | Not applicable    |
-| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | Not applicable    |
-| Structure           | structlint    | structlint  | structlint             | Not applicable    |
+| Category            | Rust          | Python      | TypeScript, JavaScript | Go                      | Markdown          |
+| ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- |
+| Format              | rustfmt       | ruff format | oxfmt                  | gofmt                   | oxfmt             |
+| Lint                | Clippy        | ruff        | oxlint                 | golangci-lint           | markdownlint-cli2 |
+| Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    |
+| Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    |
+| Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    |
+| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    |
+| Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    |
 
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
 duplicate code, and lychee for links. osv-scanner reads the lockfiles of all three
 languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
 advisory check is off, so that each advisory is reported one time.
 
-| Tool                      | Source                                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| structlint                | BuiltIn                                                                                                                          |
-| rustfmt, Clippy           | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                   |
-| cargo-machete, cargo-deny | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives |
-| gitleaks                  | Managed. `EachFile` scope                                                                                                        |
-| jscpd                     | Managed. `Whole` scope, with the runtime `node`                                                                                  |
-| markdownlint-cli2         | Managed, with the runtime `node` and the file prefix `:`                                                                         |
-| ruff format, ruff         | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                |
-| ty                        | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                    |
-| vulture                   | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                           |
-| deptry                    | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src` |
-| oxlint                    | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                 |
-| tsc, knip                 | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`     |
-| All other tools           | Managed                                                                                                                          |
+| Tool                       | Source                                                                                                                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| structlint                 | BuiltIn                                                                                                                                                                                         |
+| rustfmt, Clippy            | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                                                                                  |
+| cargo-machete, cargo-deny  | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives                                                                |
+| gitleaks                   | Managed. `EachFile` scope                                                                                                                                                                       |
+| jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                 |
+| markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                        |
+| ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                                                                               |
+| ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                   |
+| vulture                    | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                                                                                          |
+| deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`                                                                |
+| oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                |
+| tsc, knip                  | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`                                                                    |
+| gofmt, go-vet, go-mod-tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                |
+| golangci-lint              | Managed (version 2.15.0), `Directory` scope with `go.mod` markers. It runs with `--allow-parallel-runners`, because it locks a global cache and parallel runs in several directories would fail |
+| deadcode                   | Managed (`go:golang.org/x/tools/cmd/deadcode`), with the runtime `go`. `Directory` scope with `go.mod` markers, and `fails_on_output`. It runs `deadcode -test ./...`                           |
+| All other tools            | Managed                                                                                                                                                                                         |
 
 deptry gives wrong results without the project environment and has no option for the
 interpreter. Thus repoctl runs it as `uv run --locked --with deptry==<version> deptry
@@ -807,8 +820,60 @@ A project must have `typescript` and `knip` in its `node_modules` for tsc and kn
 `mise.toml` must pin node. repoctl runs them as `npx --no -- <tool>` through `mise x --`. This
 finds the binary for the npm, pnpm, and yarn layouts. The Windows behavior is not tested.
 
+Go notes:
+
+1. `gofmt -d` exits with 1 when a file differs, and `gofmt -l` exits with 0. Thus the
+   check is `gofmt -d`.
+2. deadcode reports dead code with exit status 0. `fails_on_output` turns any output
+   into a failure. deadcode starts the analysis at the `main` packages only. With
+   `-test` it also starts at the tests, so a library module with tests works. A module
+   with no `main` package and no `_test.go` file fails with `deadcode: no main packages`
+   and exit status 1. This is strict on purpose: a Go module must have a `main` package
+   or tests.
+3. The `go:` backend of mise runs `go install`, which needs `go` on `PATH` during the
+   install. Thus deadcode has the runtime package `go`, which repoctl installs in the same
+   `mise install` command. deadcode then runs with that Go and not with the Go of the
+   project. A module that needs a newer Go gets it through the toolchain switch of Go.
+   golangci-lint is a release binary and uses the `go` of the project on `PATH`, which the
+   `go` pin gives.
+4. The golangci-lint config enables all linters (`linters: default: all`), so `unused`
+   stays on, and no linter is disabled. This also enables the deprecated linters `wsl`
+   with `wsl_v5`, and `gomodguard` with `gomodguard_v2`. They only warn, and code can
+   satisfy both of each pair. depguard denies all non-standard imports by default. The
+   generated config gives it one rule in lax mode, with a deny list for `io/ioutil` and
+   `github.com/pkg/errors`. Lax mode allows all other imports. The config has no rule
+   keys.
+5. The check for other config files names `.golangci.yml`, `.golangci.yaml`,
+   `.golangci.toml`, and `.golangci.json`. The generated file is `.golangci.yml`, from the
+   embedded file `golangci.repoctl.yml`.
+
 Other candidates: shellcheck and shfmt for shell, actionlint for GitHub workflows, and
 a YAML linter. oxfmt also formats YAML, TOML, and JSON.
+
+## Adding a language
+
+A new language changes these files, in this order. Go is the first language that was added
+by this list.
+
+1. The tool table (`crates/repoctl/src/tools/table/`): one entry for each new tool, in a
+   file by language. Add the language to the globs of the tools for all files that need
+   them (osv-scanner, structlint, jscpd and its `format` list).
+2. The language table (`crates/repoctl/src/tools/languages.rs`): one entry for the
+   language, and the names of its manifest files in the list of files that are not source
+   code.
+3. `crates/repoctl/src/tools/configs/`: one file for each tool that has a config file,
+   named `<tool>.repoctl.<ext>`.
+4. structlint: the grammar crate in `crates/structlint/Cargo.toml`, the syntax table in
+   `src/lang/`, the extension in `src/lang/mod.rs`, the tests in `tests/checks/`, and
+   `crates/structlint/README.md`.
+5. The list of configured tools in the root `README.md`.
+6. This document, when a rule changes.
+7. The fixture repository and its tests: a module that passes every check in
+   `crates/repoctl/tests/fixtures/`, a failing case that the test writes at run time, and
+   the command-line tests in `crates/repoctl/tests/cli/`.
+
+Also pin the toolchain of the language in `mise.toml` when the project uses a `Project`
+tool.
 
 ## Plan
 
@@ -824,6 +889,9 @@ Each step is one pull request. The pull requests form a stack in this order.
 5. The TypeScript and JavaScript tools.
 6. The Python tools.
 7. The root README lists the tools of each language.
+8. Go support: the Go tools, the language entry, the `fails_on_output` property, the
+   `Coverage::Tools` list, structlint for Go, and the section `## Adding a language`. This
+   step is the dry run for a new language.
 
 Two later steps are not in this stack, and each is also one pull request:
 
@@ -846,7 +914,11 @@ Two later steps are not in this stack, and each is also one pull request:
    joins a wrapped line when the next line starts with a number and a period, such as
    `2. The message`. The joined line can be longer than 100 characters, and
    markdownlint-cli2 then reports it. The fix is to wrap the text in another place. tft-ai
-   has this pattern in two files.
+   has this pattern in two files. osv-scanner reads `go.mod` and not `go.sum`: tested with
+   osv-scanner 2.7.1, `osv-scanner scan source go.sum` prints "No package sources found"
+   and exits with 128, and `scan source go.mod` reports advisories (five for
+   `golang.org/x/text` 0.3.0) and exits with 1. Thus the Go globs of osv-scanner have
+   `**/go.mod`.
 5. **osv-scanner needs the network.** It also needs it in the pre-commit hook. Without
    the network the hook fails with the error of osv-scanner.
 6. **Other config files.** oxfmt reads `.editorconfig` with an explicit config path, and

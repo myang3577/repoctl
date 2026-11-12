@@ -14,6 +14,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
         "**/package-lock.json",
         "**/pnpm-lock.yaml",
         "**/bun.lock",
+        "**/go.mod",
     ],
     scope: Scope::Files,
     prefix: "",
@@ -28,6 +29,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -37,7 +39,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[
         "**/*.rs", "**/*.py", "**/*.pyi", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts",
-        "**/*.mts", "**/*.cts", "**/*.tsx",
+        "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.go",
     ],
     scope: Scope::Files,
     prefix: "",
@@ -48,6 +50,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -87,6 +90,7 @@ pub(super) const TYPOS: Tool = Tool {
     rule_keys: &[],
     extension: Some(Extension::Words),
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -122,6 +126,7 @@ pub(super) const GITLEAKS: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -135,7 +140,7 @@ pub(super) const JSCPD: Tool = Tool {
     },
     globs: &[
         "**/*.rs", "**/*.py", "**/*.pyi", "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js",
-        "**/*.mjs", "**/*.cjs", "**/*.jsx",
+        "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.go",
     ],
     scope: Scope::Whole,
     prefix: "",
@@ -150,6 +155,7 @@ pub(super) const JSCPD: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -175,6 +181,7 @@ pub(super) const LYCHEE: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };

@@ -36,6 +36,7 @@ pub(super) const OXFMT: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };
@@ -73,6 +74,7 @@ pub(super) const MARKDOWNLINT: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: &[],
     optional_paths: &[],
 };

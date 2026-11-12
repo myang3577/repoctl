@@ -13,6 +13,7 @@ fn git(index: usize, arguments: &[&str]) -> Job<'static> {
             argv,
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     }
 }
@@ -70,6 +71,7 @@ fn a_program_that_does_not_start_is_an_error_of_repoctl() {
             argv: vec![OsString::from("repoctl-no-such-program")],
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     let error = execute(vec![job], 1).err().map(|fatal| fatal.to_string());
@@ -85,6 +87,7 @@ fn an_empty_command_is_an_error() {
             argv: Vec::new(),
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     assert!(execute(vec![job], 1).is_err());
@@ -102,8 +105,32 @@ fn a_signal_is_a_failure() {
             argv: ["sh", "-c", "kill -9 $$"].map(OsString::from).to_vec(),
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     let results = execute(vec![job], 1).unwrap_or_default();
     assert!(!results[0].outcome.passed);
+}
+
+fn with_output_rule(arguments: &[&str], fails_on_output: bool) -> Job<'static> {
+    let mut job = git(0, arguments);
+    if let Work::Process {
+        fails_on_output: flag,
+        ..
+    } = &mut job.work
+    {
+        *flag = fails_on_output;
+    }
+    job
+}
+
+#[test]
+fn output_on_stdout_is_a_failure_only_when_the_tool_says_so() {
+    let run = |arguments: &[&str], rule: bool| {
+        let results = execute(vec![with_output_rule(arguments, rule)], 1).unwrap_or_default();
+        results[0].outcome.passed
+    };
+    assert!(run(&["--version"], false));
+    assert!(!run(&["--version"], true));
+    assert!(run(&["check-ref-format", "refs/heads/a"], true));
 }

@@ -72,6 +72,7 @@ pub(super) const OXLINT: Tool = Tool {
     ],
     extension: None,
     project_check: None,
+    fails_on_output: false,
 };
 
 pub(super) const TSC: Tool = Tool {
@@ -113,6 +114,7 @@ pub(super) const TSC: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: Some(ProjectCheck::TsConfig),
+    fails_on_output: false,
     setup: MODULES,
     optional_paths: &[],
 };
@@ -161,6 +163,7 @@ pub(super) const KNIP: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    fails_on_output: false,
     setup: MODULES,
     optional_paths: &[],
 };

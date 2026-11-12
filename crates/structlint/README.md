@@ -1,7 +1,7 @@
 # structlint
 
-An opinionated structure linter for Rust, Python, JavaScript, and TypeScript source
-files.
+An opinionated structure linter for Rust, Go, Python, JavaScript, and TypeScript
+source files.
 
 The limits are fixed. There is no configuration file, there are no options, and
 results cannot be suppressed. Fix the code.
@@ -26,15 +26,21 @@ Definitions:
 - **Comment block:** comments on adjacent lines. A blank line or a code-only line
   ends the block. Trailing comments count.
 - **Doc comment:** Rust `///`, `//!`, `/** */`, and `/*! */`; JavaScript and
-  TypeScript `/** */`; and Python docstrings of modules, classes, and functions.
+  TypeScript `/** */`; Go comments; and Python docstrings of modules, classes, and
+  functions.
   A JavaScript or TypeScript `/** */` comment is a doc comment only when it is first
   in the file or directly before a declaration or a member. At other positions it is
-  a normal comment.
+  a normal comment. A Go `//` or `/* */` comment is a doc comment only when it ends on
+  the line directly before a top-level `func`, method, `type`, `var`, `const`, or
+  `package`. A blank line between them makes it a normal comment.
+- **Directive:** a Go line that starts with `//go:` or `//nolint`. A directive is not
+  counted in a comment block, and it has no width limit.
 - **Comment width:** a line that ends with a URL is exempt when the URL starts
   within the limit, because a URL cannot wrap.
 - **Code line:** a line with a character outside comments and docstrings.
 - **Function:** an outermost function or method. Nested functions and closures are
-  measured as part of the function that contains them.
+  measured as part of the function that contains them. Go `_test.go` files follow the
+  same limits as other files.
 - **Test suite:** the callback of a JavaScript or TypeScript call whose name has
   `describe` or `suite`, such as `describe`, `describe.each`, and `test.describe`.
   A suite is not a function. The functions inside it are measured.
@@ -42,13 +48,15 @@ Definitions:
   [Cognitive Complexity](https://www.sonarsource.com/docs/CognitiveComplexity.pdf).
   Recursion is not counted, because a call cannot be resolved from syntax alone.
   Rust `let ... else` counts as an `else`, a Rust let chain counts as one run of `&&`,
-  and a Python comprehension `if` adds 1.
+  a Python comprehension `if` adds 1, and a Go `switch`, `select`, `goto`, and labeled
+  `break` or `continue` add 1.
 
 Files and extensions:
 
 | Language   | Extensions                    |
 | ---------- | ----------------------------- |
 | Rust       | `.rs`                         |
+| Go         | `.go`                         |
 | Python     | `.py`, `.pyi`                 |
 | JavaScript | `.js`, `.mjs`, `.cjs`, `.jsx` |
 | TypeScript | `.ts`, `.mts`, `.cts`, `.tsx` |

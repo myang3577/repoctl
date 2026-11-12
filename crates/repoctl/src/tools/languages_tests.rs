@@ -46,6 +46,10 @@ fn a_file_type_that_is_not_source_code_is_covered() {
         "LICENSE",
         "LICENSE-MIT",
         "crates/a/LICENSE-APACHE",
+        "go.mod",
+        "a/go.sum",
+        "go.work",
+        "go.work.sum",
     ];
     assert_eq!(problem(&names), "");
 }

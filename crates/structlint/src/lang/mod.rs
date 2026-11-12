@@ -2,6 +2,7 @@
 //!
 //! To add a language, add a grammar, a table module, and a `Language` variant.
 
+mod go;
 mod python;
 mod rust;
 mod typescript;
@@ -14,6 +15,7 @@ use tree_sitter::Node;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
     Rust,
+    Go,
     Python,
     JavaScript,
     TypeScript,
@@ -24,6 +26,7 @@ impl Language {
     pub(crate) fn from_path(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()? {
             "rs" => Some(Self::Rust),
+            "go" => Some(Self::Go),
             "py" | "pyi" => Some(Self::Python),
             "js" | "mjs" | "cjs" | "jsx" => Some(Self::JavaScript),
             "ts" | "mts" | "cts" => Some(Self::TypeScript),
@@ -35,6 +38,7 @@ impl Language {
     pub(crate) fn grammar(self) -> tree_sitter::Language {
         match self {
             Self::Rust => tree_sitter_rust::LANGUAGE.into(),
+            Self::Go => tree_sitter_go::LANGUAGE.into(),
             Self::Python => tree_sitter_python::LANGUAGE.into(),
             Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Self::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
@@ -45,6 +49,7 @@ impl Language {
     pub(crate) fn syntax(self) -> &'static Syntax {
         match self {
             Self::Rust => &rust::SYNTAX,
+            Self::Go => &go::SYNTAX,
             Self::Python => &python::SYNTAX,
             Self::JavaScript | Self::TypeScript | Self::Tsx => &typescript::SYNTAX,
         }
@@ -88,6 +93,12 @@ pub(crate) struct Syntax {
     /// Kinds that a doc comment can document. A comment with a doc prefix that is not
     /// directly before one of these is a normal comment. Empty if position has no effect.
     pub(crate) doc_targets: Kinds,
+    /// Comment prefixes of directives. A directive is not a comment: it is not counted
+    /// in a block and it has no width limit.
+    pub(crate) directive_prefixes: Kinds,
+    /// A doc comment must end on the row before its target, and the first comment in
+    /// a file has no special position.
+    pub(crate) doc_adjacent: bool,
     /// Names of test suite calls, such as `describe`. Their callbacks are not functions.
     pub(crate) suites: Kinds,
     /// Finds string literals that act as doc comments.

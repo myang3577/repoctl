@@ -48,6 +48,10 @@ pub(crate) struct Tool {
     pub(crate) extension: Option<Extension>,
     /// A check of a project file that repoctl cannot generate, if any.
     pub(crate) project_check: Option<ProjectCheck>,
+    /// A run that exits with 0 and prints to stdout is a failure. For a tool that reports
+    /// findings with exit status 0 and has no flag to change it. repoctl reads only whether
+    /// stdout is empty.
+    pub(crate) fails_on_output: bool,
     /// Paths that must exist in the working directory before the tool runs.
     pub(crate) setup: &'static [Setup],
     /// Directories that a `Directory` tool gets as extra arguments after its command, only

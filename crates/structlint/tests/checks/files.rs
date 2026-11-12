@@ -77,16 +77,16 @@ fn syntax_errors_are_reported_and_stop_other_checks() -> TestResult {
 
 #[test]
 fn unsupported_extensions_are_an_error() {
-    let result = structlint::check_source(Path::new("a.go"), "package a\n");
+    let result = structlint::check_source(Path::new("a.rb"), "puts 1\n");
     assert!(matches!(result, Err(Error::UnsupportedLanguage(_))));
-    let measured = structlint::measure_functions(Path::new("a.go"), "package a\n");
+    let measured = structlint::measure_functions(Path::new("a.rb"), "puts 1\n");
     assert!(matches!(measured, Err(Error::UnsupportedLanguage(_))));
 }
 
 #[test]
 fn errors_describe_the_path() {
-    let error = Error::UnsupportedLanguage(Path::new("a.go").to_path_buf());
-    assert_eq!(error.to_string(), "unsupported language: a.go");
+    let error = Error::UnsupportedLanguage(Path::new("a.rb").to_path_buf());
+    assert_eq!(error.to_string(), "unsupported language: a.rb");
     assert!(std::error::Error::source(&error).is_none());
 }
 
