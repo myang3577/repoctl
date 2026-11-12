@@ -56,12 +56,7 @@ fn a_different_value_is_a_problem() -> TestResult {
 
 fn selection(directories: &[&str]) -> Option<Selection<'static>> {
     let tool = TOOLS.iter().find(|tool| tool.name == "tsc")?;
-    Some(Selection {
-        tool,
-        files: Vec::new(),
-        matched: Vec::new(),
-        directories: directories.iter().map(PathBuf::from).collect(),
-    })
+    Some(Selection::in_directories(tool, directories))
 }
 
 #[test]

@@ -111,15 +111,6 @@ pub(crate) const LANGUAGES: &[Language] = &[
     },
 ];
 
-/// Files that are not source code. A language does not need to cover them.
-const NOT_SOURCE: &[&str] = &[
-    "**/*.{lock,txt,toml,yml,yaml,json,jsonc,png,jpg,jpeg,gif,svg,ico,webp,pdf,csv}",
-    "**/{.gitignore,.gitattributes,.editorconfig,.npmrc,.python-version,.node-version}",
-    "**/{go.mod,go.sum,go.work,go.work.sum}",
-    "**/LICENSE",
-    "**/LICENSE-*",
-];
-
 fn set(globs: &[&str]) -> Result<GlobSet> {
     let invalid = |error: globset::Error| Fatal::one(format!("invalid language glob: {error}"));
     let mut builder = GlobSetBuilder::new();
@@ -139,33 +130,4 @@ pub(crate) fn detected(files: &[PathBuf]) -> Result<Vec<&'static Language>> {
         }
     }
     Ok(found)
-}
-
-/// Stops with an error that lists each file that no language covers and that is not
-/// in the list of files that are not source code.
-pub(crate) fn check_covered(languages: &[Language], files: &[PathBuf]) -> Result<()> {
-    let globs: Vec<&str> = languages
-        .iter()
-        .flat_map(|language| language.globs.iter().copied())
-        .chain(NOT_SOURCE.iter().copied())
-        .collect();
-    let covered = set(&globs)?;
-    let mut problems: Vec<String> = files
-        .iter()
-        .filter(|file| !covered.is_match(file))
-        .map(|file| format!("  {}", file.display()))
-        .collect();
-    if problems.is_empty() {
-        return Ok(());
-    }
-    problems.insert(
-        0,
-        "no language of repoctl covers these files, so no tool checks them:".to_owned(),
-    );
-    problems.push(
-        "Add the language to repoctl, or mark the files as generated or vendored in \
-         `.gitattributes`."
-            .to_owned(),
-    );
-    Err(Fatal(problems))
 }

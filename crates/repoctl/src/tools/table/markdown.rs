@@ -39,6 +39,7 @@ pub(super) const OXFMT: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const MARKDOWNLINT: Tool = Tool {
@@ -77,4 +78,5 @@ pub(super) const MARKDOWNLINT: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };

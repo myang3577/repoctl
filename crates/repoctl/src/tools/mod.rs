@@ -12,7 +12,7 @@ mod python_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use languages::{Coverage, LANGUAGES, Language, check_covered, detected};
+pub(crate) use languages::{Coverage, detected};
 pub(crate) use table::TOOLS;
 
 /// The placeholder in a command that repoctl replaces with the config flag and path.
@@ -57,6 +57,26 @@ pub(crate) struct Tool {
     /// Directories that a `Directory` tool gets as extra arguments after its command, only
     /// when they exist in the working directory, such as `src` for a `src` layout.
     pub(crate) optional_paths: &'static [&'static str],
+    /// Rules that choose the arguments of `check` for each directory of a `Directory` tool, in
+    /// order. The first rule that the directory matches gives the arguments, which follow
+    /// `check`. When no rule matches, the tool does not run in that directory. When the list
+    /// is empty, `check` runs as it is.
+    pub(crate) layouts: &'static [Layout],
+}
+
+/// One rule of `Tool::layouts`.
+pub(crate) struct Layout {
+    pub(crate) when: Condition,
+    pub(crate) args: &'static [&'static str],
+}
+
+/// A fact about the files of a directory that a layout rule tests.
+pub(crate) enum Condition {
+    /// A `.go` file of the module that is not a `_test.go` file has the package clause `main`.
+    /// Files that the Go tool ignores do not count. See `select::layouts`.
+    GoMainPackage,
+    /// The module has a `_test.go` file. Files that the Go tool ignores do not count.
+    GoTestFile,
 }
 
 /// A path that a step of the project creates, and that a tool needs.

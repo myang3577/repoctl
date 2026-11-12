@@ -4,10 +4,10 @@
 mod all_files;
 mod basic;
 mod common;
-mod coverage;
 mod go;
 mod hook;
 mod markdown;
 mod python;
 mod rust;
 mod typescript;
+mod uncovered;

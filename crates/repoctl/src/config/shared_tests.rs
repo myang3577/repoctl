@@ -31,6 +31,7 @@ fn selections() -> Vec<Selection<'static>> {
     for tool in [&FIRST, &SECOND] {
         selections.push(Selection {
             directories: Vec::new(),
+            arguments: Vec::new(),
             matched: Vec::new(),
             files: Vec::new(),
             tool,

@@ -16,7 +16,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
         "**/bun.lock",
         "**/go.mod",
     ],
-    scope: Scope::Files,
+    scope: Scope::Whole,
     prefix: "",
     check: &["osv-scanner", "scan", "source", CONFIG],
     fix: None,
@@ -32,6 +32,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const STRUCTLINT: Tool = Tool {
@@ -53,6 +54,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const TYPOS: Tool = Tool {
@@ -93,6 +95,7 @@ pub(super) const TYPOS: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const GITLEAKS: Tool = Tool {
@@ -129,6 +132,7 @@ pub(super) const GITLEAKS: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const JSCPD: Tool = Tool {
@@ -158,6 +162,7 @@ pub(super) const JSCPD: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };
 
 pub(super) const LYCHEE: Tool = Tool {
@@ -184,4 +189,5 @@ pub(super) const LYCHEE: Tool = Tool {
     fails_on_output: false,
     setup: &[],
     optional_paths: &[],
+    layouts: &[],
 };

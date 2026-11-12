@@ -11,10 +11,7 @@ use crate::cli::{self, Command};
 use crate::error::Result;
 use crate::exceptions::{self, Exceptions};
 use crate::select::{Selection, select};
-use crate::tools::{
-    Coverage, LANGUAGES, Language, ProjectCheck, Scope, Source, TOOLS, Tool, check_covered,
-    detected,
-};
+use crate::tools::{Coverage, ProjectCheck, Scope, Source, TOOLS, Tool, detected};
 use crate::{config, files, hook, lints, report, run, tsconfig};
 
 /// Runs the command in `args` and returns the exit status. Output goes to `out`.
@@ -29,15 +26,9 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
             list_selected(TOOLS, &root, &inputs.files, &inputs.exceptions, out)?;
         }
         Command::Check { staged } => {
-            return Ok(exit_code(check(
-                TOOLS,
-                LANGUAGES,
-                &files::root()?,
-                staged,
-                out,
-            )?));
+            return Ok(exit_code(check(TOOLS, &files::root()?, staged, out)?));
         }
-        Command::Fix => return Ok(exit_code(fix(TOOLS, LANGUAGES, &files::root()?, out)?)),
+        Command::Fix => return Ok(exit_code(fix(TOOLS, &files::root()?, out)?)),
         Command::HookInstall => hook::install(out)?,
     }
     Ok(ExitCode::SUCCESS)
@@ -138,13 +129,7 @@ fn list_selected(
 /// With no selected tool it prints nothing. With `staged`, the tools get the files of the
 /// next commit. The drift check, the check for other config files, and `all_files` of
 /// structlint use the full list, because they check the state of the repository.
-fn check(
-    tools: &[Tool],
-    languages: &[Language],
-    root: &Path,
-    staged: bool,
-    out: &mut impl Write,
-) -> Result<bool> {
+fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Result<bool> {
     let Inputs { files, exceptions } = Inputs::load(tools, root)?;
     let rendered = config::render_all(tools, &exceptions)?;
     let staged_files = if staged {
@@ -152,7 +137,6 @@ fn check(
     } else {
         None
     };
-    check_covered(languages, staged_files.as_deref().unwrap_or(&files))?;
     let all_selections = select(tools, &files, &files, root, &exceptions)?;
     if all_selections.is_empty() {
         return Ok(false);
@@ -182,15 +166,14 @@ fn check(
 /// Writes the generated files, runs the fix command of each selected tool one at a
 /// time, and then runs `check`. Returns true when the check failed. The output of the
 /// fix commands is not printed: the check prints what remains.
-fn fix(tools: &[Tool], languages: &[Language], root: &Path, out: &mut impl Write) -> Result<bool> {
+fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
     let Inputs { files, exceptions } = Inputs::load(tools, root)?;
-    check_covered(languages, &files)?;
     let rendered = config::render_all(tools, &exceptions)?;
     let selections = select(tools, &files, &files, root, &exceptions)?;
     run::prepare(&selections, root)?;
     config::write(root, &selections, &rendered)?;
     fix_selected(&selections, root, &files)?;
-    check(tools, languages, root, false, out)
+    check(tools, root, false, out)
 }
 
 fn fix_selected(selections: &[Selection<'_>], root: &Path, files: &[PathBuf]) -> Result<()> {

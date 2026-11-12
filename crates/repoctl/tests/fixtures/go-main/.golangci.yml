@@ -1,0 +1,15 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+version: "2"
+linters:
+  default: all
+  settings:
+    depguard:
+      rules:
+        # Lax mode allows all imports that the deny list does not name.
+        main:
+          list-mode: lax
+          deny:
+            - pkg: io/ioutil
+              desc: Deprecated since Go 1.16. Use io and os.
+            - pkg: github.com/pkg/errors
+              desc: Use errors and fmt.Errorf with %w.

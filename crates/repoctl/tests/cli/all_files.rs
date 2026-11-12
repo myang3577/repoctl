@@ -1,8 +1,10 @@
 //! typos, gitleaks, jscpd, and lychee, each through the real tool.
 
-use super::common::{RUST_PIN, TestResult, check, git, repoctl, settled, text, write};
+use super::common::{RUST_PIN, TestResult, check, commit_all, git, repoctl, settled, text, write};
 
 const CLEAN: &str = "# Title\n\nA short clean text.\n";
+/// A line that gitleaks reads as a GitHub token.
+const SECRET: &str = "token = \"ghp_a8Kd93Lm2Xq7Zr4Tb6Yw1Vn5Cj0Pf3Hs9Qx\"\n";
 /// A word that typos reads as a misspelling. The parts are separate, so that typos finds
 /// nothing in this source file.
 const MISSPELLED: &str = concat!("re", "cieve");
@@ -102,8 +104,7 @@ fn a_word_that_has_no_exception_is_a_misspelling() -> TestResult {
 #[test]
 fn gitleaks_reports_a_secret_for_one_file() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
-    let secret = "token = \"ghp_a8Kd93Lm2Xq7Zr4Tb6Yw1Vn5Cj0Pf3Hs9Qx\"\n";
-    write(dir.path(), &[("secret.txt", secret)])?;
+    write(dir.path(), &[("secret.txt", SECRET)])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
     assert!(out.contains("== gitleaks (1 files)\nFinding:"), "{out}");
@@ -112,6 +113,24 @@ fn gitleaks_reports_a_secret_for_one_file() -> TestResult {
     assert!(leak.contains("Secret:      REDACTED"), "{out}");
     assert!(!leak.contains("ghp_a8Kd"), "{out}");
     assert!(out.contains("gitleaks: failed\n"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn with_staged_gitleaks_scans_only_the_staged_files() -> TestResult {
+    let dir = settled(&[("a.md", CLEAN)])?;
+    commit_all(dir.path())?;
+    write(
+        dir.path(),
+        &[("staged.txt", SECRET), ("unstaged.txt", SECRET)],
+    )?;
+    git(dir.path(), &["add", "staged.txt"])?;
+    let output = repoctl(dir.path(), &["check", "--staged"])?;
+    let out = text(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{out}");
+    assert!(out.contains("== gitleaks (1 files)\nFinding:"), "{out}");
+    assert!(out.contains("File:        staged.txt\n"), "{out}");
+    assert!(!out.contains("unstaged.txt"), "{out}");
     Ok(())
 }
 
@@ -129,20 +148,7 @@ fn jscpd_reports_a_clone_across_two_files() -> TestResult {
 #[test]
 fn with_staged_jscpd_gets_all_files_when_one_is_staged() -> TestResult {
     let dir = settled(&[("mise.toml", RUST_PIN), ("a.rs", FUNCTIONS)])?;
-    git(dir.path(), &["add", "."])?;
-    git(
-        dir.path(),
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-q",
-            "-m",
-            "a",
-        ],
-    )?;
+    commit_all(dir.path())?;
     write(dir.path(), &[("b.rs", FUNCTIONS)])?;
     git(dir.path(), &["add", "b.rs"])?;
     let output = repoctl(dir.path(), &["check", "--staged"])?;
