@@ -7,6 +7,7 @@ pub(crate) const BASE: Tool = Tool {
     name: "demo",
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
+    setup: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[],
@@ -16,7 +17,6 @@ pub(crate) const BASE: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
-    setup: &[],
 };
 
 /// A tool that mise installs.

@@ -25,7 +25,7 @@ pub(super) fn render(
         return Ok(config.content.to_owned());
     }
     let name = tool.name;
-    if config.path.ends_with(".json") || config.path.ends_with(".jsonc") {
+    if config.is_json() {
         return super::render_json::render(name, config, &rules);
     }
     let mut expected: Table = config.content.parse().map_err(|error| {

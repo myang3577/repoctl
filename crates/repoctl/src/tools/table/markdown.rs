@@ -14,8 +14,8 @@ pub(super) const OXFMT: Tool = Tool {
         runtime: &[],
     },
     globs: &[
-        "**/*.md", "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js", "**/*.mjs",
-        "**/*.cjs", "**/*.jsx",
+        "**/*.md", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts", "**/*.mts",
+        "**/*.cts", "**/*.tsx",
     ],
     scope: Scope::Files,
     prefix: "",

@@ -21,7 +21,8 @@ fn complete() -> Result<Value, Box<dyn std::error::Error>> {
 
 #[test]
 fn equal_options_have_no_problem() -> TestResult {
-    assert!(compare("tsconfig.json", &required()?, &complete()?).is_empty());
+    let problems = compare("tsconfig.json", &required()?, &complete()?);
+    assert_eq!(problems.join("\n"), "");
     Ok(())
 }
 

@@ -200,6 +200,7 @@ enum Extension {
 
 enum ProjectCheck {
     CargoLints,
+    TsConfig,
 }
 
 enum Markers {
@@ -207,6 +208,11 @@ enum Markers {
     /// `Cargo.toml` that has no `Cargo.toml` with a `[workspace]` table in a parent
     /// directory. Clippy runs once for a workspace, and not for each member.
     CargoRoot,
+    /// The roots of Node packages: a `package.json` that has no `package.json` in a parent
+    /// directory. A workspace is one root.
+    PackageRoot,
+    /// Each directory that has a file with this name, such as `tsconfig.json`.
+    FileName(&'static str),
 }
 
 struct Config {
@@ -447,7 +453,8 @@ these steps, because each project owns its own setup.
 
 Before a tool runs, repoctl checks that each `setup` path exists in the working
 directory. If a path is missing, repoctl stops with exit status 2 and prints the
-`hint` of that path.
+`hint` of that path. repoctl collects these problems with the pin problems, before it runs
+the `--version` commands, because such a command can need the path.
 
 ### Built-in tools
 
@@ -523,9 +530,11 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    project owns. repoctl then checks the file, and fails when the file is less strict
    than the settings of repoctl:
    - **tsc:** repoctl runs `tsc --showConfig` in each directory with a
-     `tsconfig.json`. The embedded file `configs/tsconfig.json` holds the required
-     compiler options, such as `"strict": true`. An option with a different value
-     stops the run.
+     `tsconfig.json`. The embedded file `configs/tsconfig.repoctl.json` holds the required
+     compiler options, such as `"strict": true`. `tsc` does not expand `strict`, so
+     repoctl compares the key itself. A missing option or an option with a different value
+     is a failure under the header `== repoctl`, with exit status 1, and the tools still
+     run. This also finds an option that a child config turns off.
    - **Rust lints:** Clippy reads lint levels from the `[workspace.lints]` or `[lints]`
      table of `Cargo.toml`. The embedded file `lints/cargo-lints.toml` has the lint
      levels of repoctl. For each Cargo root where Clippy runs, repoctl checks that a
@@ -627,6 +636,13 @@ Rules for each kind:
   Clippy key `disallowed-types`, before the first table, and other keys as new tables at
   the end. The Clippy keys are `disallowed-types`, `disallowed-methods`, and
   `disallowed-macros`.
+- **JSON configs:** the embedded config of oxlint is JSON with whole-line `//` comments. The
+  keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
+  entry as a line after the line of the object, so the comments stay, and it compares the
+  parsed result with the expected JSON. A key can be set one time, because an oxlint rule
+  value, such as `["error", {...}]`, is not merged. The oxlint keys are
+  `rules.eslint/no-restricted-imports`, `rules.eslint/no-restricted-globals`, and
+  `rules.typescript/no-restricted-types`.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a
@@ -755,9 +771,19 @@ advisory check is off, so that each advisory is reported one time.
 | jscpd                     | Managed. `Whole` scope, with the runtime `node`                                                                                  |
 | markdownlint-cli2         | Managed, with the runtime `node` and the file prefix `:`                                                                         |
 | ty                        | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`                                           |
-| oxlint                    | Managed. Type-aware oxlint is Project                                                                                            |
-| tsc, knip                 | Project, with the setup path `node_modules`                                                                                      |
+| oxlint                    | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                 |
+| tsc, knip                 | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`     |
 | All other tools           | Managed                                                                                                                          |
+
+oxlint is not split in a native run and a type-aware run. oxlint reports a disable
+directive as unused when the rule of the directive did not run in that run, so a split
+makes each valid directive fail in one of the two runs. One run with `--type-aware` and
+the runtime package `npm:oxlint-tsgolint` keeps the check for unused directives correct. The
+project needs no `oxlint` package. oxlint also lints a JavaScript file that has no `tsconfig.json`.
+
+A project must have `typescript` and `knip` in its `node_modules` for tsc and knip, and its
+`mise.toml` must pin node. repoctl runs them as `npx --no -- <tool>` through `mise x --`. This
+finds the binary for the npm, pnpm, and yarn layouts. The Windows behavior is not tested.
 
 Other candidates: shellcheck and shfmt for shell, actionlint for GitHub workflows, and
 a YAML linter. oxfmt also formats YAML, TOML, and JSON.
