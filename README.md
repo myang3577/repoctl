@@ -6,12 +6,12 @@ each repository and for each language.
 ## Status
 
 The runner works for structlint, the tools for all files, the Rust tools, the Markdown
-tools, the TypeScript and JavaScript tools, and the Python tools.
+tools, the TypeScript and JavaScript tools, the Python tools, and the Go tools.
 
-| Crate                                       | Purpose                                                                    | State                                                                                                                                                                                             |
-| ------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                             |
-| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check      | Works for structlint, the tools for all files, and the Rust, Markdown, TypeScript, JavaScript, and Python tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
+| Crate                                       | Purpose                                                                        | State                                                                                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Go, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                                 |
+| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check          | Works for structlint, the tools for all files, and the Rust, Markdown, TypeScript, JavaScript, Python, and Go tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Development
 
@@ -25,8 +25,9 @@ task check
 
 1. `repoctl check` on this repository. It runs rustfmt, oxfmt, Clippy, cargo-machete,
    cargo-deny, osv-scanner, markdownlint-cli2, structlint, typos, gitleaks, jscpd, and
-   lychee. The lint levels in the root `Cargo.toml` and the settings in the generated
-   config files are the settings of repoctl.
+   lychee. The Go tools run on the fixture module in `crates/repoctl/tests/fixtures/`. The
+   lint levels in the root `Cargo.toml` and the settings in the generated config files are
+   the settings of repoctl.
 2. The tests through `cargo llvm-cov`. The task fails below 95% line coverage.
 
 Run `repoctl fix` to apply the formatters and the automatic fixes, and to write the

@@ -71,27 +71,32 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 
 ## Tools
 
-| Tool              | Source                                       | Files                                           |
-| ----------------- | -------------------------------------------- | ----------------------------------------------- |
-| rustfmt           | The Rust pin of the project                  | Rust                                            |
-| Clippy            | The Rust pin of the project                  | Each Cargo root                                 |
-| cargo-machete     | mise, pinned version                         | Each Cargo root                                 |
-| cargo-deny        | mise, pinned version                         | Each Cargo root. Licenses, bans, and sources    |
-| osv-scanner       | mise, pinned version                         | Lock files. Needs the network                   |
-| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript            |
-| oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules     |
-| tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`           |
-| knip              | The Node pin of the project                  | Each Node package root                          |
-| markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                        |
-| structlint        | Built in                                     | Rust, Python, JavaScript, and TypeScript source |
-| ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                |
-| ty                | mise, pinned version                         | Each directory with a `pyproject.toml`          |
-| vulture           | mise, pinned version, with uv                | Python, one run for all files                   |
-| deptry            | The uv pin of the project                    | Each directory with a `pyproject.toml`          |
-| typos             | mise, pinned version                         | All files                                       |
-| gitleaks          | mise, pinned version                         | All files, one run for each file                |
-| jscpd             | mise, pinned version, with Node              | Source files, one run for all files             |
-| lychee            | mise, pinned version                         | Markdown. Offline                               |
+| Tool              | Source                                       | Files                                               |
+| ----------------- | -------------------------------------------- | --------------------------------------------------- |
+| rustfmt           | The Rust pin of the project                  | Rust                                                |
+| Clippy            | The Rust pin of the project                  | Each Cargo root                                     |
+| cargo-machete     | mise, pinned version                         | Each Cargo root                                     |
+| cargo-deny        | mise, pinned version                         | Each Cargo root. Licenses, bans, and sources        |
+| osv-scanner       | mise, pinned version                         | Lock files and `go.mod`. Needs the network          |
+| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript                |
+| oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules         |
+| tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`               |
+| knip              | The Node pin of the project                  | Each Node package root                              |
+| markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                            |
+| structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source |
+| ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                    |
+| ty                | mise, pinned version                         | Each directory with a `pyproject.toml`              |
+| vulture           | mise, pinned version, with uv                | Python, one run for all files                       |
+| deptry            | The uv pin of the project                    | Each directory with a `pyproject.toml`              |
+| gofmt             | The Go pin of the project                    | Go                                                  |
+| golangci-lint     | mise, pinned version                         | Each directory with a `go.mod`. All linters         |
+| deadcode          | mise, pinned version, with Go                | Each directory with a `go.mod`. Output fails        |
+| go vet            | The Go pin of the project                    | Each directory with a `go.mod`                      |
+| go mod tidy       | The Go pin of the project                    | Each directory with a `go.mod`                      |
+| typos             | mise, pinned version                         | All files                                           |
+| gitleaks          | mise, pinned version                         | All files, one run for each file                    |
+| jscpd             | mise, pinned version, with Node              | Source files, one run for all files                 |
+| lychee            | mise, pinned version                         | Markdown. Offline                                   |
 
 tsc and knip need `node_modules` in their directory, and `typescript` and `knip` in the
 project. Without `node_modules`, repoctl stops with exit status 2 and prints the step. repoctl
@@ -100,6 +105,9 @@ checks that each `tsconfig.json` has the compiler options of repoctl, such as `s
 ty needs `.venv` and deptry needs `uv.lock` in their directory. Without them, repoctl stops
 with exit status 2 and prints the step. deptry runs as `uv run --locked --with deptry==<version>`,
 so it syncs `.venv` and can build the project. ty is a 0.0.x release.
+
+deadcode reports dead code with exit status 0, so repoctl fails the run when deadcode prints
+anything. A module with no `main` package and no `_test.go` file fails with `no main packages`.
 
 A `Project` tool, such as rustfmt and Clippy, needs a `mise.toml` in the repository that
 pins the toolchain. If the pin is missing, repoctl stops with exit status 2 and prints

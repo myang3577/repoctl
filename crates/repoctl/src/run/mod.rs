@@ -122,7 +122,7 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
                 .output()
                 .map(|output| Outcome {
                     passed: output.status.success()
-                        && !(*fails_on_output && !output.stdout.is_empty()),
+                        && (!*fails_on_output || output.stdout.is_empty()),
                     stdout: output.stdout,
                     stderr: output.stderr,
                 })
