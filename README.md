@@ -78,6 +78,8 @@ task check
 Run `repoctl fix` to apply the formatters and the automatic fixes, and to write the
 generated config files. Commit them. In this repository, run
 `cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
+The spelling checker and fixer both use `--force-exclude` so explicit file paths
+still respect the tool's binary exclusions. The fixer must not rewrite binary assets.
 
 To update the tools in `mise.toml` and the crates in each `Cargo.toml` and in
 `Cargo.lock` to their latest versions, major versions included, run:
