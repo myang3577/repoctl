@@ -28,6 +28,9 @@ pub(crate) struct Tool {
     /// name. `file:table.path` is a TOML table in a file, such as
     /// `pyproject.toml:tool.ruff`.
     pub(crate) others: &'static [&'static str],
+    /// The dotted keys of the generated config that the exception file can set with a
+    /// `rules` entry. Only keys that make the tool stricter are here.
+    pub(crate) rule_keys: &'static [&'static str],
 }
 
 /// Where the executable of a tool comes from.

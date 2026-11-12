@@ -1,0 +1,119 @@
+use super::{Exceptions, FILE, Rule, Skip};
+use crate::error::{Fatal, Result};
+
+type Entry = toml::Table;
+
+/// Reads the text of the exception file. It does not use `serde` derive. It reports each
+/// unknown key, each missing key, each wrong type, and each blank reason.
+pub(super) fn parse(text: &str) -> Result<Exceptions> {
+    let table: toml::Table = text
+        .parse()
+        .map_err(|error| Fatal::one(format!("{FILE} is not valid TOML: {error}")))?;
+    let mut problems = Vec::new();
+    let mut exceptions = Exceptions::default();
+    for (key, value) in &table {
+        match key.as_str() {
+            "skip" => {
+                for (label, entry) in entries(key, value, &mut problems) {
+                    exceptions.skips.extend(skip(&label, entry, &mut problems));
+                }
+            }
+            "rules" => {
+                for (label, entry) in entries(key, value, &mut problems) {
+                    exceptions.rules.extend(rule(&label, entry, &mut problems));
+                }
+            }
+            other => problems.push(format!("{FILE}: unknown key `{other}`")),
+        }
+    }
+    if problems.is_empty() {
+        Ok(exceptions)
+    } else {
+        Err(Fatal(problems))
+    }
+}
+
+/// The entries of one kind, each with its label for messages.
+fn entries<'a>(
+    kind: &str,
+    value: &'a toml::Value,
+    problems: &mut Vec<String>,
+) -> Vec<(String, &'a Entry)> {
+    let Some(array) = value.as_array() else {
+        problems.push(format!("{FILE}: `{kind}` must be an array of tables"));
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (index, item) in array.iter().enumerate() {
+        let label = format!("{FILE}: [[{kind}]] entry {}", index + 1);
+        match item.as_table() {
+            Some(entry) => found.push((label, entry)),
+            None => problems.push(format!("{label}: must be a table")),
+        }
+    }
+    found
+}
+
+fn skip(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Skip> {
+    unknown_keys(label, entry, &["tool", "path", "reason"], problems);
+    let tool = string(label, entry, "tool", problems);
+    let path = string(label, entry, "path", problems);
+    reason(label, entry, problems);
+    Some(Skip {
+        tool: tool?,
+        path: non_empty(label, "path", path?, problems)?,
+    })
+}
+
+fn rule(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Rule> {
+    unknown_keys(label, entry, &["tool", "key", "value", "reason"], problems);
+    let tool = string(label, entry, "tool", problems);
+    let key = string(label, entry, "key", problems);
+    let value = entry.get("value").cloned();
+    if value.is_none() {
+        problems.push(format!("{label}: missing key `value`"));
+    }
+    reason(label, entry, problems);
+    Some(Rule {
+        tool: tool?,
+        key: non_empty(label, "key", key?, problems)?,
+        value: value?,
+    })
+}
+
+fn unknown_keys(label: &str, entry: &Entry, allowed: &[&str], problems: &mut Vec<String>) {
+    for key in entry.keys() {
+        if !allowed.contains(&key.as_str()) {
+            problems.push(format!("{label}: unknown key `{key}`"));
+        }
+    }
+}
+
+fn string(label: &str, entry: &Entry, key: &str, problems: &mut Vec<String>) -> Option<String> {
+    match entry.get(key) {
+        Some(toml::Value::String(text)) => Some(text.clone()),
+        Some(_) => {
+            problems.push(format!("{label}: `{key}` must be a string"));
+            None
+        }
+        None => {
+            problems.push(format!("{label}: missing key `{key}`"));
+            None
+        }
+    }
+}
+
+fn reason(label: &str, entry: &Entry, problems: &mut Vec<String>) {
+    if let Some(text) = string(label, entry, "reason", problems) {
+        non_empty(label, "reason", text, problems);
+    }
+}
+
+fn non_empty(label: &str, key: &str, text: String, problems: &mut Vec<String>) -> Option<String> {
+    if text.trim().is_empty() {
+        problems.push(format!("{label}: `{key}` must not be empty"));
+        None
+    } else {
+        Some(text)
+    }
+}

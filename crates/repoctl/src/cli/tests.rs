@@ -7,7 +7,12 @@ fn parsed(args: &[&str]) -> Option<Command> {
 
 #[test]
 fn commands() {
-    assert_eq!(parsed(&["check"]), Some(Command::Check));
+    assert_eq!(parsed(&["check"]), Some(Command::Check { staged: false }));
+    assert_eq!(
+        parsed(&["check", "--staged"]),
+        Some(Command::Check { staged: true })
+    );
+    assert_eq!(parsed(&["hook", "install"]), Some(Command::HookInstall));
     assert_eq!(parsed(&["fix"]), Some(Command::Fix));
     assert_eq!(parsed(&["tools"]), Some(Command::Tools { all: false }));
     assert_eq!(
@@ -24,7 +29,9 @@ fn commands() {
 fn anything_else_is_an_error_with_the_usage() {
     for args in [
         &[][..],
-        &["check", "--staged"],
+        &["check", "--all"],
+        &["hook"],
+        &["hook", "remove"],
         &["lint"],
         &["--all"],
         &["tools", "x"],
@@ -36,4 +43,14 @@ fn anything_else_is_an_error_with_the_usage() {
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn fix_staged_is_a_usage_error() {
+    let args = ["fix".to_owned(), "--staged".to_owned()];
+    let message = parse(&args).err().map(|fatal| fatal.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("`--staged` is valid for `check` only")
+    );
 }

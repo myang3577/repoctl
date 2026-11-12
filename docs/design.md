@@ -101,6 +101,9 @@ The `repoctl` crate has these modules:
    content of the commit for these files. If a staged file is in this list, repoctl
    stops with exit status 2 and lists the files. The fix is to stage or revert the
    unstaged changes. repoctl does not stash changes.
+6. With `--staged`, the tools get the staged files. The drift check, the check for other
+   config files, and the `all_files` list of structlint use the full list from steps 2 and
+   3, because they check the state of the repository. `fix --staged` is a usage error.
 
 Steps 2 and 3 were tested with Git on 2026-11-12.
 
@@ -480,8 +483,12 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 The exception file holds the settings that must differ between projects. The
 name is `repoctl.toml`, in the repository root.
 
-The file has a fixed schema. repoctl reads it with the `serde` and `toml` crates, and
-rejects unknown keys. Each entry must have a `reason` that is not empty.
+The file has a fixed schema. repoctl parses it with the `toml` crate into a `toml::Table`
+and converts the table to typed entries by hand. It does not use `serde` derive, because
+derive adds a crate with a license that the project does not allow. It rejects each
+unknown key, at the top level and in each entry. Each entry must have a `reason` that is
+not empty. A missing key, a wrong type, or a blank reason stops repoctl with exit status
+2. The message has the file, the entry, and the problem.
 
 | Entry kind | Effect | Example from tft-ai |
 | --- | --- | --- |
@@ -500,6 +507,23 @@ tool = "typos"
 path = "data/snapshots/"
 reason = "Raw third-party data must stay unchanged"
 ```
+
+Rules for each kind:
+
+- **`skip`:** the path is relative to the root. A trailing `/` means a directory. The
+  path is removed from the file list of that tool only. An unknown tool, or a path that
+  matches no file of the repository, stops repoctl with exit status 2, because a stale
+  exception must be removed.
+- **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
+  list has only keys that make the tool stricter. repoctl adds the value at the dotted
+  key to the generated config, then the drift check compares the result. A key that is
+  not in the list, or that the embedded config of repoctl already has, stops repoctl
+  with exit status 2. Several entries for the same key are merged in file order: arrays
+  are joined, tables are joined, and any other value or any inner key can be set only one
+  time. Entries for the same key with different types are an error. The generated file
+  keeps the embedded content and its comments. repoctl adds the new keys as tables at
+  the end.
+- **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a
 structlint limit. Generated code uses `.gitattributes`.
@@ -589,8 +613,10 @@ code. A later version can run some fixers in parallel. See
   exec repoctl check --staged
   ```
 
-  If a different pre-commit hook exists, the command stops with exit status 2 and does
-  not change it.
+  The path is relative to the current directory, as Git prints it. The command creates the
+  `hooks` directory if it is missing, and sets the mode `0o755` on Unix. If the file
+  has the same content, the command changes nothing and exits with 0. If a different
+  pre-commit hook exists, the command stops with exit status 2 and does not change it.
 - **CI:** runs `mise install`, then `repoctl check`. The same command runs locally and
   in CI.
 

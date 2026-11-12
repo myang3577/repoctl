@@ -11,7 +11,7 @@ are not added yet.
 | Crate | Purpose | State |
 | --- | --- | --- |
 | [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Python, JavaScript, and TypeScript source files | Works |
-| [`repoctl`](crates/repoctl/README.md) | Runner that detects the languages of a repository and runs each check | Works for structlint and ruff. Other tools, `--staged`, hooks, and the exception file are planned |
+| [`repoctl`](crates/repoctl/README.md) | Runner that detects the languages of a repository and runs each check | Works for structlint and ruff. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Development
 
@@ -40,5 +40,22 @@ task deps:update
 The task also shows the pinned and the latest version of each tool that repoctl
 installs. The tool table in `crates/repoctl/src/tools/table.rs` is updated by hand.
 
-Update the action versions in `.github/workflows/ci.yml` by hand. Find each latest
+## Release
+
+A push of a tag that starts with `v`, such as `v0.1.0`, starts
+`.github/workflows/release.yml`. The workflow creates the GitHub release and uploads one
+archive for each target: macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
+(x86-64). The archives are `tar.gz` on Unix and `zip` on Windows.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+This repository is private. A machine or a CI job that installs repoctl with mise, from
+`github:myang3577/repoctl`, needs `GITHUB_TOKEN` in its environment to download the
+release.
+
+Update the action versions in `.github/workflows/ci.yml` and
+`.github/workflows/release.yml` by hand. Find each latest
 release with `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`.

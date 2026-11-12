@@ -20,6 +20,7 @@ const MANAGED: Tool = Tool {
         flag: "--config",
     }),
     others: &[],
+    rule_keys: &[],
 };
 
 const BUILT_IN: Tool = Tool {
@@ -30,6 +31,7 @@ const BUILT_IN: Tool = Tool {
     fix: None,
     config: None,
     others: &[],
+    rule_keys: &[],
 };
 
 fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
