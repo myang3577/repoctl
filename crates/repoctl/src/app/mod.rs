@@ -89,23 +89,23 @@ fn list_selected(
 fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Result<bool> {
     let Inputs { files, exceptions } = Inputs::load(tools, root)?;
     let rendered = config::render_all(tools, &exceptions)?;
-    let staged_files;
-    let listed = if staged {
-        staged_files = files::staged(root)?;
-        &staged_files
-    } else {
-        &files
-    };
-    let selections = select(tools, listed, &exceptions)?;
-    if selections.is_empty() {
+    let all_selections = select(tools, &files, &exceptions)?;
+    if all_selections.is_empty() {
         return Ok(false);
     }
-    run::prepare(&selections)?;
-    let mut problems = config::check_drift(root, &selections, &rendered);
-    problems.extend(config::check_others(root, &selections, &files));
-    let jobs = run::jobs(&selections, run::Mode::Check, root, &files, run::limit());
+    let mut problems = config::check_drift(root, &all_selections, &rendered);
+    problems.extend(config::check_others(root, &all_selections, &files));
+    let staged_files;
+    let selections = if staged {
+        staged_files = select(tools, &files::staged(root)?, &exceptions)?;
+        &staged_files
+    } else {
+        &all_selections
+    };
+    run::prepare(selections)?;
+    let jobs = run::jobs(selections, run::Mode::Check, root, &files, run::limit());
     let results = run::execute(jobs, run::threads())?;
-    Ok(report::print(out, &problems, &selections, &results)?)
+    Ok(report::print(out, &problems, selections, &results)?)
 }
 
 /// Writes the generated files, runs the fix command of each selected tool one at a

@@ -194,7 +194,7 @@ fn staged_checks_only_the_staged_files() -> TestResult {
 }
 
 #[test]
-fn staged_with_nothing_staged_prints_nothing() -> TestResult {
+fn staged_with_nothing_staged_and_no_drift_prints_nothing() -> TestResult {
     let dir = repository(&[("bad.py", BAD), CONFIG])?;
     assert_eq!(staged_check(dir.path())?, (false, String::new()));
     Ok(())
@@ -308,5 +308,48 @@ fn a_rule_changes_the_generated_file_and_the_drift_check() -> TestResult {
 fn a_broken_exception_file_is_an_error() -> TestResult {
     let dir = with_exceptions("nope = 1\n")?;
     assert!(checked(dir.path(), &[DEMO]).is_err());
+    Ok(())
+}
+
+#[test]
+fn staging_only_an_edited_generated_config_fails_the_drift_check() -> TestResult {
+    let dir = repository(&[
+        ("a.py", "x = 1\n"),
+        ("demo.toml", "# repoctl generates this file.\nedited = 1\n"),
+    ])?;
+    git(dir.path(), &["add", "demo.toml"])?;
+    let (failed, text) = staged_check(dir.path())?;
+    assert!(failed);
+    assert!(text.starts_with("== repoctl\ndemo.toml differs"), "{text}");
+    assert!(text.ends_with("repoctl: failed\n"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn staging_only_a_new_rule_fails_the_drift_check() -> TestResult {
+    let dir = repository(&[("a.py", "x = 1\n"), CONFIG])?;
+    git(dir.path(), &["add", "a.py", "demo.toml"])?;
+    fs::write(
+        dir.path().join("repoctl.toml"),
+        "[[rules]]\ntool = \"demo\"\nkey = \"extra.banned\"\nvalue = [\"a\"]\nreason = \"r\"\n",
+    )?;
+    git(dir.path(), &["add", "repoctl.toml"])?;
+    let (failed, text) = staged_check(dir.path())?;
+    assert!(failed);
+    assert!(text.contains("demo.toml differs"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn staging_only_another_config_file_fails_the_check() -> TestResult {
+    let dir = repository(&[
+        ("a.py", "x = 1\n"),
+        CONFIG,
+        ("pyproject.toml", "[tool.demo]\n"),
+    ])?;
+    git(dir.path(), &["add", "pyproject.toml"])?;
+    let (failed, text) = staged_check(dir.path())?;
+    assert!(failed);
+    assert!(text.contains("has the table `tool.demo`"), "{text}");
     Ok(())
 }
