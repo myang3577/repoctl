@@ -760,10 +760,11 @@ code. A later version can run some fixers in parallel. See
 
    ```toml
    [tools]
-   "github:myang3577/repoctl" = "latest"
+   "github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
    ```
 
-3. Private release downloads require `GITHUB_TOKEN` with repository read access.
+3. The tool-specific `minimum_release_age` removes mise's default 24-hour delay
+   for repoctl only. Private downloads require `GITHUB_TOKEN` with read access.
    A release changes the tool versions and settings together. To upgrade, run
    `mise upgrade github:myang3577/repoctl`, then `repoctl fix` to write the new
    generated files. An agent fixes new failures in the same pull request. `latest`

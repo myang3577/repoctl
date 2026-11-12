@@ -112,7 +112,7 @@ Add this entry to its `mise.toml`:
 
 ```toml
 [tools]
-"github:myang3577/repoctl" = "latest"
+"github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
 ```
 
 This repository is private. Supply `GITHUB_TOKEN` with read access to its contents.
@@ -122,6 +122,10 @@ Do not commit the token. Then run:
 mise install github:myang3577/repoctl
 mise exec -- repoctl --version
 ```
+
+`minimum_release_age = "0s"` disables mise's default 24-hour release delay for
+repoctl only, so a new release is immediately eligible. Other tools keep their
+configured delay.
 
 `latest` selects a published release, not a moving source branch. To refresh an
 existing installation, run `mise upgrade github:myang3577/repoctl`. Normal commands
