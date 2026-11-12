@@ -74,7 +74,7 @@ The `repoctl` crate has these modules:
 | Module | Responsibility |
 | --- | --- |
 | `files` | Lists the files and removes generated and vendored files |
-| `tools` | The tool table and the embedded config files |
+| `tools` | The tool table, the language table, and the embedded config files |
 | `select` | Matches the files to the tools |
 | `run` | Builds and runs each command, and captures its output |
 | `report` | Prints the headers, the output, and the summary |
@@ -186,6 +186,54 @@ Tool {
     setup: &[],
 }
 ```
+
+## Language coverage
+
+Each language must have a tool, or a reason, for each category of check. The
+`tools` module has a second constant, the language table. Each entry is one value of
+this type:
+
+```rust
+struct Language {
+    name: &'static str,
+    /// The files of the language, such as "**/*.py".
+    globs: &'static [&'static str],
+    format: Coverage,
+    lint: Coverage,
+    type_check: Coverage,
+    dead_code: Coverage,
+    unused_dependencies: Coverage,
+    dependency_audit: Coverage,
+    structure: Coverage,
+}
+
+enum Coverage {
+    /// The name of an entry in the tool table.
+    Tool(&'static str),
+    /// The category does not apply, such as type checks for Markdown.
+    NotApplicable { reason: &'static str },
+}
+```
+
+The type has no default value. A new language that does not set a category does not
+compile. A category that does not apply must have a reason, so that a reviewer sees
+the decision in the diff.
+
+A unit test checks each entry:
+
+1. Each `Coverage::Tool` names an entry in the tool table.
+2. The globs of that tool match the globs of the language.
+
+Tools that check all files, such as typos and gitleaks, are not part of a language.
+The tool table lists them, and they run in each repository.
+
+### Files that no language covers
+
+A file is covered when a language selects it, or when its file type is in the list of
+types that are not source code, such as `.png`, `.lock`, and `.txt`. When a
+repository has a file that is not covered, repoctl stops with exit status 2 and lists
+the files. The fix is to add the language to repoctl, or to mark the file as
+generated or vendored in `.gitattributes`.
 
 ## Selection
 
@@ -329,7 +377,9 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    `Cargo.toml`. repoctl adds its lint levels as flags after `--`, such as
    `cargo clippy --workspace --all-targets --locked -- -D clippy::pedantic`. An
    `#[expect(..., reason = "...")]` attribute in the code still applies to one item.
-   The interaction with a project `[lints]` table is open decision 3.
+   repoctl also reads the `[lints]` and `[workspace.lints]` tables of each
+   `Cargo.toml`. A lint that repoctl denies, with a lower level in a table, stops the
+   run. This is the same rule as item 3.
 6. **Exceptions.** repoctl adds the entries of the exception file to the generated
    config files before it writes them. For example, a word entry goes into the
    `extend-words` table of the typos config.
@@ -395,7 +445,7 @@ Exit status of repoctl:
 | --- | --- |
 | 0 | All selected tools passed |
 | 1 | At least one tool failed |
-| 2 | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a failed install, or an exception file that is not valid |
+| 2 | repoctl could not run: no Git repository, no mise, a toolchain that the project does not pin, a missing setup path, a file that no language covers, a failed install, or an exception file that is not valid |
 
 ## Commands
 
@@ -451,25 +501,34 @@ code. A later version can run some fixers in parallel. See
 This list comes from the tools of tft-ai. Each new tool needs a maturity check before
 it is added.
 
-| Files | Tools | Source |
-| --- | --- | --- |
-| All files | structlint | BuiltIn |
-| All files | typos, gitleaks, jscpd | Managed |
-| Rust | rustfmt, Clippy | Project |
-| Rust | cargo-deny, cargo-machete | Managed |
-| Python | ruff, vulture | Managed |
-| Python | ty | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
-| TypeScript, JavaScript | oxfmt, oxlint | Managed. Type-aware oxlint is Project |
-| TypeScript, JavaScript | tsc, knip | Project, with the setup path `node_modules` |
-| Markdown | markdownlint-cli2, lychee | Managed |
+The language table starts with these entries. **Bold** tools are not in tft-ai and
+are open decision 2. Each new tool needs a maturity check before it is added.
 
-Dependency audit, duplicate code detection, and secret scanning are in scope.
-cargo-deny audits Rust dependencies, jscpd finds duplicate code, and gitleaks finds
-secrets. The tool for the audit of Python and JavaScript dependencies is open decision
-4.
+| Category | Rust | Python | TypeScript, JavaScript | Markdown |
+| --- | --- | --- | --- | --- |
+| Format | rustfmt | ruff format | oxfmt | **oxfmt** |
+| Lint | Clippy | ruff | oxlint | markdownlint-cli2 |
+| Type check | Clippy | ty | tsc | Not applicable |
+| Dead code | Clippy | vulture | knip | Not applicable |
+| Unused dependencies | cargo-machete | **deptry** | knip | Not applicable |
+| Dependency audit | **osv-scanner** | **osv-scanner** | **osv-scanner** | Not applicable |
+| Structure | structlint | structlint | structlint | Not applicable |
 
-Other candidates: shellcheck and shfmt for shell, taplo for TOML, actionlint for
-GitHub workflows, and a YAML linter.
+Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
+duplicate code, and lychee for links. cargo-deny also checks Rust licenses, banned
+crates, and crate sources.
+
+| Tool | Source |
+| --- | --- |
+| structlint | BuiltIn |
+| rustfmt, Clippy | Project |
+| ty | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv` |
+| oxlint | Managed. Type-aware oxlint is Project |
+| tsc, knip | Project, with the setup path `node_modules` |
+| All other tools | Managed |
+
+Other candidates: shellcheck and shfmt for shell, actionlint for GitHub workflows, and
+a YAML linter. oxfmt also formats YAML, TOML, and JSON.
 
 ## Plan
 
@@ -499,13 +558,11 @@ GitHub workflows, and a YAML linter.
 
 1. **Exception file.** The name, the format, and the allowed entries. The
    recommendation is the schema in [Exceptions](#exceptions).
-2. **Review rule for splits.** A reviewer agent flags a diff that deletes comments or
-   tests from a file near a limit. This rule belongs in each project's agent
-   instructions, not in repoctl.
-3. **Project lint tables.** Should repoctl fail when a project `Cargo.toml` allows a
-   lint that repoctl denies?
-4. **Dependency audit for Python and JavaScript.** The tool needs a maturity check.
-   osv-scanner is a candidate, because one tool reads the lockfiles of both.
+2. **New tools.** The bold tools in [Initial tool coverage](#initial-tool-coverage):
+   - oxfmt formats Markdown. It is already the TypeScript formatter.
+   - deptry finds unused and missing Python dependencies.
+   - osv-scanner audits the lockfiles of all three languages, in place of the
+     advisory check of cargo-deny.
 
 ## Deferred options
 
@@ -546,3 +603,6 @@ These options are accepted for a later version. They are not in the plan.
   command.
 - **Stash unstaged changes in `check --staged`:** it changes the working tree of the
   user, and a failed restore can lose changes. repoctl fails in place of a stash.
+- **A review rule for splits in repoctl:** it belongs in the agent instructions of
+  each project. The `file-length` rule counts code lines only, and the help text of
+  each rule forbids deleting comments or tests.
