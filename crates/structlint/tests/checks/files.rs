@@ -45,3 +45,21 @@ fn errors_describe_the_path() {
     assert_eq!(error.to_string(), "unsupported language: a.go");
     assert!(std::error::Error::source(&error).is_none());
 }
+
+#[test]
+fn each_rule_has_a_name_and_a_fix() {
+    let rules = [
+        Rule::FileLength,
+        Rule::DirectorySize,
+        Rule::CommentBlock,
+        Rule::DocCommentBlock,
+        Rule::CommentWidth,
+        Rule::FunctionLength,
+        Rule::CognitiveComplexity,
+        Rule::ParseError,
+    ];
+    for rule in rules {
+        assert_eq!(rule.to_string(), rule.name());
+        assert!(rule.help().ends_with('.'));
+    }
+}

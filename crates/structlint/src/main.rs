@@ -1,8 +1,11 @@
 //! The `structlint` command-line interface.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+use structlint::Rule;
 
 const USAGE: &str = "\
 Usage: structlint [PATH]...
@@ -51,6 +54,13 @@ fn run(args: &[String]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
     if diagnostics.is_empty() {
         return Ok(ExitCode::SUCCESS);
+    }
+    let rules: BTreeSet<Rule> = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.rule)
+        .collect();
+    for rule in rules {
+        writeln!(stdout, "help: {rule}: {}", rule.help())?;
     }
     writeln!(io::stderr(), "structlint: {} problems", diagnostics.len())?;
     Ok(ExitCode::FAILURE)

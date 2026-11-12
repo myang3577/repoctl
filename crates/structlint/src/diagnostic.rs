@@ -37,6 +37,43 @@ impl Rule {
             Self::ParseError => "parse-error",
         }
     }
+
+    /// Returns the fix that this rule expects. The command prints it one time per rule.
+    #[must_use]
+    pub const fn help(self) -> &'static str {
+        match self {
+            Self::FileLength => {
+                "Move a group of related items to a new file. Do not delete comments, \
+                 blank lines, or tests to get below the limit."
+            }
+            Self::DirectorySize => {
+                "Group related files into a subdirectory. Do not make a subdirectory \
+                 that has one file."
+            }
+            Self::CommentBlock => {
+                "Keep only the reason that the code does not show. Use clearer names or \
+                 smaller functions in place of a long explanation. Do not change the \
+                 comment to a doc comment to get a higher limit."
+            }
+            Self::DocCommentBlock => {
+                "Describe only the contract: what the item does, its errors, and its \
+                 panics. Move design explanations to the documentation."
+            }
+            Self::CommentWidth => "Wrap the comment onto more lines.",
+            Self::FunctionLength => {
+                "Extract each part that has one purpose into a named function. Do not \
+                 join lines to get below the limit."
+            }
+            Self::CognitiveComplexity => {
+                "Extract nested branches into named functions, or return early to \
+                 remove nesting."
+            }
+            Self::ParseError => {
+                "Fix the syntax. If the syntax is valid, the grammar that structlint \
+                 uses does not support it."
+            }
+        }
+    }
 }
 
 impl fmt::Display for Rule {

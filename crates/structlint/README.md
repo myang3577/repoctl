@@ -52,7 +52,8 @@ structlint [PATH]...
 ```
 
 The default `PATH` is the current directory. Each problem prints as
-`path:line: rule: message`. Exit status is 0 if there are no problems, 1 if there are
+`path:line: rule: message`. After the problems, each rule that has a problem prints
+one `help: rule: fix` line with the fix that the rule expects. Exit status is 0 if there are no problems, 1 if there are
 problems, and 2 on an error.
 
 ## Development

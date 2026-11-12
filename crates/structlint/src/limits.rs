@@ -1,4 +1,4 @@
-/// Every limit that a check enforces. A future configuration would fill this value.
+/// Every limit that a check enforces.
 pub(crate) struct Limits {
     pub(crate) file_lines: usize,
     pub(crate) directory_entries: usize,

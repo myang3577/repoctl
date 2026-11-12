@@ -4,6 +4,8 @@ use std::error::Error;
 use std::fs;
 use std::process::{Command, Output};
 
+use structlint::Rule;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn structlint(args: &[&str], directory: &std::path::Path) -> std::io::Result<Output> {
@@ -31,7 +33,11 @@ fn problems_exit_one_and_print_locations() -> TestResult {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         String::from_utf8(output.stdout)?,
-        "a.py:1: comment-block: comment block has 4 lines (limit 3)\n"
+        format!(
+            "a.py:1: comment-block: comment block has 4 lines (limit 3)\n\
+             help: comment-block: {}\n",
+            Rule::CommentBlock.help()
+        )
     );
     Ok(())
 }
@@ -73,7 +79,11 @@ fn directory_problems_print_without_a_line() -> TestResult {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         String::from_utf8(output.stdout)?,
-        ".: directory-size: directory has 16 entries (limit 15)\n"
+        format!(
+            ".: directory-size: directory has 16 entries (limit 15)\n\
+             help: directory-size: {}\n",
+            Rule::DirectorySize.help()
+        )
     );
     Ok(())
 }
@@ -87,5 +97,17 @@ fn help_and_version_exit_zero() -> TestResult {
     let version = structlint(&["--version"], root.path())?;
     assert_eq!(version.status.code(), Some(0));
     assert!(String::from_utf8(version.stdout)?.starts_with("structlint "));
+    Ok(())
+}
+
+#[test]
+fn help_prints_one_time_per_rule() -> TestResult {
+    let root = tempfile::tempdir()?;
+    let block = "# a\n# b\n# c\n# d\nx = 1\n";
+    fs::write(root.path().join("a.py"), format!("{block}\n{block}"))?;
+    let output = structlint(&[], root.path())?;
+    let stdout = String::from_utf8(output.stdout)?;
+    assert_eq!(stdout.matches("comment-block: comment block").count(), 2);
+    assert_eq!(stdout.matches("help: ").count(), 1);
     Ok(())
 }
