@@ -3,7 +3,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::exceptions::Exceptions;
-use crate::tools::{BuiltIn, Config, ConfigPass, Coverage, Language, Scope, Source, Tool};
+use crate::tools::fixtures::{BASE, config};
+use crate::tools::{Coverage, Language, Tool};
 
 use super::{check, fix, list_all, list_selected, run};
 
@@ -11,22 +12,11 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// A tool that runs in process, so that the tests need no mise.
 const DEMO: Tool = Tool {
-    name: "demo",
-    source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &["**/*.py"],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: "# repoctl generates this file.\n",
-        path: "demo.toml",
-        pass: ConfigPass::Flag("--config"),
-    }),
+    config: config("# repoctl generates this file.\n"),
     others: &["demo.toml", "pyproject.toml:tool.demo"],
     rule_keys: &["extra.banned"],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 const NONE: Coverage = Coverage::NotApplicable { reason: "test" };
@@ -78,6 +68,14 @@ fn staged_check(root: &Path) -> Result<(bool, String), Box<dyn std::error::Error
     let mut out = Vec::new();
     let failed = check(&[DEMO], LANGS, root, true, &mut out).map_err(|e| e.to_string())?;
     Ok((failed, String::from_utf8(out)?))
+}
+
+/// Asserts that the staged check fails with drift of `demo.toml`.
+fn assert_staged_drift(root: &Path) -> TestResult {
+    let (failed, text) = staged_check(root)?;
+    assert!(failed);
+    assert!(text.contains("demo.toml differs"), "{text}");
+    Ok(())
 }
 
 const BAD: &str = "# 1\n# 2\n# 3\n# 4\nx = 1\n";
@@ -238,9 +236,7 @@ fn staged_runs_the_drift_check_on_the_full_state() -> TestResult {
         ("demo.toml", "# repoctl generates this file.\na = 1\n"),
     ])?;
     git(dir.path(), &["add", "good.py"])?;
-    let (failed, text) = staged_check(dir.path())?;
-    assert!(failed);
-    assert!(text.contains("demo.toml differs"), "{text}");
+    assert_staged_drift(dir.path())?;
     Ok(())
 }
 
@@ -371,9 +367,7 @@ fn staging_only_a_new_rule_fails_the_drift_check() -> TestResult {
         "[[rules]]\ntool = \"demo\"\nkey = \"extra.banned\"\nvalue = [\"a\"]\nreason = \"r\"\n",
     )?;
     git(dir.path(), &["add", "repoctl.toml"])?;
-    let (failed, text) = staged_check(dir.path())?;
-    assert!(failed);
-    assert!(text.contains("demo.toml differs"), "{text}");
+    assert_staged_drift(dir.path())?;
     Ok(())
 }
 

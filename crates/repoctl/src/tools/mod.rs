@@ -1,5 +1,7 @@
 //! The tool table.
 
+#[cfg(test)]
+pub(crate) mod fixtures;
 mod languages;
 mod table;
 

@@ -2,21 +2,12 @@ use std::path::{Path, PathBuf};
 
 use crate::run::mise::{ensure_available, install, prepare};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, Scope, Source, Tool};
+use crate::tools::fixtures::BASE;
+use crate::tools::{Source, Tool};
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
-    source: Source::BuiltIn(BuiltIn::Structlint),
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: None,
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 const MISSING: Tool = Tool {
@@ -26,16 +17,7 @@ const MISSING: Tool = Tool {
         version: "1.0.0",
         runtime: &[],
     },
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: None,
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

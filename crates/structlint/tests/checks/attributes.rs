@@ -5,6 +5,22 @@ use structlint::Rule;
 use super::TestResult;
 use super::directories::{directory_rules, numbered, touch};
 
+/// A tree with a file `src/a.py` that is too long and that `.gitattributes` marks as
+/// generated. With `repository`, the tree has a `.git` directory.
+fn long_file_marked_as_generated(repository: bool) -> Result<tempfile::TempDir, std::io::Error> {
+    let root = tempfile::tempdir()?;
+    if repository {
+        fs::create_dir_all(root.path().join(".git"))?;
+    }
+    fs::create_dir_all(root.path().join("src"))?;
+    fs::write(root.path().join("src/a.py"), "x = 1\n".repeat(501))?;
+    fs::write(
+        root.path().join(".gitattributes"),
+        "src/a.py linguist-generated\n",
+    )?;
+    Ok(root)
+}
+
 #[test]
 fn generated_and_vendored_files_are_skipped() -> TestResult {
     let root = tempfile::tempdir()?;
@@ -63,14 +79,7 @@ fn deepest_attributes_file_decides() -> TestResult {
 
 #[test]
 fn attributes_of_the_repository_root_apply_to_a_subdirectory() -> TestResult {
-    let root = tempfile::tempdir()?;
-    fs::create_dir_all(root.path().join(".git"))?;
-    fs::create_dir_all(root.path().join("src"))?;
-    fs::write(root.path().join("src/a.py"), "x = 1\n".repeat(501))?;
-    fs::write(
-        root.path().join(".gitattributes"),
-        "src/a.py linguist-generated\n",
-    )?;
+    let root = long_file_marked_as_generated(true)?;
     assert_eq!(directory_rules(&root.path().join("src"))?, []);
     assert_eq!(directory_rules(&root.path().join("src/a.py"))?, []);
     Ok(())
@@ -78,13 +87,7 @@ fn attributes_of_the_repository_root_apply_to_a_subdirectory() -> TestResult {
 
 #[test]
 fn attributes_above_a_tree_outside_a_repository_do_not_apply() -> TestResult {
-    let root = tempfile::tempdir()?;
-    fs::create_dir_all(root.path().join("src"))?;
-    fs::write(root.path().join("src/a.py"), "x = 1\n".repeat(501))?;
-    fs::write(
-        root.path().join(".gitattributes"),
-        "src/a.py linguist-generated\n",
-    )?;
+    let root = long_file_marked_as_generated(false)?;
     assert_eq!(
         directory_rules(&root.path().join("src"))?,
         [(Rule::FileLength, "a.py".to_owned())]

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::common::{
-    RUST_PIN, TestResult, check, fixed, repoctl, repository, settled, text, write,
+    RUST_PIN, TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, text, write,
 };
 
 /// The lint levels of repoctl, as the `[lints]` or `[workspace.lints]` tables.
@@ -79,9 +79,7 @@ const DEPENDENCY: &str = "[dependencies]\nhelper = { path = \"../helper\", versi
 #[test]
 fn a_project_without_a_rust_pin_exits_two_with_the_hint() -> TestResult {
     let dir = repository(&[("a.rs", "fn a() {}\n")])?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(2));
-    let error = text(&output.stderr);
+    let error = check_cannot_run(dir.path())?;
     assert!(error.contains("does not pin `rust`"), "{error}");
     assert!(error.contains("components = \"clippy,rustfmt\""), "{error}");
     Ok(())

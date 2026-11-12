@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use structlint::Rule;
 
 use super::TestResult;
-use super::directories::numbered;
+use super::directories::{numbered, touch};
 
 fn paths(names: &[String]) -> Vec<PathBuf> {
     names.iter().map(PathBuf::from).collect()
@@ -37,10 +37,7 @@ fn skips_unsupported_extensions() -> TestResult {
 fn directory_size_counts_all_files() -> TestResult {
     let root = tempfile::tempdir()?;
     let names = numbered("pkg/m", 16, ".py");
-    fs::create_dir(root.path().join("pkg"))?;
-    for name in &names {
-        fs::write(root.path().join(name), "x = 1\n")?;
-    }
+    touch(root.path(), &names)?;
     let all = paths(&names);
     let diagnostics = structlint::check_files(root.path(), &all[..1], &all)?;
     assert_eq!(diagnostics.len(), 1);
@@ -53,10 +50,7 @@ fn directory_size_counts_all_files() -> TestResult {
 fn directory_size_ignores_directories_without_listed_files() -> TestResult {
     let root = tempfile::tempdir()?;
     let names = numbered("pkg/m", 16, ".py");
-    fs::create_dir(root.path().join("pkg"))?;
-    for name in &names {
-        fs::write(root.path().join(name), "x = 1\n")?;
-    }
+    touch(root.path(), &names)?;
     fs::write(root.path().join("a.py"), "x = 1\n")?;
     let mut all = paths(&names);
     all.push(PathBuf::from("a.py"));
@@ -69,9 +63,7 @@ fn directory_size_ignores_directories_without_listed_files() -> TestResult {
 fn directory_size_reports_the_root_as_a_dot() -> TestResult {
     let root = tempfile::tempdir()?;
     let names = numbered("m", 16, ".py");
-    for name in &names {
-        fs::write(root.path().join(name), "x = 1\n")?;
-    }
+    touch(root.path(), &names)?;
     let all = paths(&names);
     let diagnostics = structlint::check_files(root.path(), &all, &all)?;
     assert_eq!(diagnostics.len(), 1);
@@ -84,10 +76,7 @@ fn a_new_subdirectory_counts_for_its_parent() -> TestResult {
     let root = tempfile::tempdir()?;
     let mut names = numbered("m", 15, ".py");
     names.push("sub/n.py".to_owned());
-    fs::create_dir(root.path().join("sub"))?;
-    for name in &names {
-        fs::write(root.path().join(name), "x = 1\n")?;
-    }
+    touch(root.path(), &names)?;
     let all = paths(&names);
     let files = [PathBuf::from("sub/n.py")];
     let diagnostics = structlint::check_files(root.path(), &files, &all)?;

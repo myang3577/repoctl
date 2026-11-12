@@ -1,4 +1,4 @@
-use super::common::{TestResult, git, repoctl, repository, text, write};
+use super::common::{TestResult, check_cannot_run, git, repoctl, repository, text, write};
 
 #[test]
 fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestResult {
@@ -7,9 +7,7 @@ fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestR
         ("b.md", "# B\n"),
         ("data.csv", "a,b\n"),
     ])?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(2));
-    let error = text(&output.stderr);
+    let error = check_cannot_run(dir.path())?;
     assert!(
         error.contains("no language of repoctl covers these files"),
         "{error}"
@@ -18,7 +16,6 @@ fn a_file_that_no_language_covers_exits_two_with_the_list_and_the_fix() -> TestR
     assert!(!error.contains("b.md"), "{error}");
     assert!(!error.contains("data.csv"), "{error}");
     assert!(error.contains("`.gitattributes`"), "{error}");
-    assert_eq!(output.stdout.len(), 0);
     Ok(())
 }
 

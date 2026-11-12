@@ -3,44 +3,20 @@ use std::path::{Path, PathBuf};
 
 use crate::run::{Job, Mode, Work, jobs as try_jobs};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
 
 const MANAGED: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo-package",
-        version: "1.2.3",
-        runtime: &[],
-    },
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
+    source: MANAGED_SOURCE,
     check: &["demo", "check", CONFIG, "--quiet"],
     fix: Some(&["demo", "fix", CONFIG]),
-    config: Some(Config {
-        content: "",
-        path: "demo.toml",
-        pass: ConfigPass::Flag("--config"),
-    }),
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    config: config(""),
+    ..BASE
 };
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
-    source: Source::BuiltIn(BuiltIn::Structlint),
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: None,
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 /// The jobs, or none when the list is not valid.
@@ -61,6 +37,12 @@ fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
         matched: Vec::new(),
         directories: Vec::new(),
     }
+}
+
+/// The command line of the first job of `tool` for the files `names`.
+fn first_argv(tool: &Tool, names: &[&str]) -> Vec<String> {
+    let selections = [selection(tool, names)];
+    argv(&jobs(&selections, Mode::Check, Path::new("."), &[], 100_000)[0].work)
 }
 
 fn argv(work: &Work<'_>) -> Vec<String> {
@@ -213,10 +195,8 @@ fn directories<'a>(tool: &'a Tool, directories: &[&str]) -> Selection<'a> {
 
 #[test]
 fn a_runtime_package_comes_before_the_tool_and_the_prefix_is_in_each_file() {
-    let selections = [selection(&NPM, &["a.md", "b.md"])];
-    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], 100_000);
     assert_eq!(
-        argv(&jobs[0].work),
+        first_argv(&NPM, &["a.md", "b.md"]),
         [
             "mise",
             "x",
@@ -242,10 +222,8 @@ fn the_prefix_counts_in_the_size_of_a_batch() {
 
 #[test]
 fn a_project_tool_runs_through_mise_without_a_package() {
-    let selections = [selection(&PROJECT, &["a.rs"])];
-    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], 100_000);
     assert_eq!(
-        argv(&jobs[0].work),
+        first_argv(&PROJECT, &["a.rs"]),
         ["mise", "x", "--", "demo", "run", "a.rs"]
     );
 }

@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::select::Selection;
-use crate::tools::{Config, ConfigPass, Markers, Scope, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{Markers, Scope, Tool};
 
 use super::{Rendered, check_drift, check_others, render_all, write};
 use crate::exceptions::Exceptions;
@@ -10,26 +11,10 @@ use crate::exceptions::Exceptions;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const TOOL: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo",
-        version: "1.0.0",
-        runtime: &[],
-    },
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: "# repoctl generates this file.\na = 1\n",
-        path: "demo.toml",
-        pass: ConfigPass::Flag("--config"),
-    }),
+    source: MANAGED_SOURCE,
+    config: config("# repoctl generates this file.\na = 1\n"),
     others: &["demo.toml", ".demo.toml", "pyproject.toml:tool.demo"],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 fn rendered(tool: &Tool) -> Rendered {
@@ -45,6 +30,11 @@ fn selection(tool: &Tool) -> Vec<Selection<'_>> {
     }]
 }
 
+/// The drift problems of the demo tool in `root`.
+fn drift(root: &Path) -> Vec<String> {
+    check_drift(root, &selection(&TOOL), &rendered(&TOOL))
+}
+
 fn paths(names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(PathBuf::from).collect()
 }
@@ -56,7 +46,7 @@ fn others(root: &Path, files: &[&str]) -> Vec<String> {
 #[test]
 fn a_missing_file_is_drift() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let problems = check_drift(dir.path(), &selection(&TOOL), &rendered(&TOOL));
+    let problems = drift(dir.path());
     assert_eq!(problems.len(), 1);
     assert!(problems[0].contains("demo.toml is missing"));
     assert!(problems[0].contains("repoctl fix"));
@@ -67,7 +57,7 @@ fn a_missing_file_is_drift() -> TestResult {
 fn a_different_file_is_drift() -> TestResult {
     let dir = tempfile::tempdir()?;
     fs::write(dir.path().join("demo.toml"), "a = 2\n")?;
-    let problems = check_drift(dir.path(), &selection(&TOOL), &rendered(&TOOL));
+    let problems = drift(dir.path());
     assert_eq!(problems.len(), 1);
     assert!(problems[0].contains("demo.toml differs"));
     Ok(())
@@ -80,10 +70,7 @@ fn an_equal_file_is_not_drift() -> TestResult {
         dir.path().join("demo.toml"),
         "# repoctl generates this file.\na = 1\n",
     )?;
-    assert_eq!(
-        check_drift(dir.path(), &selection(&TOOL), &rendered(&TOOL)),
-        Vec::<String>::new()
-    );
+    assert_eq!(drift(dir.path()), Vec::<String>::new());
     Ok(())
 }
 
@@ -94,10 +81,7 @@ fn different_line_endings_are_not_drift() -> TestResult {
         dir.path().join("demo.toml"),
         "# repoctl generates this file.\r\na = 1\r\n",
     )?;
-    assert_eq!(
-        check_drift(dir.path(), &selection(&TOOL), &rendered(&TOOL)),
-        Vec::<String>::new()
-    );
+    assert_eq!(drift(dir.path()), Vec::<String>::new());
     Ok(())
 }
 
@@ -111,10 +95,7 @@ fn write_creates_and_overwrites_the_file() -> TestResult {
         fs::read_to_string(dir.path().join("demo.toml"))?,
         "# repoctl generates this file.\na = 1\n"
     );
-    assert_eq!(
-        check_drift(dir.path(), &selection(&TOOL), &rendered(&TOOL)).len(),
-        0
-    );
+    assert_eq!(drift(dir.path()).len(), 0);
     Ok(())
 }
 
@@ -210,11 +191,7 @@ fn a_file_that_cannot_be_read_is_a_problem() -> TestResult {
 fn embedded_content_with_crlf_is_written_with_lf_and_is_not_drift() -> TestResult {
     let dir = tempfile::tempdir()?;
     let tool = Tool {
-        config: Some(Config {
-            content: "# repoctl generates this file.\r\na = 1\r\n",
-            path: "demo.toml",
-            pass: ConfigPass::Flag("--config"),
-        }),
+        config: config("# repoctl generates this file.\r\na = 1\r\n"),
         ..TOOL
     };
     write(dir.path(), &selection(&tool), &rendered(&tool)).map_err(|e| e.to_string())?;

@@ -3,7 +3,8 @@ use toml::Table;
 use super::{check_drift, render_all};
 use crate::exceptions::{Exceptions, Rule};
 use crate::select::Selection;
-use crate::tools::{Config, ConfigPass, Scope, Source, TOOLS, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{TOOLS, Tool};
 
 const EMBEDDED: &str = "# repoctl generates this file.\n\
                         line-length = 100\n\
@@ -13,23 +14,8 @@ const EMBEDDED: &str = "# repoctl generates this file.\n\
                         select = [\"ALL\"]\n";
 
 const TOOL: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo",
-        version: "1.0.0",
-        runtime: &[],
-    },
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: EMBEDDED,
-        path: "demo.toml",
-        pass: ConfigPass::Flag("--config"),
-    }),
-    others: &[],
+    source: MANAGED_SOURCE,
+    config: config(EMBEDDED),
     rule_keys: &[
         "extra.banned",
         "extra.other",
@@ -37,8 +23,7 @@ const TOOL: Tool = Tool {
         "line-length",
         "lint",
     ],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
@@ -161,11 +146,7 @@ fn a_table_that_the_embedded_config_has_is_an_error() -> TestResult {
 #[test]
 fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
     let tool = Tool {
-        config: Some(Config {
-            content: "# repoctl generates this file.\n[lint.banned]\nx = 1\n",
-            path: "demo.toml",
-            pass: ConfigPass::Flag("--config"),
-        }),
+        config: config("# repoctl generates this file.\n[lint.banned]\nx = 1\n"),
         ..TOOL
     };
     let exceptions = Exceptions {
@@ -222,11 +203,7 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
 #[test]
 fn the_rendered_content_has_lf_line_endings() -> TestResult {
     let tool = Tool {
-        config: Some(Config {
-            content: "# repoctl generates this file.\r\na = 1\r\n",
-            path: "demo.toml",
-            pass: ConfigPass::Flag("--config"),
-        }),
+        config: config("# repoctl generates this file.\r\na = 1\r\n"),
         ..TOOL
     };
     let exceptions = Exceptions {

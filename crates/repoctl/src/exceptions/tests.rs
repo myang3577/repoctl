@@ -2,31 +2,16 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{Exceptions, FILE, Rule, Skip, load, validate};
-use crate::tools::{Config, ConfigPass, Markers, Scope, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
+use crate::tools::{Markers, Scope, Tool};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const TOOL: Tool = Tool {
-    name: "demo",
-    source: Source::Managed {
-        package: "demo",
-        version: "1.0.0",
-        runtime: &[],
-    },
-    globs: &[],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: Some(Config {
-        content: "",
-        path: "demo.toml",
-        pass: ConfigPass::Flag("--config"),
-    }),
-    others: &[],
+    source: MANAGED_SOURCE,
+    config: config(""),
     rule_keys: &["a.b"],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 fn loaded(text: &str) -> Result<Exceptions, String> {

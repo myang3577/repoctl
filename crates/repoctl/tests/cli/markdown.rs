@@ -79,7 +79,7 @@ fn a_file_name_with_glob_characters_is_a_literal_path() -> TestResult {
 }
 
 #[test]
-fn a_nested_markdownlint_config_fails_the_check() -> TestResult {
+fn a_nested_markdownlint_config_fails_the_check_and_does_not_change_the_result() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
     write(
         dir.path(),
@@ -95,6 +95,10 @@ fn a_nested_markdownlint_config_fails_the_check() -> TestResult {
     assert_eq!(code, Some(1));
     assert!(
         out.contains("sub/.markdownlint-cli2.jsonc is a config file of markdownlint-cli2."),
+        "{out}"
+    );
+    assert!(
+        out.contains("sub/b.md:3:101 error MD013/line-length"),
         "{out}"
     );
     Ok(())

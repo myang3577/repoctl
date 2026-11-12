@@ -1,24 +1,12 @@
 use crate::run::{Outcome, RunResult};
 use crate::select::Selection;
-use crate::tools::{BuiltIn, Scope, Source, Tool};
+use crate::tools::Tool;
+use crate::tools::fixtures::BASE;
 
 use super::print;
 
 const fn tool(name: &'static str) -> Tool {
-    Tool {
-        name,
-        source: Source::BuiltIn(BuiltIn::Structlint),
-        globs: &[],
-        scope: Scope::Files,
-        prefix: "",
-        check: &[],
-        fix: None,
-        config: None,
-        others: &[],
-        rule_keys: &[],
-        extension: None,
-        project_check: None,
-    }
+    Tool { name, ..BASE }
 }
 
 const FIRST: Tool = tool("first");

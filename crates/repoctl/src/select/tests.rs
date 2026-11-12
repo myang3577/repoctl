@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::tools::{Config, ConfigPass, Markers, Scope, Source, Tool};
+use crate::tools::fixtures::{BASE, MANAGED_SOURCE};
+use crate::tools::{Config, ConfigPass, Markers, Scope, Tool};
 
 use super::select as select_with;
 use crate::error::Result;
@@ -15,44 +16,21 @@ fn select<'a>(tools: &'a [Tool], files: &[PathBuf]) -> Result<Vec<super::Selecti
 
 const PYTHON: Tool = Tool {
     name: "python",
-    source: Source::Managed {
-        package: "python-tool",
-        version: "1.0.0",
-        runtime: &[],
-    },
+    source: MANAGED_SOURCE,
     globs: &["**/*.py", "**/*.pyi"],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
-    config: None,
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 const TOML: Tool = Tool {
     name: "toml",
-    source: Source::Managed {
-        package: "toml-tool",
-        version: "1.0.0",
-        runtime: &[],
-    },
+    source: MANAGED_SOURCE,
     globs: &["**/*.toml"],
-    scope: Scope::Files,
-    prefix: "",
-    check: &[],
-    fix: None,
     config: Some(Config {
         content: "",
         path: "tool.toml",
         pass: ConfigPass::Flag("--config"),
     }),
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 fn paths(names: &[&str]) -> Vec<PathBuf> {
@@ -150,27 +128,17 @@ fn a_skip_removes_a_path_for_one_tool_only() -> Result<()> {
 
 const CARGO: Tool = Tool {
     name: "cargo-tool",
-    source: Source::Managed {
-        package: "cargo-tool",
-        version: "1.0.0",
-        runtime: &[],
-    },
+    source: MANAGED_SOURCE,
     globs: &["**/*.rs", "**/Cargo.toml"],
     scope: Scope::Directory {
         markers: Markers::CargoRoot,
     },
-    prefix: "",
-    check: &[],
-    fix: None,
     config: Some(Config {
         content: "",
         path: "cargo-tool.toml",
         pass: ConfigPass::Env("CARGO_TOOL_DIR"),
     }),
-    others: &[],
-    rule_keys: &[],
-    extension: None,
-    project_check: None,
+    ..BASE
 };
 
 const WHOLE: Tool = Tool {

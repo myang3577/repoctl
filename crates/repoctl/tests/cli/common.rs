@@ -63,6 +63,13 @@ pub(crate) fn check(root: &Path) -> Result<(Option<i32>, String), Box<dyn Error>
     Ok((output.status.code(), text(&output.stdout)))
 }
 
+/// Runs `repoctl check`, asserts exit status 2, and returns the text of stderr.
+pub(crate) fn check_cannot_run(root: &Path) -> Result<String, Box<dyn Error>> {
+    let output = repoctl(root, &["check"])?;
+    assert_eq!(output.status.code(), Some(2));
+    Ok(text(&output.stderr))
+}
+
 /// Runs `repoctl fix` and asserts that it passes.
 pub(crate) fn fixed(root: &Path) -> TestResult {
     let output = repoctl(root, &["fix"])?;
