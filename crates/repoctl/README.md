@@ -21,6 +21,10 @@ Git does not ignore. Files that `.gitattributes` marks as `linguist-generated` o
 `check` and `fix` with exit status 2, except files that are not source code, such as
 `.lock`, `.toml`, `.json`, and images. Add a `target/` directory to `.gitignore`.
 
+The files that oxfmt formats need LF line endings, because oxfmt has no `auto` mode. Put
+`* text=auto eol=lf` in `.gitattributes`. Without it, `repoctl check` fails on Windows with
+`core.autocrlf=true`.
+
 With `--staged`, the tools get the staged files. A staged file that also has unstaged
 changes stops repoctl with exit status 2: stage or revert the changes. The check for
 generated and other config files uses all files. `fix --staged` is not valid.

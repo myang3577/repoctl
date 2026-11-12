@@ -809,6 +809,10 @@ Two later steps are not in this stack, and each is also one pull request:
 7. **Cost of gitleaks.** It runs one time for each file. On tft-ai (635 files) the runs
    took 13.4 seconds through `mise x` and 10.9 seconds with the plain binary, with 15
    threads.
+8. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. A project
+   needs LF in the files that oxfmt formats, for example `* text=auto eol=lf` in
+   `.gitattributes`. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
+   fails on each Markdown file.
 
 ## Deferred options
 

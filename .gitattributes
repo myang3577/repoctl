@@ -1,2 +1,3 @@
-# The generated config files must have LF line endings on all platforms.
-crates/repoctl/src/tools/configs/** text eol=lf
+# All text files have LF line endings on all platforms. oxfmt formats with LF only, and the
+# generated config files are compared with LF.
+* text=auto eol=lf
