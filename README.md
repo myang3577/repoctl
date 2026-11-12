@@ -30,17 +30,20 @@ them to the repository as generated config files.
 "Project" means that the tool comes from the project toolchain, and not from repoctl.
 The project pins its version. For deptry, repoctl pins the version in the command.
 
-| Category            | Rust                | TypeScript and JavaScript               | Python                      | Markdown                                           |
-| ------------------- | ------------------- | --------------------------------------- | --------------------------- | -------------------------------------------------- |
-| Format              | rustfmt (Project)   | oxfmt 0.78.0                            | ruff format 0.17.4          | oxfmt 0.78.0                                       |
-| Lint                | Clippy (Project)    | oxlint 1.93.0, oxlint-tsgolint 7.0.2006 | ruff 0.17.4                 | markdownlint-cli2 0.24.0                           |
-| Type check          | Clippy (Project)    | tsc (Project)                           | ty 0.0.101                  | Not applicable: Markdown has no code               |
-| Dead code           | Clippy (Project)    | knip (Project)                          | vulture 2.16                | Not applicable: Markdown has no code               |
-| Unused dependencies | cargo-machete 0.9.2 | knip (Project)                          | deptry 0.25.1 (Project, uv) | Not applicable: no dependencies                    |
-| Dependency audit    | osv-scanner 2.7.1   | osv-scanner 2.7.1                       | osv-scanner 2.7.1           | Not applicable: no dependencies                    |
-| Structure           | structlint          | structlint                              | structlint                  | Not applicable: structlint checks source code only |
+| Category            | Rust                | TypeScript and JavaScript               | Python                      | Go                                    | Markdown                                           |
+| ------------------- | ------------------- | --------------------------------------- | --------------------------- | ------------------------------------- | -------------------------------------------------- |
+| Format              | rustfmt (Project)   | oxfmt 0.78.0                            | ruff format 0.17.4          | gofmt (Project)                       | oxfmt 0.78.0                                       |
+| Lint                | Clippy (Project)    | oxlint 1.93.0, oxlint-tsgolint 7.0.2006 | ruff 0.17.4                 | golangci-lint 2.15.0                  | markdownlint-cli2 0.24.0                           |
+| Type check          | Clippy (Project)    | tsc (Project)                           | ty 0.0.101                  | go-vet (Project)                      | Not applicable: Markdown has no code               |
+| Dead code           | Clippy (Project)    | knip (Project)                          | vulture 2.16                | golangci-lint 2.15.0, deadcode 0.52.0 | Not applicable: Markdown has no code               |
+| Unused dependencies | cargo-machete 0.9.2 | knip (Project)                          | deptry 0.25.1 (Project, uv) | go-mod-tidy (Project)                 | Not applicable: no dependencies                    |
+| Dependency audit    | osv-scanner 2.7.1   | osv-scanner 2.7.1                       | osv-scanner 2.7.1           | osv-scanner 2.7.1                     | Not applicable: no dependencies                    |
+| Structure           | structlint          | structlint                              | structlint                  | structlint                            | Not applicable: structlint checks source code only |
 
 cargo-deny 0.20.2 also checks Rust licenses, banned crates, and crate sources.
+
+For Go, the tool is `deadcode`: repoctl fails it when it prints anything, because it exits
+with 0 when it finds dead code. osv-scanner reads `go.mod`.
 
 structlint is built into repoctl, so it has no version.
 
