@@ -32,6 +32,8 @@ The research behind this design is in `research/`:
    the run with exit status 2. repoctl never skips a check, because a skipped check
    looks like a passed check. When there is a choice, repoctl requires more from the
    project, not less.
+9. **All checks.** repoctl runs formatters, linters, type checkers, structure limits,
+   dependency audits, duplicate code detection, and secret scanning.
 
 ## Overview
 
@@ -92,6 +94,11 @@ The `repoctl` crate has these modules:
 4. With `--staged`, repoctl uses
    `git diff --cached --name-only -z --diff-filter=ACMR` in place of step 2. This gives
    the added, copied, modified, and renamed files of the next commit.
+5. With `--staged`, repoctl also runs `git diff --name-only -z`. This gives the files
+   with unstaged changes. The tools read the working tree, so they would not check the
+   content of the commit for these files. If a staged file is in this list, repoctl
+   stops with exit status 2 and lists the files. The fix is to stage or revert the
+   unstaged changes. repoctl does not stash changes.
 
 Steps 2 and 3 were tested with Git on 2026-11-12.
 
@@ -249,6 +256,20 @@ These were tested: with `jq = "1.7"` in a `mise.toml` and jq not installed,
 printed `[]` in a directory with no Rust pin. `mise current rust` is not usable for
 this check, because it exits with status 0 when nothing pins the tool.
 
+A toolchain can have parts that the pin must list. Clippy and rustfmt are rustup
+components, so the Rust pin must list them:
+
+```toml
+[tools]
+rust = { version = "1.99.1", profile = "minimal", components = "clippy,rustfmt" }
+```
+
+`mise tool rust` shows these options. After the pin check, repoctl runs the
+`--version` command of each `Project` tool through `mise x --`. If it fails, repoctl
+stops with exit status 2 and prints `install_hint`, such as the pin line above. The
+repoctl repository uses this pin form now. It was not tested whether `mise x` adds a
+component to a toolchain that is already installed.
+
 ### Setup paths
 
 Some tools need a step of the project before they can run. For example, tsc needs
@@ -289,14 +310,27 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 2. **Project config files are ignored.** A tool that gets an explicit config path does
    not read the config files of the project. This was tested with ruff 0.14.0: with
    `--config <path>`, ruff ignored a root `ruff.toml` and a nested `ruff.toml`.
-3. **Flags.** A tool without a config file gets its settings as flags in the `check`
+3. **Project config files that repoctl cannot replace.** Some tools always read a
+   project file. repoctl then checks the file, and fails when the file is less strict
+   than the settings of repoctl:
+   - **rustfmt:** repoctl passes its config with `--config-path`. A `rustfmt.toml` or
+     `.rustfmt.toml` in the project stops the run.
+   - **tsc:** repoctl runs `tsc --showConfig` in each directory with a
+     `tsconfig.json`. The embedded file `configs/tsconfig.json` holds the required
+     compiler options, such as `"strict": true`. An option with a different value
+     stops the run.
+   - **Clippy:** see item 5.
+
+   A new tool that reads a project file needs one of these two methods: an explicit
+   config path that replaces the project file, or a check of the project file.
+4. **Flags.** A tool without a config file gets its settings as flags in the `check`
    and `fix` commands of its entry.
-4. **Rust lints.** Clippy reads lint levels from the `[lints]` table of the project
+5. **Rust lints.** Clippy reads lint levels from the `[lints]` table of the project
    `Cargo.toml`. repoctl adds its lint levels as flags after `--`, such as
    `cargo clippy --workspace --all-targets --locked -- -D clippy::pedantic`. An
    `#[expect(..., reason = "...")]` attribute in the code still applies to one item.
-   The interaction with a project `[lints]` table is open decision 6.
-5. **Exceptions.** repoctl adds the entries of the exception file to the generated
+   The interaction with a project `[lints]` table is open decision 3.
+6. **Exceptions.** repoctl adds the entries of the exception file to the generated
    config files before it writes them. For example, a word entry goes into the
    `extend-words` table of the typos config.
 
@@ -327,7 +361,7 @@ reason = "Raw third-party data must stay unchanged"
 ```
 
 The file cannot turn off a rule for the full project, and it cannot change a
-structlint limit. Generated code uses `.gitattributes`. The schema is open decision 2.
+structlint limit. Generated code uses `.gitattributes`. The schema is open decision 1.
 
 Settings that are the same in each project are in repoctl, not in the exception file.
 For example, ruff allows `assert` in test files in each project.
@@ -371,6 +405,7 @@ Exit status of repoctl:
 | `repoctl check --staged` | The same, with the files of the next commit only |
 | `repoctl fix` | Runs the `fix` command of each selected tool, then runs `check` |
 | `repoctl tools` | Lists the selected tools, their versions, and the reason for each selection |
+| `repoctl hook install` | Writes the pre-commit hook. See [Git hooks and CI](#git-hooks-and-ci) |
 
 `fix` runs the tools one at a time, in table order, because two tools can change the
 same file. The table puts formatters before linters, so a linter sees the formatted
@@ -397,8 +432,17 @@ code. A later version can run some fixers in parallel. See
 
 ## Git hooks and CI
 
-- **Pre-commit hook:** runs `repoctl check --staged`. The hook manager is open
-  decision 7.
+- **Pre-commit hook:** `repoctl hook install` writes this file to the path that
+  `git rev-parse --git-path hooks/pre-commit` prints. This path is correct in a
+  worktree and with `core.hooksPath`.
+
+  ```sh
+  #!/bin/sh
+  exec repoctl check --staged
+  ```
+
+  If a different pre-commit hook exists, the command stops with exit status 2 and does
+  not change it.
 - **CI:** runs `mise install`, then `repoctl check`. The same command runs locally and
   in CI.
 
@@ -419,20 +463,27 @@ it is added.
 | TypeScript, JavaScript | tsc, knip | Project, with the setup path `node_modules` |
 | Markdown | markdownlint-cli2, lychee | Managed |
 
+Dependency audit, duplicate code detection, and secret scanning are in scope.
+cargo-deny audits Rust dependencies, jscpd finds duplicate code, and gitleaks finds
+secrets. The tool for the audit of Python and JavaScript dependencies is open decision
+4.
+
 Other candidates: shellcheck and shfmt for shell, taplo for TOML, actionlint for
 GitHub workflows, and a YAML linter.
 
 ## Plan
 
-1. Add the `repoctl` crate with file discovery, selection, `check`, the report, and
+1. Change the structlint `file-length` rule to count code lines only. Then deleting a
+   comment or a blank line does not make a file shorter.
+2. Add the `repoctl` crate with file discovery, selection, `check`, the report, and
    structlint as a built-in tool.
-2. Add ruff as the first `Managed` tool.
-3. Add `fix` and `--staged`.
-4. Add the exception file.
-5. Add the tools of each language, one language in each pull request. Start from the
+3. Add ruff as the first `Managed` tool.
+4. Add `fix`, `--staged`, and `hook install`.
+5. Add the exception file.
+6. Add the tools of each language, one language in each pull request. Start from the
    settings in tft-ai.
-6. Add the release workflow and publish the first release.
-7. Move tft-ai and poe-ai to repoctl, one repository at a time.
+7. Add the release workflow and publish the first release.
+8. Move tft-ai and poe-ai to repoctl, one repository at a time.
 
 ## Risks
 
@@ -446,24 +497,15 @@ GitHub workflows, and a YAML linter.
 
 ## Open decisions
 
-1. **Scope.** Lint and format only, or also dependency audit, duplicate code, and
-   secret scanning? The recommendation is lint and format first, then the others as
-   tools in the same table.
-2. **Exception file.** The name, the format, and the allowed entries. The
+1. **Exception file.** The name, the format, and the allowed entries. The
    recommendation is the schema in [Exceptions](#exceptions).
-3. **structlint name.** Keep `structlint` as the crate name, or rename it. The
-   recommendation is to keep it: it is one tool of many, and `repoctl` is the name of
-   the runner.
-4. **`file-length` counts code lines.** With this change, deleting a comment or a
-   blank line does not make a file shorter. This removes the incentive to trim a file
-   in place of splitting it. This is the recommended change.
-5. **Review rule for splits.** A reviewer agent flags a diff that deletes comments or
+2. **Review rule for splits.** A reviewer agent flags a diff that deletes comments or
    tests from a file near a limit. This rule belongs in each project's agent
    instructions, not in repoctl.
-6. **Project lint tables.** Should repoctl fail when a project `Cargo.toml` allows a
+3. **Project lint tables.** Should repoctl fail when a project `Cargo.toml` allows a
    lint that repoctl denies?
-7. **Pre-commit hook.** A `repoctl hook install` command, or a separate hook manager
-   such as lefthook.
+4. **Dependency audit for Python and JavaScript.** The tool needs a maturity check.
+   osv-scanner is a candidate, because one tool reads the lockfiles of both.
 
 ## Deferred options
 
@@ -477,6 +519,8 @@ These options are accepted for a later version. They are not in the plan.
   locks, because the file sets are known before the run. Each tool must change only
   the files in its set. A tool that writes other files, such as a lockfile, must add
   those files to its set.
+- **Public repository.** A public repoctl repository removes the need for
+  `GITHUB_TOKEN`. See [Risks](#risks).
 
 ## Appendix: Rejected decisions
 
@@ -497,3 +541,8 @@ These options are accepted for a later version. They are not in the plan.
   Rust modules and test files.
 - **Shared config files that each project copies:** copies drift. tft-ai has two
   different copies of its Clippy lint table.
+- **lefthook or another hook manager:** it is a second tool to pin and configure in
+  each project. repoctl already selects the tools and the files, so the hook is one
+  command.
+- **Stash unstaged changes in `check --staged`:** it changes the working tree of the
+  user, and a failed restore can lose changes. repoctl fails in place of a stash.
