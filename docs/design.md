@@ -555,7 +555,8 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   `style_edition = "2024"` for each project, because rustfmt reads a file that it gets
   directly as edition 2015. A project on an older edition gets the 2024 parse and style.
 - **typos:** repoctl passes `--isolated` with `--config`. Without it, typos still reads a
-  `_typos.toml` of a parent or a subdirectory.
+  `_typos.toml` of a parent or a subdirectory. The base config accepts `CPY` and `CPY001`, because the
+  generated ruff config of a Python repository ignores the ruff rule `CPY001`.
 - **cargo-deny:** repoctl runs `check licenses bans sources`. The advisory check is off,
   so that osv-scanner reports each advisory one time. The old `yanked = "deny"` setting
   of the repoctl `deny.toml` is gone for this reason.
