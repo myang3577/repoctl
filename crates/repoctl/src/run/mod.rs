@@ -48,6 +48,8 @@ pub(crate) enum Work<'a> {
         directory: PathBuf,
         /// Environment variables to set, in addition to the environment of repoctl.
         env: Vec<(String, OsString)>,
+        /// An exit status 0 with output on stdout is a failure.
+        fails_on_output: bool,
     },
     /// A tool inside repoctl. `files` are the files to check, and `all_files` are all
     /// files of the repository.
@@ -108,6 +110,7 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
             argv,
             directory,
             env,
+            fails_on_output,
         } => {
             let Some((program, args)) = argv.split_first() else {
                 return Err("a command is empty".to_owned());
@@ -118,7 +121,7 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
                 .envs(env.iter().map(|(name, value)| (name, value)))
                 .output()
                 .map(|output| Outcome {
-                    passed: output.status.success(),
+                    passed: output.status.success() && !(*fails_on_output && !output.stdout.is_empty()),
                     stdout: output.stdout,
                     stderr: output.stderr,
                 })

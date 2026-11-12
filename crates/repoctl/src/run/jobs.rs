@@ -126,6 +126,7 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
             argv,
             directory,
             env,
+            fails_on_output: tool.fails_on_output,
         },
     };
     let root = command.root;

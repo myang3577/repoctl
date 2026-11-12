@@ -13,6 +13,7 @@ fn git(index: usize, arguments: &[&str]) -> Job<'static> {
             argv,
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     }
 }
@@ -70,6 +71,7 @@ fn a_program_that_does_not_start_is_an_error_of_repoctl() {
             argv: vec![OsString::from("repoctl-no-such-program")],
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     let error = execute(vec![job], 1).err().map(|fatal| fatal.to_string());
@@ -85,6 +87,7 @@ fn an_empty_command_is_an_error() {
             argv: Vec::new(),
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     assert!(execute(vec![job], 1).is_err());
@@ -102,6 +105,7 @@ fn a_signal_is_a_failure() {
             argv: ["sh", "-c", "kill -9 $$"].map(OsString::from).to_vec(),
             directory: PathBuf::from("."),
             env: Vec::new(),
+            fails_on_output: false,
         },
     };
     let results = execute(vec![job], 1).unwrap_or_default();

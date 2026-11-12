@@ -108,8 +108,11 @@ fn a_coverage_names_an_entry_of_the_tool_table() {
     for language in LANGUAGES {
         for (category, coverage) in language.categories() {
             match coverage {
-                Coverage::Tool(name) => {
-                    assert!(tool(name).is_some(), "{} {category}: {name}", language.name);
+                Coverage::Tools(names) => {
+                    assert!(!names.is_empty(), "{} {category}", language.name);
+                    for name in *names {
+                        assert!(tool(name).is_some(), "{} {category}: {name}", language.name);
+                    }
                 }
                 Coverage::NotApplicable { reason } => {
                     assert!(!reason.trim().is_empty(), "{} {category}", language.name);
@@ -126,19 +129,21 @@ const BY_MANIFEST: [&str; 2] = ["unused dependencies", "dependency audit"];
 fn the_globs_of_a_tool_include_the_globs_of_its_language() {
     for language in LANGUAGES {
         for (category, coverage) in language.categories() {
-            let Coverage::Tool(name) = coverage else {
+            let Coverage::Tools(names) = coverage else {
                 continue;
             };
             if BY_MANIFEST.contains(&category) {
                 continue;
             }
-            let globs = tool(name).map(|tool| tool.globs).unwrap_or_default();
-            for glob in language.globs {
-                assert!(
-                    globs.contains(glob),
-                    "{} {category}: {name} has no glob {glob}",
-                    language.name
-                );
+            for name in *names {
+                let globs = tool(name).map(|tool| tool.globs).unwrap_or_default();
+                for glob in language.globs {
+                    assert!(
+                        globs.contains(glob),
+                        "{} {category}: {name} has no glob {glob}",
+                        language.name
+                    );
+                }
             }
         }
     }

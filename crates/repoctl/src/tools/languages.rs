@@ -22,8 +22,8 @@ pub(crate) struct Language {
 
 /// How a language is covered in one category of checks.
 pub(crate) enum Coverage {
-    /// The name of an entry in the tool table.
-    Tool(&'static str),
+    /// The names of entries in the tool table. Each category has at least one name.
+    Tools(&'static [&'static str]),
     /// The category does not apply, such as type checks for Markdown.
     NotApplicable { reason: &'static str },
 }
@@ -54,13 +54,13 @@ pub(crate) const LANGUAGES: &[Language] = &[
     Language {
         name: "Rust",
         globs: &["**/*.rs"],
-        format: Coverage::Tool("rustfmt"),
-        lint: Coverage::Tool("clippy"),
-        type_check: Coverage::Tool("clippy"),
-        dead_code: Coverage::Tool("clippy"),
-        unused_dependencies: Coverage::Tool("cargo-machete"),
-        dependency_audit: Coverage::Tool("osv-scanner"),
-        structure: Coverage::Tool("structlint"),
+        format: Coverage::Tools(&["rustfmt"]),
+        lint: Coverage::Tools(&["clippy"]),
+        type_check: Coverage::Tools(&["clippy"]),
+        dead_code: Coverage::Tools(&["clippy"]),
+        unused_dependencies: Coverage::Tools(&["cargo-machete"]),
+        dependency_audit: Coverage::Tools(&["osv-scanner"]),
+        structure: Coverage::Tools(&["structlint"]),
     },
     Language {
         name: "TypeScript and JavaScript",
@@ -68,19 +68,30 @@ pub(crate) const LANGUAGES: &[Language] = &[
             "**/*.ts", "**/*.mts", "**/*.cts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs",
             "**/*.jsx",
         ],
-        format: Coverage::Tool("oxfmt"),
-        lint: Coverage::Tool("oxlint"),
-        type_check: Coverage::Tool("tsc"),
-        dead_code: Coverage::Tool("knip"),
-        unused_dependencies: Coverage::Tool("knip"),
-        dependency_audit: Coverage::Tool("osv-scanner"),
-        structure: Coverage::Tool("structlint"),
+        format: Coverage::Tools(&["oxfmt"]),
+        lint: Coverage::Tools(&["oxlint"]),
+        type_check: Coverage::Tools(&["tsc"]),
+        dead_code: Coverage::Tools(&["knip"]),
+        unused_dependencies: Coverage::Tools(&["knip"]),
+        dependency_audit: Coverage::Tools(&["osv-scanner"]),
+        structure: Coverage::Tools(&["structlint"]),
+    },
+    Language {
+        name: "Go",
+        globs: &["**/*.go"],
+        format: Coverage::Tools(&["gofmt"]),
+        lint: Coverage::Tools(&["golangci-lint"]),
+        type_check: Coverage::Tools(&["go vet"]),
+        dead_code: Coverage::Tools(&["golangci-lint", "deadcode"]),
+        unused_dependencies: Coverage::Tools(&["go mod tidy"]),
+        dependency_audit: Coverage::Tools(&["osv-scanner"]),
+        structure: Coverage::Tools(&["structlint"]),
     },
     Language {
         name: "Markdown",
         globs: &["**/*.md"],
-        format: Coverage::Tool("oxfmt"),
-        lint: Coverage::Tool("markdownlint-cli2"),
+        format: Coverage::Tools(&["oxfmt"]),
+        lint: Coverage::Tools(&["markdownlint-cli2"]),
         type_check: not_applicable(NOT_MARKDOWN),
         dead_code: not_applicable(NOT_MARKDOWN),
         unused_dependencies: not_applicable("Markdown has no dependencies"),
@@ -93,6 +104,7 @@ pub(crate) const LANGUAGES: &[Language] = &[
 const NOT_SOURCE: &[&str] = &[
     "**/*.{lock,txt,toml,yml,yaml,json,jsonc,png,jpg,jpeg,gif,svg,ico,webp,pdf,csv}",
     "**/{.gitignore,.gitattributes,.editorconfig,.npmrc,.python-version,.node-version}",
+    "**/{go.mod,go.sum,go.work,go.work.sum}",
     "**/LICENSE",
     "**/LICENSE-*",
 ];
