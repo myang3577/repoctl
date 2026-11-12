@@ -16,6 +16,7 @@ pub(crate) const BASE: Tool = Tool {
     rule_keys: &[],
     extension: None,
     project_check: None,
+    setup: &[],
 };
 
 /// A tool that mise installs.

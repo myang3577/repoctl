@@ -46,6 +46,16 @@ pub(crate) struct Tool {
     pub(crate) extension: Option<Extension>,
     /// A check of a project file that repoctl cannot generate, if any.
     pub(crate) project_check: Option<ProjectCheck>,
+    /// Paths that must exist in the working directory before the tool runs.
+    pub(crate) setup: &'static [Setup],
+}
+
+/// A path that a step of the project creates, and that a tool needs.
+pub(crate) struct Setup {
+    /// A path relative to the working directory, such as "node_modules".
+    pub(crate) path: &'static str,
+    /// The step that creates the path, such as "Run the package install".
+    pub(crate) hint: &'static str,
 }
 
 /// How a tool gets its files.

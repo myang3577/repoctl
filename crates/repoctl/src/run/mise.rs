@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::pin::{self, Check};
-use super::pool;
+use super::{pool, setup};
 use crate::error::{Fatal, Result};
 use crate::select::Selection;
 use crate::tools::{Scope, Source};
@@ -12,10 +12,12 @@ const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See 
                             https://mise.jdx.dev/getting-started.html";
 
 /// Checks that mise starts, installs each `Managed` tool of the selections with its
-/// runtime packages, and checks the pin and the version of each `Project` tool. All
-/// problems of one step are reported together. `mise x` cannot tell a failed install from
-/// a failed tool, and it runs a tool of the same name from `PATH` for a package that does
-/// not exist. Thus the install is a separate step.
+/// runtime packages, checks the setup paths, and checks the pin and the version of each
+/// `Project` tool. The setup paths and the pins are one step, because a version command
+/// can need a setup path. All problems of one step are reported together.
+///
+/// `mise x` cannot tell a failed install from a failed tool, and it runs a tool of the same
+/// name from `PATH` for a package that does not exist. Thus the install is a separate step.
 pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     let mut packages: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut projects = false;
@@ -37,8 +39,13 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
             Source::BuiltIn(_) => {}
         }
     }
+    let missing = setup::problems(selections, root);
     if packages.is_empty() && !projects {
-        return Ok(());
+        return if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(Fatal(missing))
+        };
     }
     ensure_available("mise")?;
     let packages: Vec<(&str, &str)> = packages.into_iter().collect();
@@ -54,11 +61,11 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     if !problems.is_empty() {
         return Err(Fatal(problems));
     }
-    check_projects(selections, root)
+    check_projects(selections, root, missing)
 }
 
 /// The working directories of a selection.
-fn directories(selection: &Selection<'_>, root: &Path) -> Vec<PathBuf> {
+pub(super) fn directories(selection: &Selection<'_>, root: &Path) -> Vec<PathBuf> {
     match selection.tool.scope {
         Scope::Directory { .. } => selection
             .directories
@@ -71,7 +78,7 @@ fn directories(selection: &Selection<'_>, root: &Path) -> Vec<PathBuf> {
 
 /// The pin check runs one time for each toolchain and directory, and the version check one
 /// time for each version command and directory.
-fn check_projects(selections: &[Selection<'_>], root: &Path) -> Result<()> {
+fn check_projects(selections: &[Selection<'_>], root: &Path, missing: Vec<String>) -> Result<()> {
     let mut checks: Vec<Check> = Vec::new();
     for selection in selections {
         let Source::Project {
@@ -98,12 +105,14 @@ fn check_projects(selections: &[Selection<'_>], root: &Path) -> Result<()> {
         .iter()
         .filter(|check| pinned.insert((check.directory.clone(), check.toolchain)))
         .collect();
-    let problems: Vec<String> = pool::map(&pins, pool::threads(), |check| {
-        pin::pin_problem(check, root)
-    })
-    .into_iter()
-    .flatten()
-    .collect();
+    let mut problems = missing;
+    problems.extend(
+        pool::map(&pins, pool::threads(), |check| {
+            pin::pin_problem(check, root)
+        })
+        .into_iter()
+        .flatten(),
+    );
     if !problems.is_empty() {
         return Err(Fatal(problems));
     }

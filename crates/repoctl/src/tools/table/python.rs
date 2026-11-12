@@ -24,4 +24,5 @@ pub(super) const RUFF: Tool = Tool {
     ],
     extension: None,
     project_check: None,
+    setup: &[],
 };

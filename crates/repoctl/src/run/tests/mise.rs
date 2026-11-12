@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::run::mise::{ensure_available, install, prepare};
 use crate::select::Selection;
 use crate::tools::fixtures::BASE;
-use crate::tools::{Source, Tool};
+use crate::tools::{Setup, Source, Tool};
 
 const BUILT_IN: Tool = Tool {
     name: "inside",
@@ -118,5 +118,68 @@ fn a_project_tool_whose_version_command_fails_gives_the_install_hint() -> TestRe
     let text = project_problem(&BROKEN_VERSION, Some("1.7.1"))?;
     assert!(text.contains("`jq --no-such-flag` failed"), "{text}");
     assert!(text.contains("Pin jq in mise.toml."), "{text}");
+    Ok(())
+}
+
+const NEEDS_MODULES: Tool = Tool {
+    name: "needs-modules",
+    setup: &[Setup {
+        path: "node_modules",
+        hint: "Run the package install.",
+    }],
+    ..BUILT_IN
+};
+
+fn setup_problem(tools: &[&Tool], create: bool) -> Result<String, Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    if create {
+        std::fs::create_dir(dir.path().join("node_modules"))?;
+    }
+    let selections: Vec<Selection<'_>> = tools.iter().map(|tool| selection(tool)).collect();
+    let error = prepare(&selections, dir.path()).err();
+    Ok(error.map(|fatal| fatal.to_string()).unwrap_or_default())
+}
+
+#[test]
+fn a_missing_setup_path_gives_the_hint() -> TestResult {
+    let text = setup_problem(&[&NEEDS_MODULES], false)?;
+    assert!(text.contains("node_modules is missing in "), "{text}");
+    assert!(
+        text.contains("(needed by needs-modules). Run the package install."),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_setup_path_that_exists_passes() -> TestResult {
+    assert_eq!(setup_problem(&[&NEEDS_MODULES], true)?, "");
+    Ok(())
+}
+
+#[test]
+fn tools_that_need_the_same_setup_path_give_one_problem() -> TestResult {
+    let other = Tool {
+        name: "also",
+        ..NEEDS_MODULES
+    };
+    let text = setup_problem(&[&NEEDS_MODULES, &other], false)?;
+    assert_eq!(text.matches("node_modules is missing").count(), 1, "{text}");
+    assert!(text.contains("(needed by needs-modules, also)"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_missing_setup_path_and_a_missing_pin_are_reported_together() -> TestResult {
+    let tool = Tool {
+        name: "both",
+        setup: NEEDS_MODULES.setup,
+        ..JQ
+    };
+    let dir = tempfile::tempdir()?;
+    let error = prepare(&[selection(&tool)], dir.path()).err();
+    let text = error.map(|fatal| fatal.to_string()).unwrap_or_default();
+    assert!(text.contains("node_modules is missing"), "{text}");
+    assert!(text.contains("does not pin `jq`"), "{text}");
     Ok(())
 }
