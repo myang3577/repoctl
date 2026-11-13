@@ -117,11 +117,19 @@ leave formatting drift. Commit the generated files.
 The spelling checker and fixer both use `--force-exclude` so explicit file paths
 still respect the tool's binary exclusions. The fixer must not rewrite binary assets.
 
-Oxlint 1.93.0 has three unsafe test fixes even under ordinary `--fix`:
-`vitest/consistent-test-it`, `vitest/prefer-called-with`, and
-`vitest/prefer-strict-boolean-matchers`. repoctl omits those rules from the automatic fix
-pass only. The final check still enforces them and reports any findings. Fix those
-findings manually and run the affected tests. All three rules remain enabled in check mode.
+Oxlint 1.93.0 has unsafe fixes even under ordinary `--fix`. repoctl omits these six
+rules from the automatic fix pass only:
+
+- `vitest/consistent-test-it`: can leave missing test imports.
+- `vitest/prefer-called-with`: can change argument-bearing assertions.
+- `vitest/prefer-strict-boolean-matchers`: can change numeric truthiness assertions.
+- `vitest/prefer-mock-return-shorthand`: can snapshot mutable state and reuse a result.
+- `unicorn/prefer-dom-node-dataset`: can break `Element` types and change missing values.
+- `unicorn/no-useless-undefined`: can remove required argument positions.
+
+The final check still enforces all six rules and reports findings. Correct them manually
+without changing behavior, then run the affected tests and compiler checks. No lint rule
+is disabled in check mode. These safeguards do not establish that every other fix is safe.
 
 The shared lint policy supports both Node and browser code. It requires the `node:` import
 protocol but does not impose a browser-only ban on Node modules. Test setup uses hooks:
