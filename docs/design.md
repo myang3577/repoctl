@@ -626,13 +626,21 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 
 ### Automatic-fix safety
 
-Oxlint 1.93.0 classifies several behavior-changing test fixes as ordinary fixes, not
-suggestions or dangerous fixes. The fix command omits only
-`vitest/consistent-test-it`, `vitest/prefer-called-with`, and
-`vitest/prefer-strict-boolean-matchers` through CLI `--allow` arguments. These arguments
-are not used by the check command. The generated lint configuration is unchanged, and
-the final check reports these rules so the developer must make a deliberate correction.
-Regression tests preserve test imports and matcher semantics and execute the tests.
+Oxlint 1.93.0 classifies several behavior-changing or type-breaking fixes as ordinary
+fixes, not suggestions or dangerous fixes. The fix command omits six rules through CLI
+`--allow` arguments: `vitest/consistent-test-it`, `vitest/prefer-called-with`,
+`vitest/prefer-strict-boolean-matchers`, `vitest/prefer-mock-return-shorthand`,
+`unicorn/prefer-dom-node-dataset`, and `unicorn/no-useless-undefined`.
+These arguments are not used by the check command. The generated lint configuration
+is unchanged, and the final check still reports every rule. Other fixes still need review.
+
+The last three fixes can snapshot a dynamic mock and reuse its result, replace an
+`Element.getAttribute` read with an invalid `dataset` access that changes missing-value
+semantics, or remove a required argument whose type includes `undefined`. A numeric
+conversion of a missing attribute must not change from zero to `NaN`.
+Regression tests preserve imports, matcher meaning, dynamic reads, fresh mock results,
+and required arguments. They compile authored TypeScript, execute all five Vitest cases
+before and after fixing, and verify repeated fixes leave both source files unchanged.
 
 Fixers remain sequential. After the initial fix pass, repoctl reruns tools assigned to
 formatting in the language table, in their original table order. This final formatting

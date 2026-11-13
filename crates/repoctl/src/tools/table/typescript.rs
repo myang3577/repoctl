@@ -53,13 +53,19 @@ pub(super) const OXLINT: Tool = Tool {
         "--deny-warnings",
         "--report-unused-disable-directives-severity=error",
         "--fix",
-        // These upstream fixes can change test behavior or leave missing imports.
+        // These upstream fixes can change behavior, typed API calls, or test imports.
         "--allow",
         "vitest/consistent-test-it",
         "--allow",
         "vitest/prefer-called-with",
         "--allow",
         "vitest/prefer-strict-boolean-matchers",
+        "--allow",
+        "vitest/prefer-mock-return-shorthand",
+        "--allow",
+        "unicorn/prefer-dom-node-dataset",
+        "--allow",
+        "unicorn/no-useless-undefined",
         CONFIG,
     ]),
     config: Some(Config {
