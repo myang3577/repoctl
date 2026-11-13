@@ -22,6 +22,7 @@ const TOOL: Tool = Tool {
         "top.inner.value",
         "line-length",
         "lint",
+        "lint.extra",
     ],
     ..BASE
 };
@@ -44,11 +45,15 @@ fn rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
 }
 
 fn render(rules: Vec<Rule>) -> Result<String, String> {
+    render_for(TOOL, rules)
+}
+
+fn render_for(tool: Tool, rules: Vec<Rule>) -> Result<String, String> {
     let exceptions = Exceptions {
         rules,
         ..Exceptions::default()
     };
-    let mut rendered = render_all(&[TOOL], &exceptions).map_err(|e| e.to_string())?;
+    let mut rendered = render_all(&[tool], &exceptions).map_err(|e| e.to_string())?;
     rendered
         .remove("demo")
         .ok_or_else(|| "no content".to_owned())
@@ -75,6 +80,23 @@ fn a_rule_adds_a_table_and_keeps_the_comments() -> TestResult {
         Some("No")
     );
     assert_eq!(parsed["lint"]["select"].as_array().map(Vec::len), Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_rule_can_extend_an_existing_table_without_repeating_its_header() -> TestResult {
+    for content in [EMBEDDED, "[lint]\n# Why: a comment.\nselect = [\"ALL\"]\n"] {
+        let tool = Tool {
+            config: Some(config(content)),
+            ..TOOL
+        };
+        let text = render_for(tool, vec![rule("lint.extra", "[\"one\"]")?])?;
+        let parsed: Table = text.parse()?;
+        assert_eq!(parsed["lint"]["extra"].as_array().map(Vec::len), Some(1));
+        assert_eq!(parsed["lint"]["select"].as_array().map(Vec::len), Some(1));
+        assert_eq!(text.matches("[lint]\n").count(), 1, "{text}");
+        assert!(text.contains("# Why: a comment.\n"), "{text}");
+    }
     Ok(())
 }
 
@@ -145,26 +167,27 @@ fn a_new_table_path_is_created() -> TestResult {
 }
 
 #[test]
-fn a_table_that_the_embedded_config_has_is_an_error() -> TestResult {
-    let error = render(vec![rule("lint.new", "1")?]).err();
-    assert!(error.is_some_and(|text| text.contains("do not fit")));
+fn new_keys_in_existing_tables_preserve_original_values() -> TestResult {
+    let text = render(vec![rule("lint.new", "1")?])?;
+    let parsed: Table = text.parse()?;
+    assert_eq!(parsed["lint"]["new"].as_integer(), Some(1));
+    assert_eq!(parsed["lint"]["select"][0].as_str(), Some("ALL"));
     Ok(())
 }
 
 #[test]
-fn a_header_that_the_embedded_config_has_is_an_error() -> TestResult {
+fn existing_nested_headers_can_be_extended_without_overwriting_values() -> TestResult {
     let tool = Tool {
         config: Some(config(
             "# repoctl generates this file.\n[lint.banned]\nx = 1\n",
         )),
         ..TOOL
     };
-    let exceptions = Exceptions {
-        rules: vec![rule("lint.banned.y", "1")?],
-        ..Exceptions::default()
-    };
-    let error = render_all(&[tool], &exceptions).err();
-    assert!(error.is_some_and(|fatal| fatal.to_string().contains("do not fit")));
+    let text = render_for(tool, vec![rule("lint.banned.y", "1")?])?;
+    let parsed: Table = text.parse()?;
+    assert_eq!(parsed["lint"]["banned"]["x"].as_integer(), Some(1));
+    assert_eq!(parsed["lint"]["banned"]["y"].as_integer(), Some(1));
+    assert_eq!(text.matches("[lint.banned]\n").count(), 1, "{text}");
     Ok(())
 }
 

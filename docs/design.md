@@ -701,16 +701,17 @@ Rules for each kind:
   exception must be removed. A `Directory` tool has no file list, so a `skip` for it also
   stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
-  list has keys that make the tool stricter, plus the explicit Knip entrypoint and
-  external-command declarations below. repoctl adds the value at the dotted
+  list has keys that make the tool stricter, plus explicit Knip declarations and known
+  Git source declarations below. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
   not in the list, or that the embedded config of repoctl already has, stops repoctl
   with exit status 2. Several entries for the same key are merged in file order: arrays
   are joined, tables are joined, and any other value or any inner key can be set only one
   time. Entries for the same key with different types are an error. The generated file
   keeps the embedded content and its comments. repoctl adds a top-level key, such as the
-  Clippy key `disallowed-types`, before the first table, and other keys as new tables at
-  the end. The Clippy keys are `disallowed-types`, `disallowed-methods`, and
+  Clippy key `disallowed-types`, before the first table. New keys of existing tables go
+  below their header; other tables go at the end. Original keys cannot be replaced.
+  The Clippy keys are `disallowed-types`, `disallowed-methods`, and
   `disallowed-macros`.
 - **JSON configs:** the embedded config of oxlint is JSON with whole-line `//` comments. The
   keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
@@ -727,6 +728,15 @@ Rules for each kind:
   require arrays of non-empty strings and a reason, and each key can be set once.
   Entrypoint globs and binary-name patterns are not accepted. Ordinary unused files
   must not be declared as entrypoints. Knip's default entry-export policy is unchanged.
+- **Git sources:** cargo-deny's `sources.allow-git` declares known repository URLs
+  with a reason. `unknown-git` and `unknown-registry` stay `deny`; the baseline also
+  requires a `rev` specifier. None of those requirements can be changed through
+  exceptions. Cargo-deny matches normalized host/path, not scheme, port, or commit,
+  and `rev` checks specifier kind rather than hash length. The allowance is not
+  approval of other revisions. Cargo.toml and Cargo.lock must pin reviewed full
+  commits. The current parser allowance records why the fork is needed and when
+  to remove it. Real-tool regressions reject unregistered repositories and missing,
+  branch, or tag specifiers even for a registered repository.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a

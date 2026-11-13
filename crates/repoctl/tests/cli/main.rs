@@ -11,5 +11,6 @@ mod markdown;
 mod policy;
 mod python;
 mod rust;
+mod sources;
 mod typescript;
 mod uncovered;

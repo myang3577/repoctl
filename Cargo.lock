@@ -484,8 +484,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-typescript"
 version = "0.23.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+source = "git+https://github.com/donaldwasserman/tree-sitter-typescript?rev=2890bf7fc3e276a94a89580c190e31edfb0e50cc#2890bf7fc3e276a94a89580c190e31edfb0e50cc"
 dependencies = [
  "cc",
  "tree-sitter-language",
