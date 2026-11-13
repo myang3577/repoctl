@@ -611,7 +611,21 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **markdownlint-cli2:** the tool cannot stop its search for config files. With a
   literal path argument, a config file in a subdirectory and a config file above the
   repository did not change the result in the tests of 2026-11-12. The check for other
-  config files still reports the files in the repository.
+  config files still reports the files in the repository. MD025 and MD041 recognize
+  only a column-zero YAML `title` key as the document title; nested keys must not
+  suppress a missing heading or cause a false duplicate-title diagnostic.
+- **oxlint:** the universal baseline supports Node and browser source. It disables
+  `import/no-nodejs-modules`, which is a browser-only policy, but keeps
+  `unicorn/prefer-node-protocol`. Runtime-specific import boundaries belong to the
+  project. `vitest/no-hooks` conflicts with hook-based setup and cleanup, so it is
+  disabled. `vitest/require-hook` is enabled only for `.test` and `.spec` files across
+  all eight supported extensions. TypeScript and JSX filenames accept PascalCase
+  or kebab-case for modules, components, and routes. Other JavaScript filenames
+  retain kebab-case enforcement. Mixed separators still fail.
+- **vulture:** `@pytest.fixture` dynamically registers a function with pytest. The
+  baseline ignores only that decorator when deciding whether a function is unused.
+  It still reports unused local variables in fixture bodies and unused ordinary
+  functions; confidence stays at 60 and test files remain in the inventory.
 - **oxfmt:** `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
   `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
   check this file.

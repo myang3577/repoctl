@@ -8,6 +8,7 @@ mod go;
 mod hook;
 mod knip;
 mod markdown;
+mod policy;
 mod python;
 mod rust;
 mod typescript;

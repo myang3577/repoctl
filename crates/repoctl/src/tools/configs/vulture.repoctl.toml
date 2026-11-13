@@ -1,3 +1,5 @@
 # repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
 [tool.vulture]
 min_confidence = 60
+# pytest registers fixtures through decorators, not direct calls.
+ignore_decorators = ["@pytest.fixture"]

@@ -19,6 +19,11 @@
     "vitest/prefer-expect-assertions": "off",
     "vitest/no-importing-vitest-globals": "off",
     "vitest/prefer-importing-vitest-globals": "error",
+    // Hooks own setup and cleanup. no-hooks contradicts require-hook.
+    "vitest/no-hooks": "off",
+    "vitest/require-hook": "off",
+    // This baseline covers Node and browser code. Keep node: protocol enforcement.
+    "import/no-nodejs-modules": "off",
 
     // Selected rules from the restriction category, which has conflicting rules.
     "eslint/default-case": "error",
@@ -78,12 +83,18 @@
   "overrides": [
     {
       // require-hook treats every top-level call as test setup. Apply it to tests only.
-      "files": ["**/*.ts"],
-      "rules": { "vitest/require-hook": "off" }
+      "files": [
+        "**/*.test.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+        "**/*.spec.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+      ],
+      "rules": { "vitest/require-hook": "error" }
     },
     {
-      "files": ["**/*.test.ts"],
-      "rules": { "vitest/require-hook": "error" }
+      // TypeScript modules and JSX components use PascalCase; routes use kebab-case.
+      "files": ["**/*.ts", "**/*.mts", "**/*.cts", "**/*.jsx", "**/*.tsx"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "cases": { "pascalCase": true, "kebabCase": true } }]
+      }
     },
     {
       // Tool config files must use a default export.

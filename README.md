@@ -121,7 +121,18 @@ Oxlint 1.93.0 has three unsafe test fixes even under ordinary `--fix`:
 `vitest/consistent-test-it`, `vitest/prefer-called-with`, and
 `vitest/prefer-strict-boolean-matchers`. repoctl omits those rules from the automatic fix
 pass only. The final check still enforces them and reports any findings. Fix those
-findings manually and run the affected tests; no lint rule is disabled in check mode.
+findings manually and run the affected tests. All three rules remain enabled in check mode.
+
+The shared lint policy supports both Node and browser code. It requires the `node:` import
+protocol but does not impose a browser-only ban on Node modules. Test setup uses hooks:
+`vitest/no-hooks` is off, and `vitest/require-hook` applies only to `.test` and `.spec`
+files in all supported JavaScript and TypeScript extensions. TypeScript and JSX filenames
+accept PascalCase or kebab-case; other JavaScript filenames retain kebab-case enforcement.
+
+Markdown heading checks recognize only a top-level YAML `title` as a document title.
+A nested key such as `typography.title` does not replace the heading. Vulture recognizes
+`@pytest.fixture` as a dynamic entrypoint; unused locals inside fixtures and unrelated
+unused functions remain checked.
 
 In this repository, run `cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
 

@@ -2,6 +2,9 @@
 {
   "config": {
     "default": true,
+    // Only a top-level YAML title can replace the document heading.
+    "single-title": { "front_matter_title": "^title\\s*[:=]" },
+    "first-line-heading": { "front_matter_title": "^title\\s*[:=]" },
     "line-length": { "line_length": 100, "tables": false, "code_blocks": false }
   }
 }
