@@ -53,6 +53,33 @@
     "oxc/no-const-enum": "error",
     "promise/catch-or-return": "error",
     "promise/spec-only": "error",
+    // DOM APIs require writable handles. React owns render-object internals.
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "allow": [
+          {
+            "from": "lib",
+            "name": [
+              "CanvasRenderingContext2D",
+              "Element",
+              "EventTarget",
+              "HTMLButtonElement",
+              "HTMLCanvasElement",
+              "HTMLDivElement",
+              "HTMLElement",
+              "HTMLInputElement",
+              "HTMLTableElement"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "react",
+            "name": ["Element", "ReactElement", "ReactNode", "ReactPortal"]
+          }
+        ]
+      }
+    ],
     "typescript/explicit-function-return-type": "error",
     "typescript/explicit-module-boundary-types": "error",
     "typescript/no-dynamic-delete": "error",

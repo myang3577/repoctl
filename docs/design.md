@@ -640,6 +640,21 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
 
+### Readonly framework inputs
+
+`typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
+contains nine TypeScript DOM/canvas declarations and four React render declarations.
+The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json`.
+The entries match TypeScript library types or the `react` package, so local types with
+the same names do not get an unrestricted name exception.
+
+DOM handles support imperative writes and APIs such as `ResizeObserver.observe` require
+real elements. React render values pass through consumers without exposing application
+ownership of their internals. These framework types have this explicit exception;
+application DTOs, arrays, maps, sets, refs, events, CSS properties, and other types retain
+their checks. Constructor properties and inferred parameters remain checked, and mutable
+methods keep their existing treatment. Project exceptions cannot replace this rule.
+
 ### Automatic-fix safety
 
 Oxlint 1.93.0 classifies several behavior-changing or type-breaking fixes as ordinary
