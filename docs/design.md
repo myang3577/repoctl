@@ -655,6 +655,14 @@ application DTOs, arrays, maps, sets, refs, events, CSS properties, and other ty
 their checks. Constructor properties and inferred parameters remain checked, and mutable
 methods keep their existing treatment. Project exceptions cannot replace this rule.
 
+### Type-only imports
+
+`import/consistent-type-specifier-style` requires a separate `import type` statement,
+and `eslint/no-duplicate-imports` rejects a second import from one module. The shared
+config sets `allowSeparateTypeImports` so that one value import and one type-only import
+from the same module can exist together. Both rules stay at error level. Duplicate value
+imports, duplicate type-only imports, and inline `type` specifiers still fail.
+
 ### Automatic-fix safety
 
 Oxlint 1.93.0 classifies several behavior-changing or type-breaking fixes as ordinary

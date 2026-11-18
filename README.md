@@ -144,6 +144,10 @@ an unrestricted name match. Application records, arrays, maps, sets, refs, event
 CSS property inputs retain their readonly checks. This shared policy is not a project
 rule override.
 
+Type-only imports use a separate `import type` statement. `eslint/no-duplicate-imports`
+allows one value import and one type-only import from the same module. Duplicate value
+imports and duplicate type-only imports from one module still fail.
+
 Markdown heading checks recognize only a top-level YAML `title` as a document title.
 A nested key such as `typography.title` does not replace the heading. Vulture recognizes
 `@pytest.fixture` as a dynamic entrypoint; unused locals inside fixtures and unrelated

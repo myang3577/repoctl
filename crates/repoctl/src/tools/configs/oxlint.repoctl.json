@@ -14,6 +14,8 @@
     "import/no-named-export": "off",
     "import/prefer-default-export": "off",
     "eslint/func-style": ["error", "declaration"],
+    // consistent-type-specifier-style requires a separate `import type`.
+    "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     // structlint limits function length, and a describe block is one function.
     "vitest/require-top-level-describe": "off",
     "vitest/prefer-expect-assertions": "off",
