@@ -63,7 +63,7 @@ pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<Str
         *count += 1;
         entries.insert(name.to_owned(), value);
     }
-    add_overrides(tool, &scoped, &mut lines, &mut expected)?;
+    add_overrides(tool, &global, &scoped, &mut lines, &mut expected)?;
     let text = lines.join("\n") + "\n";
     match parse(&text) {
         Ok(parsed) if parsed == expected => Ok(text),
@@ -76,6 +76,7 @@ pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<Str
 /// have its closing `]` on a line of its own, with the indent of the `"overrides": [` line.
 fn add_overrides(
     tool: &str,
+    global: &[&Rule],
     rules: &[&Rule],
     lines: &mut Vec<String>,
     expected: &mut Value,
@@ -130,8 +131,14 @@ fn add_overrides(
                 rule.key
             )));
         }
-        let value = serde_json::to_value(&rule.value)
+        let mut value = serde_json::to_value(&rule.value)
             .map_err(|error| invalid(format!("`{}`: {error}", rule.key)))?;
+        // An override replaces the options of a rule, so it must hold the global ones too.
+        if let Some(base) = global.iter().find(|other| other.key == rule.key) {
+            let base = serde_json::to_value(&base.value)
+                .map_err(|error| invalid(format!("`{}`: {error}", rule.key)))?;
+            value = combine(name, &base, &value).map_err(invalid)?;
+        }
         let entry = serde_json::json!({ "files": rule.files, "rules": { name: value } });
         new_lines.push(format!("{}{entry},", " ".repeat(indent + 2)));
         overrides.push(entry);
@@ -141,6 +148,64 @@ fn add_overrides(
     }
     lines.splice(end..end, new_lines);
     Ok(())
+}
+
+/// Gives the setting of a restriction rule for some files: the global setting and the
+/// setting for the files together. The severity is the one of `scoped`.
+///
+/// - `eslint/no-restricted-imports`: the `paths` and `patterns` arrays are joined, global
+///   first.
+/// - `eslint/no-restricted-globals`: the lists are joined, global first.
+/// - `typescript/no-restricted-types`: the `types` maps are joined. `scoped` wins for a type.
+///
+/// The other options of an object are the options of `scoped`.
+fn combine(rule: &str, global: &Value, scoped: &Value) -> std::result::Result<Value, String> {
+    let (global, scoped) = (setting(rule, global)?, setting(rule, scoped)?);
+    let mut merged = vec![scoped[0].clone()];
+    if rule == "eslint/no-restricted-globals" {
+        merged.extend(global[1..].iter().chain(&scoped[1..]).cloned());
+        return Ok(Value::Array(merged));
+    }
+    let (Some(global_options), Some(scoped_options)) = (global.get(1), scoped.get(1)) else {
+        merged.extend(global.get(1).or(scoped.get(1)).cloned());
+        return Ok(Value::Array(merged));
+    };
+    let (Some(global_options), Some(scoped_options)) =
+        (global_options.as_object(), scoped_options.as_object())
+    else {
+        return Err(format!("the options of `{rule}` must be an object"));
+    };
+    let mut options = scoped_options.clone();
+    for (name, base) in global_options {
+        let Some(own) = scoped_options.get(name) else {
+            options.insert(name.clone(), base.clone());
+            continue;
+        };
+        match (base, own) {
+            (Value::Array(base), Value::Array(own)) if name != "types" => {
+                options.insert(name.clone(), base.iter().chain(own).cloned().collect());
+            }
+            (Value::Object(base), Value::Object(own)) if name == "types" => {
+                let mut types = base.clone();
+                types.extend(own.clone());
+                options.insert(name.clone(), Value::Object(types));
+            }
+            _ => {}
+        }
+    }
+    merged.push(Value::Object(options));
+    Ok(Value::Array(merged))
+}
+
+/// The setting as an array that starts with the severity.
+fn setting(rule: &str, value: &Value) -> std::result::Result<Vec<Value>, String> {
+    match value {
+        Value::Array(items) if !items.is_empty() => Ok(items.clone()),
+        Value::String(_) | Value::Number(_) => Ok(vec![value.clone()]),
+        _ => Err(format!(
+            "the value for `{rule}` must be a severity or an array"
+        )),
+    }
 }
 
 /// Parses JSON that has comments only in whole lines.

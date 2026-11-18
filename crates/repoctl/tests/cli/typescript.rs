@@ -280,14 +280,30 @@ const USES_THING: &str = "import { thing } from \"../features/x/thing\";\n\nexpo
                           string {\n  return thing();\n}\n";
 const USES_SHARED: &str = "import { shared } from \"../shared/util\";\n\nexport function use(): \
                            string {\n  return shared();\n}\n";
-const BOUNDARY: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \"rules.eslint/no-restricted-imports\"\n\
+const GLOBAL_RESTRICTION: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \
+                                  \"rules.eslint/no-restricted-imports\"\nreason = \"No legacy \
+                                  code\"\nvalue = [\"error\", { patterns = [{ group = \
+                                  [\"**/legacy/**\"] }] }]\n\n";
+const BOUNDARY_ENTRY: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \"rules.eslint/no-restricted-imports\"\n\
                         files = [\"src/components/**\"]\nreason = \"Components must not import \
                         features\"\nvalue = [\"error\", { patterns = [{ group = [\"**/features/**\"], \
                         message = \"A component must not import a feature.\" }] }]\n";
 
+fn boundary() -> String {
+    format!("{GLOBAL_RESTRICTION}{BOUNDARY_ENTRY}")
+}
+
+fn assert_passes(dir: &tempfile::TempDir) -> TestResult {
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxlint: passed\n"), "{out}");
+    Ok(())
+}
+
 fn boundary_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     settled(&[
-        ("repoctl.toml", BOUNDARY),
+        ("repoctl.toml", &boundary()),
+        ("src/legacy/old.ts", "export const old = \"z\";\n"),
         ("src/features/x/thing.ts", THING),
         (
             "src/shared/util.ts",
@@ -302,13 +318,21 @@ fn boundary_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
 #[test]
 fn a_rule_with_files_fails_an_import_that_crosses_the_boundary() -> TestResult {
     let dir = boundary_project()?;
-    write(dir.path(), &[("src/components/card.ts", USES_THING)])?;
+    let both = "import { old } from \"../legacy/old\";\nimport { thing } from \
+                \"../features/x/thing\";\n\nexport function use(): string[] {\n  return [old, \
+                thing()];\n}\n";
+    write(dir.path(), &[("src/components/card.ts", both)])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(
         out.contains(
-            "src/components/card.ts:1:1: '../features/x/thing' import is restricted from being used by a pattern."
+            "src/components/card.ts:2:1: '../features/x/thing' import is restricted from being used by a pattern."
         ),
+        "{out}"
+    );
+    // The global restriction also applies to the files of the override.
+    assert!(
+        out.contains("src/components/card.ts:1:1: '../legacy/old' import is restricted"),
         "{out}"
     );
     // The allowed import in the same folder and the same import outside the folder pass.
@@ -320,15 +344,12 @@ fn a_rule_with_files_fails_an_import_that_crosses_the_boundary() -> TestResult {
 #[test]
 fn a_rule_with_files_passes_an_allowed_import() -> TestResult {
     let dir = boundary_project()?;
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("oxlint: passed\n"), "{out}");
-    Ok(())
+    assert_passes(&dir)
 }
 
 #[test]
 fn a_rule_with_files_that_match_no_file_stops_the_run() -> TestResult {
-    let dir = repository(&[("repoctl.toml", BOUNDARY), ("a.ts", CLEAN)])?;
+    let dir = repository(&[("repoctl.toml", &boundary()), ("a.ts", CLEAN)])?;
     let text = check_cannot_run(dir.path())?;
     assert!(
         text.contains("the glob `src/components/**` matches no file"),
@@ -376,5 +397,37 @@ fn the_jsx_a11y_and_react_perf_plugins_run() -> TestResult {
         out.contains("JSX attribute values should not contain objects created in the same scope."),
         "{out}"
     );
+    Ok(())
+}
+
+fn greeting_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    settled(&[(
+        "src/greeting.tsx",
+        "import type { ReactElement } from \"react\";\n\nexport function Greeting(): ReactElement {\n  \
+         return <p>Hello</p>;\n}\n",
+    )])
+}
+
+#[test]
+fn a_clean_tsx_component_without_a_react_import_passes() -> TestResult {
+    let dir = greeting_project()?;
+    assert_passes(&dir)
+}
+
+#[test]
+fn spreading_props_is_fine_on_a_dom_element_and_fails_on_a_component() -> TestResult {
+    let dir = greeting_project()?;
+    let page = "import type { ComponentProps, ReactElement } from \"react\";\n\nimport { Greeting } \
+                from \"./greeting\";\n\nexport function Page(props: ComponentProps<\"input\">): \
+                ReactElement {\n  return (\n    <div>\n      <input {...props} />\n      <Greeting \
+                {...props} />\n    </div>\n  );\n}\n";
+    write(dir.path(), &[("src/page.tsx", page)])?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("src/page.tsx:9:17: Prop spreading is forbidden"),
+        "{out}"
+    );
+    assert!(!out.contains("src/page.tsx:8:"), "{out}");
     Ok(())
 }

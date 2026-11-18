@@ -91,16 +91,20 @@ value = [
 reason = "Components must not depend on features"
 ```
 
-An override replaces the options of a rule for the files that it matches. Thus the value of an
-entry with `files` must also contain the options of the global entry for the same key, and
-the last matching entry wins when the `files` of two entries overlap. oxlint has no
+An override replaces the options of a rule for the files that it matches, so repoctl merges
+the global entry for the same key into each override. For `no-restricted-imports`, the `paths`
+and `patterns` arrays are joined, global first. For `no-restricted-globals`, the lists are
+joined. For `no-restricted-types`, the `types` maps are joined, and the entry with `files`
+wins for the same type name. The severity is the one of the entry with `files`. When the
+`files` of two entries overlap, the last entry wins. oxlint has no
 `import/no-restricted-paths`, so `no-restricted-imports` with `patterns` checks the text of the
 import path (`**/features/**` matches `../features/x/Thing`), not the resolved path.
 
 The shared oxlint config has the plugins `react`, `jsx-a11y`, and `react-perf`. All of their
 rules in the categories that repoctl enables are on, and so are some selected rules of the
-restriction category. The config does not turn off a React rule. `react/react-in-jsx-scope`
-is on, so a file that uses JSX needs `import React`.
+restriction category. The config turns off `react/react-in-jsx-scope` (the automatic JSX
+runtime needs no import), `react/hooks`, and `react/exhaustive-effect-dependencies` (they
+duplicate `react/rules-of-hooks` and `react/exhaustive-deps`).
 
 A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
 `rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.

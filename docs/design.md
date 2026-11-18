@@ -862,10 +862,14 @@ oxlint 1.93.0 and checked with probe files. The reasons for the plugins:
   the accessibility checks, and the render checks from the same tool, with no other linter.
 - The shared config is the same in each project, as for all other tools.
 
-repoctl does not turn off a rule of these plugins. A rule that is wrong for a project is a
-decision for the maintainers of the shared config.
+The config turns off only three rules by name: `react/react-in-jsx-scope`, which is obsolete
+with the automatic JSX runtime, and `react/hooks` and `react/exhaustive-effect-dependencies`,
+which report the same faults as `react/rules-of-hooks` and `react/exhaustive-deps`, so each
+fault gave two errors. Two rules have options: `react/jsx-props-no-spreading` with
+`html: "ignore"` (spreading onto a DOM element is allowed, onto a component it fails), and
+`react/jsx-max-depth` with `max: 5` (the default of 2 is too low for a real page).
 
-Active through the categories (`react`, 66 rules): `capitalized-calls`,
+Active through the categories, before the changes below (`react`, 66 rules): `capitalized-calls`,
 `checked-requires-onchange-or-readonly`, `display-name`, `error-boundaries`, `exhaustive-deps`,
 `exhaustive-effect-dependencies`, `forward-ref-uses-ref`, `function-component-definition`,
 `globals`, `hook-use-state`, `hooks`, `iframe-missing-sandbox`, `immutability`,
@@ -903,6 +907,9 @@ Active through the categories (`react-perf`, 4 rules): `jsx-no-jsx-as-prop`,
 Enabled by name, from the `restriction` category, which is off:
 
 - `react/no-multi-comp`: one component for each file.
+- `react/only-export-components`: Vite fast refresh needs a file that exports components
+  only. It has the strict default (no `allowConstantExport`). It does not contradict an
+  enabled rule.
 - `react/jsx-filename-extension` with `.tsx` and `.jsx`: JSX only in these files. The
   default of the rule is `.jsx` only, which rejects each `.tsx` file.
 - `react/button-has-type`: a button without a type submits a form.
@@ -918,25 +925,24 @@ Left off:
 - `react/forbid-component-props`, `react/forbid-dom-props`, and `react/forbid-elements`:
   they do nothing without a list that is specific to a project.
 - `react/jsx-no-literals`: it flags each text in JSX. It is only for projects with i18n.
-- `react/only-export-components`: it is for Vite fast refresh only, and it flags
-  `export const` in a component file.
 - `react/invariant`, `react/syntax`, `react/todo`, and `react/unsupported-syntax`: these
   report the diagnostics of the React Compiler. For example `todo` flags a getter in an
   object literal, which is valid code.
 - `react/require-render-return`: nursery rule for class components.
 
-Known conflict: `react/react-in-jsx-scope` is on, and it is obsolete with the automatic
-JSX runtime. The decision is open.
-
 #### Per-path rules
 
 A `rules` entry of oxlint with `files` makes an entry in `overrides`. It goes after the
 overrides of repoctl, because the last matching override wins. An override replaces the
-options of a rule, so a value with `files` must contain the options of the global entry for
-the same key. repoctl does not merge them: a merge needs the shape of each rule option, and
-the plain rule is simple to read. Two entries with the same key and the same `files` are an
-error. A `files` glob that matches no tracked file is an error, as for `skip`. `files` is
-allowed only for tools with a JSON config.
+options of a rule. Thus repoctl merges the global entry for the same key into each override,
+so no global restriction is lost on the scoped files. For `no-restricted-imports`, the `paths`
+and `patterns` arrays are joined, global first. For `no-restricted-globals`, the lists are
+joined, global first. For `no-restricted-types`, the `types` maps are joined, and the entry
+with `files` wins for the same type name. The severity and the other options are those of
+the entry with `files`. Options that are not an object cannot be merged and are an error.
+When the `files` of two different entries overlap, the last entry wins. Two entries with the
+same key and the same `files` are an error. A `files` glob that matches no tracked file is an
+error, as for `skip`. `files` is allowed only for tools with a JSON config.
 
 An import boundary uses `eslint/no-restricted-imports` with `patterns`, not resolved-path
 zones. oxlint 1.93.0 has no `import/no-restricted-paths`. A pattern group such as
