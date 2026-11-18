@@ -96,3 +96,170 @@ fn a_key_without_an_object_or_with_an_unknown_object_is_an_error() -> TestResult
     assert!(text.contains("no object `settings`"), "{text}");
     Ok(())
 }
+
+fn scoped(key: &str, value: &str, files: &[&str]) -> Result<Rule, Box<dyn std::error::Error>> {
+    let mut rule = rule(key, value)?;
+    rule.files = Some(files.iter().map(|glob| (*glob).to_owned()).collect());
+    Ok(rule)
+}
+
+const RESTRICT: &str = "eslint/no-restricted-imports";
+
+#[test]
+fn a_rule_with_files_is_a_last_override_and_the_comments_stay() -> TestResult {
+    let text = render(vec![
+        scoped(
+            &format!("rules.{RESTRICT}"),
+            "[\"error\", { patterns = [{ group = [\"**/features/**\"] }] }]",
+            &["src/components/**"],
+        )?,
+        scoped(
+            &format!("rules.{RESTRICT}"),
+            "\"error\"",
+            &["src/lib/**", "src/util/**"],
+        )?,
+    ])?;
+    assert!(
+        text.contains("// Tool config files must use a default export."),
+        "{text}"
+    );
+    let parsed = parse(&text)?;
+    let embedded = parse(embedded())?;
+    let overrides = parsed["overrides"].as_array().ok_or("no overrides")?;
+    let before = embedded["overrides"]
+        .as_array()
+        .ok_or("no overrides")?
+        .len();
+    assert_eq!(overrides.len(), before + 2);
+    assert_eq!(
+        overrides[..before],
+        embedded["overrides"].as_array().ok_or("none")?[..]
+    );
+    assert_eq!(overrides[before]["files"][0], "src/components/**");
+    assert_eq!(
+        overrides[before]["rules"][RESTRICT][1]["patterns"][0]["group"][0],
+        "**/features/**"
+    );
+    assert_eq!(overrides[before + 1]["files"][1], "src/util/**");
+    assert_eq!(parsed["rules"], embedded["rules"]);
+    Ok(())
+}
+
+/// The override that the entries give for `key`, with one global entry and one with files.
+fn merged(
+    key: &str,
+    global: &str,
+    scoped: &str,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let path = format!("rules.{key}");
+    let text = render(vec![rule(&path, global)?, scoped_rule(&path, scoped)?])?;
+    let parsed = parse(&text)?;
+    assert_eq!(parsed["rules"][key], rule_json(global)?);
+    let last = parsed["overrides"]
+        .as_array()
+        .and_then(|all| all.last())
+        .ok_or("none")?;
+    Ok(last["rules"][key].clone())
+}
+
+fn scoped_rule(key: &str, value: &str) -> Result<Rule, Box<dyn std::error::Error>> {
+    scoped(key, value, &["src/**"])
+}
+
+fn rule_json(value: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    Ok(serde_json::to_value(rule("rules.x", value)?.value)?)
+}
+
+#[test]
+fn the_override_has_the_paths_and_patterns_of_the_global_entry_first() -> TestResult {
+    let result = merged(
+        RESTRICT,
+        "[\"error\", { paths = [{ name = \"a\" }], patterns = [\"**/old/**\"] }]",
+        "[\"warn\", { paths = [{ name = \"b\" }], patterns = [{ group = [\"**/features/**\"] }] }]",
+    )?;
+    assert_eq!(result[0], "warn");
+    assert_eq!(
+        result[1]["paths"],
+        serde_json::json!([{ "name": "a" }, { "name": "b" }])
+    );
+    assert_eq!(
+        result[1]["patterns"],
+        serde_json::json!(["**/old/**", { "group": ["**/features/**"] }])
+    );
+    Ok(())
+}
+
+#[test]
+fn the_override_keeps_the_options_that_only_one_entry_has() -> TestResult {
+    let result = merged(
+        RESTRICT,
+        "[\"error\", { paths = [{ name = \"a\" }] }]",
+        "[\"error\", { patterns = [\"x\"] }]",
+    )?;
+    assert_eq!(result[1]["paths"], serde_json::json!([{ "name": "a" }]));
+    assert_eq!(result[1]["patterns"], serde_json::json!(["x"]));
+    let result = merged(RESTRICT, "[\"error\", { paths = [\"a\"] }]", "\"warn\"")?;
+    assert_eq!(result, serde_json::json!(["warn", { "paths": ["a"] }]));
+    Ok(())
+}
+
+#[test]
+fn the_override_has_the_globals_of_the_global_entry_first() -> TestResult {
+    let result = merged(
+        "eslint/no-restricted-globals",
+        "[\"error\", \"event\", { name = \"self\" }]",
+        "[\"warn\", \"window\"]",
+    )?;
+    assert_eq!(
+        result,
+        serde_json::json!(["warn", "event", { "name": "self" }, "window"])
+    );
+    Ok(())
+}
+
+#[test]
+fn the_override_has_the_types_of_both_entries_and_the_types_of_the_files_win() -> TestResult {
+    let result = merged(
+        "typescript/no-restricted-types",
+        "[\"error\", { types = { A = \"global\", B = \"global\" } }]",
+        "[\"warn\", { types = { B = \"scoped\", C = \"scoped\" } }]",
+    )?;
+    assert_eq!(result[0], "warn");
+    assert_eq!(
+        result[1]["types"],
+        serde_json::json!({ "A": "global", "B": "scoped", "C": "scoped" })
+    );
+    Ok(())
+}
+
+#[test]
+fn options_that_are_not_an_object_cannot_be_merged() -> TestResult {
+    let key = format!("rules.{RESTRICT}");
+    let text = problem(vec![
+        rule(&key, "[\"error\", 1]")?,
+        scoped_rule(&key, "[\"error\", 2]")?,
+    ]);
+    assert!(text.contains("must be an object"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn two_entries_with_the_same_key_and_files_are_an_error() -> TestResult {
+    let key = format!("rules.{RESTRICT}");
+    let text = problem(vec![
+        scoped(&key, "\"error\"", &["src/**"])?,
+        scoped(&key, "\"warn\"", &["src/**"])?,
+    ]);
+    assert!(text.contains("the same key and the same `files`"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn files_for_a_key_outside_rules_is_an_error() -> TestResult {
+    let text = problem(vec![scoped("settings.a", "1", &["src/**"])?]);
+    assert!(
+        text.contains("only for a key of the object `rules`"),
+        "{text}"
+    );
+    Ok(())
+}

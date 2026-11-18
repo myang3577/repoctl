@@ -22,8 +22,10 @@ pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<Str
     })?;
     let mut lines: Vec<String> = config.content.lines().map(str::to_owned).collect();
     let mut added: HashMap<&str, usize> = HashMap::new();
-    for (index, rule) in rules.iter().enumerate() {
-        if rules[..index].iter().any(|other| other.key == rule.key) {
+    let (scoped, global): (Vec<&Rule>, Vec<&Rule>) =
+        rules.iter().partition(|rule| rule.files.is_some());
+    for (index, rule) in global.iter().enumerate() {
+        if global[..index].iter().any(|other| other.key == rule.key) {
             return Err(Fatal::one(format!(
                 "{FILE}: [[rules]] {tool} {}: a key can be set one time, because its value is not \
                  merged",
@@ -61,10 +63,148 @@ pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<Str
         *count += 1;
         entries.insert(name.to_owned(), value);
     }
+    add_overrides(tool, &global, &scoped, &mut lines, &mut expected)?;
     let text = lines.join("\n") + "\n";
     match parse(&text) {
         Ok(parsed) if parsed == expected => Ok(text),
         _ => Err(invalid("the result is not the expected JSON".to_owned())),
+    }
+}
+
+/// Adds one entry to `overrides` for each rule that has `files`, after the entries of the
+/// embedded config, because the last matching override wins. The `overrides` array must
+/// have its closing `]` on a line of its own, with the indent of the `"overrides": [` line.
+fn add_overrides(
+    tool: &str,
+    global: &[&Rule],
+    rules: &[&Rule],
+    lines: &mut Vec<String>,
+    expected: &mut Value,
+) -> Result<()> {
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let invalid = |reason: String| {
+        Fatal::one(format!(
+            "{FILE}: the entries for {tool} do not fit in the generated config of repoctl: \
+             {reason}"
+        ))
+    };
+    let start = lines
+        .iter()
+        .position(|line| line.trim() == "\"overrides\": [")
+        .ok_or_else(|| invalid("the text has no line for `overrides`".to_owned()))?;
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let end = lines[start..]
+        .iter()
+        .position(|line| line.trim() == "]" && line.len() - line.trim_start().len() == indent)
+        .map(|offset| start + offset)
+        .ok_or_else(|| invalid("the text has no closing line for `overrides`".to_owned()))?;
+    let last = (start + 1..end)
+        .rev()
+        .find(|&at| !lines[at].trim_start().starts_with("//"))
+        .ok_or_else(|| invalid("`overrides` has no entry".to_owned()))?;
+    lines[last].push(',');
+    let overrides = expected
+        .get_mut("overrides")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| invalid("the config has no array `overrides`".to_owned()))?;
+    let mut new_lines = Vec::new();
+    for (index, rule) in rules.iter().enumerate() {
+        let same = rules[..index]
+            .iter()
+            .any(|other| other.key == rule.key && other.files == rule.files);
+        if same {
+            return Err(Fatal::one(format!(
+                "{FILE}: [[rules]] {tool} {}: two entries have the same key and the same `files`, \
+                 and the value is not merged",
+                rule.key
+            )));
+        }
+        let (object, name) = rule
+            .key
+            .split_once('.')
+            .ok_or_else(|| invalid(format!("the key `{}` has no object", rule.key)))?;
+        if object != "rules" {
+            return Err(invalid(format!(
+                "`files` works only for a key of the object `rules`, not `{}`",
+                rule.key
+            )));
+        }
+        let mut value = serde_json::to_value(&rule.value)
+            .map_err(|error| invalid(format!("`{}`: {error}", rule.key)))?;
+        // An override replaces the options of a rule, so it must hold the global ones too.
+        if let Some(base) = global.iter().find(|other| other.key == rule.key) {
+            let base = serde_json::to_value(&base.value)
+                .map_err(|error| invalid(format!("`{}`: {error}", rule.key)))?;
+            value = combine(name, &base, &value).map_err(invalid)?;
+        }
+        let entry = serde_json::json!({ "files": rule.files, "rules": { name: value } });
+        new_lines.push(format!("{}{entry},", " ".repeat(indent + 2)));
+        overrides.push(entry);
+    }
+    if let Some(final_line) = new_lines.last_mut() {
+        final_line.pop();
+    }
+    lines.splice(end..end, new_lines);
+    Ok(())
+}
+
+/// Gives the setting of a restriction rule for some files: the global setting and the
+/// setting for the files together. The severity is the one of `scoped`.
+///
+/// - `eslint/no-restricted-imports`: the `paths` and `patterns` arrays are joined, global
+///   first.
+/// - `eslint/no-restricted-globals`: the lists are joined, global first.
+/// - `typescript/no-restricted-types`: the `types` maps are joined. `scoped` wins for a type.
+///
+/// The other options of an object are the options of `scoped`.
+fn combine(rule: &str, global: &Value, scoped: &Value) -> std::result::Result<Value, String> {
+    let (global, scoped) = (setting(rule, global)?, setting(rule, scoped)?);
+    let mut merged = vec![scoped[0].clone()];
+    if rule == "eslint/no-restricted-globals" {
+        merged.extend(global[1..].iter().chain(&scoped[1..]).cloned());
+        return Ok(Value::Array(merged));
+    }
+    let (Some(global_options), Some(scoped_options)) = (global.get(1), scoped.get(1)) else {
+        merged.extend(global.get(1).or(scoped.get(1)).cloned());
+        return Ok(Value::Array(merged));
+    };
+    let (Some(global_options), Some(scoped_options)) =
+        (global_options.as_object(), scoped_options.as_object())
+    else {
+        return Err(format!("the options of `{rule}` must be an object"));
+    };
+    let mut options = scoped_options.clone();
+    for (name, base) in global_options {
+        let Some(own) = scoped_options.get(name) else {
+            options.insert(name.clone(), base.clone());
+            continue;
+        };
+        match (base, own) {
+            (Value::Array(base), Value::Array(own)) if name != "types" => {
+                options.insert(name.clone(), base.iter().chain(own).cloned().collect());
+            }
+            (Value::Object(base), Value::Object(own)) if name == "types" => {
+                let mut types = base.clone();
+                types.extend(own.clone());
+                options.insert(name.clone(), Value::Object(types));
+            }
+            _ => {}
+        }
+    }
+    merged.push(Value::Object(options));
+    Ok(Value::Array(merged))
+}
+
+/// The setting as an array that starts with the severity.
+fn setting(rule: &str, value: &Value) -> std::result::Result<Vec<Value>, String> {
+    match value {
+        Value::Array(items) if !items.is_empty() => Ok(items.clone()),
+        Value::String(_) | Value::Number(_) => Ok(vec![value.clone()]),
+        _ => Err(format!(
+            "the value for `{rule}` must be a severity or an array"
+        )),
     }
 }
 

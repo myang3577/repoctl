@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use super::common::{
+use crate::common::{
     TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, text, write,
 };
 

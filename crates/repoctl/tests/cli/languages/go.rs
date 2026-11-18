@@ -7,7 +7,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
-use super::common::{TestResult, check, fixed, git, repoctl, text, write};
+use crate::common::{TestResult, check, fixed, git, repoctl, text, write};
 
 const MISE: &str = "[tools]\ngo = \"1.27.4\"\n";
 

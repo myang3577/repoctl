@@ -1,6 +1,17 @@
 // repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
 {
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "vitest",
+    "react",
+    "jsx-a11y",
+    "react-perf"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -28,6 +39,15 @@
     "vitest/prefer-expect-assertions": "off",
     "vitest/no-importing-vitest-globals": "off",
     "vitest/prefer-importing-vitest-globals": "error",
+    // The automatic JSX runtime needs no React import.
+    "react/react-in-jsx-scope": "off",
+    // These two duplicate react/rules-of-hooks and react/exhaustive-deps.
+    "react/hooks": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    // Spreading props onto a DOM element is fine. Onto a component it fails.
+    "react/jsx-props-no-spreading": ["error", { "html": "ignore" }],
+    // The default maximum of 2 is too low for a real page.
+    "react/jsx-max-depth": ["error", { "max": 5 }],
     // Hooks own setup and cleanup. no-hooks contradicts require-hook.
     "vitest/no-hooks": "off",
     "vitest/require-hook": "off",
@@ -185,7 +205,30 @@
     "unicorn/prefer-modern-math-apis": "error",
     "unicorn/prefer-module": "error",
     "unicorn/prefer-node-protocol": "error",
-    "unicorn/prefer-number-properties": "error"
+    "unicorn/prefer-number-properties": "error",
+
+    // Selected React rules from the restriction category.
+    // Keep one component in each file.
+    "react/no-multi-comp": "error",
+    // JSX only in .tsx and .jsx files.
+    "react/jsx-filename-extension": ["error", { "extensions": [".tsx", ".jsx"] }],
+    // A button without a type submits a form.
+    "react/button-has-type": "error",
+    // dangerouslySetInnerHTML is an XSS risk.
+    "react/no-danger": "error",
+    // cloneElement and React.Children make the data flow hard to follow.
+    "react/no-clone-element": "error",
+    "react/no-react-children": "error",
+    // Catch class, tabindex, and other HTML names in JSX.
+    "react/no-unknown-property": "error",
+    // Use function components. A class is still allowed for an error boundary.
+    "react/prefer-function-component": "error",
+    // Fast refresh needs a file that exports components only.
+    "react/only-export-components": "error",
+    // A suppression of a hooks rule hides a bug.
+    "react/rule-suppression": "error",
+    // A link text such as "click here" is not clear to a screen reader.
+    "jsx-a11y/anchor-ambiguous-text": "error"
   },
   "overrides": [
     {

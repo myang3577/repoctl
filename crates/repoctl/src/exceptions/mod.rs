@@ -41,6 +41,9 @@ pub(crate) struct Rule {
     /// The dotted key path in the config.
     pub(crate) key: String,
     pub(crate) value: toml::Value,
+    /// Globs relative to the root. The rule then applies to the matching files only, as an
+    /// override of the generated config. `None` means all files.
+    pub(crate) files: Option<Vec<String>>,
 }
 
 /// The entries of the exception file, in file order.

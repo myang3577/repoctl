@@ -4,9 +4,11 @@
 use std::path::Path;
 use std::process::Command;
 
-use super::common::{TestResult, check, check_cannot_run, fixed, repoctl, repository, write};
+use crate::common::{
+    TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, write,
+};
 
-const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
+pub(crate) const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
                      right;\n}\n";
 const MISE: &str = "[tools]\nnode = \"26.13.1\"\n";
 const PACKAGE: &str = "{\n  \"name\": \"demo\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \
@@ -69,7 +71,7 @@ it("keeps an explicit missing argument", () => {
 });
 "#;
 
-pub(super) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+pub(crate) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     let mut files = vec![
         (".gitignore", GITIGNORE),
         ("mise.toml", MISE),
@@ -82,7 +84,7 @@ pub(super) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &
 }
 
 /// Runs the package install of the project with the pinned node.
-pub(super) fn install(directory: &Path) -> TestResult {
+pub(crate) fn install(directory: &Path) -> TestResult {
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)
@@ -102,8 +104,8 @@ fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
     assert!(
         output.status.success(),
         "{}{}",
-        super::common::text(&output.stdout),
-        super::common::text(&output.stderr)
+        crate::common::text(&output.stdout),
+        crate::common::text(&output.stderr)
     );
     Ok(())
 }
@@ -193,7 +195,7 @@ fn fix_preserves_semantics_and_types_but_check_reports_the_rules() -> TestResult
     let tests = ["npx", "--no", "--", "vitest", "run", "src/safety.test.js"];
     assert_project_command(dir.path(), &tests)?;
     let output = repoctl(dir.path(), &["fix"])?;
-    let out = super::common::text(&output.stdout);
+    let out = crate::common::text(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "{out}");
     let changed = std::fs::read_to_string(dir.path().join("src/safety.test.js"))?;
     assert_eq!(changed, source);
@@ -398,9 +400,92 @@ fn a_package_in_a_subdirectory_with_pnpm_runs_tsc_and_knip_there() -> TestResult
         &[("app/src/index.ts", "export const text: string = 1;\n")],
     )?;
     let output = repoctl(dir.path(), &["check"])?;
-    let out = super::common::text(&output.stdout);
+    let out = crate::common::text(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "{out}");
     assert!(out.contains("== tsc (app)\n"), "{out}");
     assert!(out.contains("knip: passed\n"), "{out}");
+    Ok(())
+}
+
+const THING: &str = "export function thing(): string {\n  return \"x\";\n}\n";
+const USES_THING: &str = "import { thing } from \"../features/x/thing\";\n\nexport function use(): \
+                          string {\n  return thing();\n}\n";
+const USES_SHARED: &str = "import { shared } from \"../shared/util\";\n\nexport function use(): \
+                           string {\n  return shared();\n}\n";
+const GLOBAL_RESTRICTION: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \
+                                  \"rules.eslint/no-restricted-imports\"\nreason = \"No legacy \
+                                  code\"\nvalue = [\"error\", { patterns = [{ group = \
+                                  [\"**/legacy/**\"] }] }]\n\n";
+const BOUNDARY_ENTRY: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \"rules.eslint/no-restricted-imports\"\n\
+                        files = [\"src/components/**\"]\nreason = \"Components must not import \
+                        features\"\nvalue = [\"error\", { patterns = [{ group = [\"**/features/**\"], \
+                        message = \"A component must not import a feature.\" }] }]\n";
+
+fn boundary() -> String {
+    format!("{GLOBAL_RESTRICTION}{BOUNDARY_ENTRY}")
+}
+
+pub(crate) fn assert_passes(dir: &tempfile::TempDir) -> TestResult {
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxlint: passed\n"), "{out}");
+    Ok(())
+}
+
+fn boundary_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    settled(&[
+        ("repoctl.toml", &boundary()),
+        ("src/legacy/old.ts", "export const old = \"z\";\n"),
+        ("src/features/x/thing.ts", THING),
+        (
+            "src/shared/util.ts",
+            "export function shared(): string {\n  return \"y\";\n}\n",
+        ),
+        ("src/components/card.ts", CLEAN),
+        ("src/components/ok.ts", USES_SHARED),
+        ("src/pages/page.ts", USES_THING),
+    ])
+}
+
+#[test]
+fn a_rule_with_files_fails_an_import_that_crosses_the_boundary() -> TestResult {
+    let dir = boundary_project()?;
+    let both = "import { old } from \"../legacy/old\";\nimport { thing } from \
+                \"../features/x/thing\";\n\nexport function use(): string[] {\n  return [old, \
+                thing()];\n}\n";
+    write(dir.path(), &[("src/components/card.ts", both)])?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(
+            "src/components/card.ts:2:1: '../features/x/thing' import is restricted from being used by a pattern."
+        ),
+        "{out}"
+    );
+    // The global restriction also applies to the files of the override.
+    assert!(
+        out.contains("src/components/card.ts:1:1: '../legacy/old' import is restricted"),
+        "{out}"
+    );
+    // The allowed import in the same folder and the same import outside the folder pass.
+    assert!(!out.contains("ok.ts"), "{out}");
+    assert!(!out.contains("page.ts"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_rule_with_files_passes_an_allowed_import() -> TestResult {
+    let dir = boundary_project()?;
+    assert_passes(&dir)
+}
+
+#[test]
+fn a_rule_with_files_that_match_no_file_stops_the_run() -> TestResult {
+    let dir = repository(&[("repoctl.toml", &boundary()), ("a.ts", CLEAN)])?;
+    let text = check_cannot_run(dir.path())?;
+    assert!(
+        text.contains("the glob `src/components/**` matches no file"),
+        "{text}"
+    );
     Ok(())
 }

@@ -37,6 +37,7 @@ pub(super) fn rule_of(
         tool: tool.to_owned(),
         key: key.to_owned(),
         value: table["value"].clone(),
+        files: None,
     })
 }
 
@@ -228,6 +229,7 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
                     tool: tool.name.to_owned(),
                     key: (*key).to_owned(),
                     value: toml::Value::Boolean(true),
+                    files: None,
                 }],
                 ..Exceptions::default()
             };

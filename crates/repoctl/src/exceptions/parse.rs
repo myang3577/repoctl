@@ -91,19 +91,53 @@ fn named(label: &str, entry: &Entry, key: &str, problems: &mut Vec<String>) -> O
 }
 
 fn rule(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Rule> {
-    unknown_keys(label, entry, &["tool", "key", "value", "reason"], problems);
+    unknown_keys(
+        label,
+        entry,
+        &["tool", "key", "value", "files", "reason"],
+        problems,
+    );
     let tool = string(label, entry, "tool", problems);
     let key = string(label, entry, "key", problems);
     let value = entry.get("value").cloned();
     if value.is_none() {
         problems.push(format!("{label}: missing key `value`"));
     }
+    let files = entry
+        .get("files")
+        .and_then(|files| globs(label, files, problems));
     reason(label, entry, problems);
     Some(Rule {
         tool: tool?,
         key: non_empty(label, "key", key?, problems)?,
         value: value?,
+        files: if entry.contains_key("files") {
+            Some(files?)
+        } else {
+            None
+        },
     })
+}
+
+/// The `files` array: at least one glob, and no glob is empty.
+fn globs(label: &str, value: &toml::Value, problems: &mut Vec<String>) -> Option<Vec<String>> {
+    let Some(array) = value.as_array() else {
+        problems.push(format!("{label}: `files` must be an array of strings"));
+        return None;
+    };
+    if array.is_empty() {
+        problems.push(format!("{label}: `files` must not be empty"));
+        return None;
+    }
+    let mut found = Vec::new();
+    for item in array {
+        match item.as_str() {
+            Some(glob) if !glob.trim().is_empty() => found.push(glob.to_owned()),
+            Some(_) => problems.push(format!("{label}: `files` must not have an empty glob")),
+            None => problems.push(format!("{label}: `files` must be an array of strings")),
+        }
+    }
+    (found.len() == array.len()).then_some(found)
 }
 
 fn unknown_keys(label: &str, entry: &Entry, allowed: &[&str], problems: &mut Vec<String>) {

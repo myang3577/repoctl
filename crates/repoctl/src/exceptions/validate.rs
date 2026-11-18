@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use globset::Glob;
+
 use super::{Exceptions, FILE, Rule, Skip};
 use crate::error::{Fatal, Result};
 use crate::tools::{Scope, Tool};
@@ -13,6 +15,7 @@ pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf
     }
     for rule in &exceptions.rules {
         problems.extend(rule_problem(rule, tools, files));
+        problems.extend(files_problems(rule, tools, files));
     }
     for (kind, names) in [
         ("words", &exceptions.words),
@@ -53,6 +56,41 @@ fn skip_problem(skip: &Skip, tools: &[Tool], files: &[PathBuf]) -> Option<String
         " A directory needs a trailing `/`."
     };
     Some(format!("{shown}: no file matches. Remove the entry.{hint}"))
+}
+
+/// The problems of the `files` globs of a rule. A glob that matches no file is stale, as
+/// for `skip`. The other problems of the rule are in `rule_problem`.
+fn files_problems(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Vec<String> {
+    let Some(globs) = &rule.files else {
+        return Vec::new();
+    };
+    let shown = format!("{FILE}: [[rules]] {} {}", rule.tool, rule.key);
+    let json = tools
+        .iter()
+        .find(|tool| tool.name == rule.tool)
+        .and_then(|tool| tool.config.as_ref())
+        .is_some_and(crate::tools::Config::is_json);
+    if !json {
+        return vec![format!(
+            "{shown}: `files` works only for a tool with a JSON config, because it makes an \
+             override"
+        )];
+    }
+    let mut problems = Vec::new();
+    for glob in globs {
+        match Glob::new(glob) {
+            Err(error) => problems.push(format!("{shown}: invalid glob `{glob}`: {error}")),
+            Ok(compiled) => {
+                let matcher = compiled.compile_matcher();
+                if !files.iter().any(|file| matcher.is_match(file)) {
+                    problems.push(format!(
+                        "{shown}: the glob `{glob}` matches no file. Remove it."
+                    ));
+                }
+            }
+        }
+    }
+    problems
 }
 
 fn knip_problem(rule: &Rule, files: &[PathBuf], shown: &str) -> Option<String> {

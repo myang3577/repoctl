@@ -3,7 +3,7 @@
 use std::process::Command;
 
 use super::common::{TestResult, check, commit_all, git, repoctl, repository, text, write};
-use super::typescript::{install, project_files};
+use super::languages::typescript::{install, project_files};
 
 const EXCEPTIONS: &str = r#"[[rules]]
 tool = "knip"

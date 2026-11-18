@@ -70,6 +70,43 @@ The keys of `rules` for oxlint are `rules.eslint/no-restricted-imports`,
 the complete setting of the rule, such as `["error", { paths = [...] }]`. A key can be set
 one time.
 
+A `rules` entry for oxlint can have `files`, an array of globs relative to the repository
+root. The entry then becomes an `overrides` entry of the generated config, after the
+overrides of repoctl, and the rule applies to the matching files only. Use it for an import
+boundary. `files` must not be empty, and each glob must match a tracked file. Entries for the
+same key with different `files` are all kept.
+
+```toml
+[[rules]]
+tool = "oxlint"
+key = "rules.eslint/no-restricted-imports"
+files = ["src/components/**"]
+value = [
+  "error",
+  { patterns = [
+    { group = [
+      "**/features/**",
+    ], message = "A component must not import a feature." },
+  ] },
+]
+reason = "Components must not depend on features"
+```
+
+An override replaces the options of a rule for the files that it matches, so repoctl merges
+the global entry for the same key into each override. For `no-restricted-imports`, the `paths`
+and `patterns` arrays are joined, global first. For `no-restricted-globals`, the lists are
+joined. For `no-restricted-types`, the `types` maps are joined, and the entry with `files`
+wins for the same type name. The severity is the one of the entry with `files`. When the
+`files` of two entries overlap, the last entry wins. oxlint has no
+`import/no-restricted-paths`, so `no-restricted-imports` with `patterns` checks the text of the
+import path (`**/features/**` matches `../features/x/Thing`), not the resolved path.
+
+The shared oxlint config has the plugins `react`, `jsx-a11y`, and `react-perf`. All of their
+rules in the categories that repoctl enables are on, and so are some selected rules of the
+restriction category. The config turns off `react/react-in-jsx-scope` (the automatic JSX
+runtime needs no import), `react/hooks`, and `react/exhaustive-effect-dependencies` (they
+duplicate `react/rules-of-hooks` and `react/exhaustive-deps`).
+
 A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
 `rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.
 

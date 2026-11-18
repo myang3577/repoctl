@@ -792,7 +792,9 @@ Rules for each kind:
   keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
   entry as a line after the line of the object, so the comments stay, and it compares the
   parsed result with the expected JSON. A key can be set one time, because an oxlint rule
-  value, such as `["error", {...}]`, is not merged. The oxlint keys are
+  value, such as `["error", {...}]`, is not merged. An entry with `files` is an entry of
+  `overrides` instead, so the same key can have several entries with different `files`. The
+  oxlint keys are
   `rules.eslint/no-restricted-imports`, `rules.eslint/no-restricted-globals`, and
   `rules.typescript/no-restricted-types`.
 - **Knip:** `entry` adds exact discovered JavaScript or TypeScript paths relative to the
@@ -981,6 +983,106 @@ directive as unused when the rule of the directive did not run in that run, so a
 makes each valid directive fail in one of the two runs. One run with `--type-aware` and
 the runtime package `npm:oxlint-tsgolint` keeps the check for unused directives correct. The
 project needs no `oxlint` package. oxlint also lints a JavaScript file that has no `tsconfig.json`.
+
+### React, accessibility, and render rules of oxlint
+
+The shared oxlint config has the plugins `react`, `jsx-a11y`, and `react-perf`. The
+rules of these plugins are in the same categories as all other oxlint rules. repoctl
+enables the categories `correctness`, `suspicious`, `pedantic`, `perf`, and `style`, so a large
+set of rules is on without a rule list. The set was read with `oxlint --print-config` of
+oxlint 1.93.0 and checked with probe files. The reasons for the plugins:
+
+- A React project gets the hooks checks (`react/rules-of-hooks`, `react/exhaustive-deps`),
+  the accessibility checks, and the render checks from the same tool, with no other linter.
+- The shared config is the same in each project, as for all other tools.
+
+The config turns off only three rules by name: `react/react-in-jsx-scope`, which is obsolete
+with the automatic JSX runtime, and `react/hooks` and `react/exhaustive-effect-dependencies`,
+which report the same faults as `react/rules-of-hooks` and `react/exhaustive-deps`, so each
+fault gave two errors. Two rules have options: `react/jsx-props-no-spreading` with
+`html: "ignore"` (spreading onto a DOM element is allowed, onto a component it fails), and
+`react/jsx-max-depth` with `max: 5` (the default of 2 is too low for a real page).
+
+Active through the categories, before the changes below (`react`, 66 rules): `capitalized-calls`,
+`checked-requires-onchange-or-readonly`, `display-name`, `error-boundaries`, `exhaustive-deps`,
+`exhaustive-effect-dependencies`, `forward-ref-uses-ref`, `function-component-definition`,
+`globals`, `hook-use-state`, `hooks`, `iframe-missing-sandbox`, `immutability`,
+`incompatible-library`, `jsx-boolean-value`, `jsx-curly-brace-presence`, `jsx-fragments`,
+`jsx-handler-names`, `jsx-key`, `jsx-max-depth`, `jsx-no-comment-textnodes`,
+`jsx-no-constructed-context-values`, `jsx-no-duplicate-props`, `jsx-no-script-url`,
+`jsx-no-target-blank`, `jsx-no-undef`, `jsx-no-useless-fragment`, `jsx-pascal-case`,
+`jsx-props-no-spread-multi`, `jsx-props-no-spreading`, `memo-dependencies`, `no-array-index-key`,
+`no-children-prop`, `no-danger-with-children`, `no-deriving-state-in-effects`,
+`no-did-mount-set-state`, `no-did-update-set-state`, `no-direct-mutation-state`,
+`no-find-dom-node`, `no-is-mounted`, `no-namespace`, `no-object-type-as-default-prop`,
+`no-redundant-should-component-update`, `no-render-return-value`, `no-set-state`,
+`no-string-refs`, `no-this-in-sfc`, `no-unescaped-entities`, `no-unsafe`,
+`no-unstable-nested-components`, `no-will-update-set-state`, `prefer-es6-class`,
+`preserve-manual-memoization`, `purity`, `react-in-jsx-scope`, `refs`, `rules-of-hooks`,
+`self-closing-comp`, `set-state-in-effect`, `set-state-in-render`, `state-in-constructor`,
+`static-components`, `style-prop-object`, `use-memo`, `void-dom-elements-no-children`,
+`void-use-memo`.
+
+Active through the categories (`jsx-a11y`, 35 rules): `alt-text`, `anchor-has-content`,
+`anchor-is-valid`, `aria-activedescendant-has-tabindex`, `aria-props`, `aria-proptypes`,
+`aria-role`, `aria-unsupported-elements`, `autocomplete-valid`, `click-events-have-key-events`,
+`control-has-associated-label`, `heading-has-content`, `html-has-lang`, `iframe-has-title`,
+`img-redundant-alt`, `interactive-supports-focus`, `label-has-associated-control`, `lang`,
+`media-has-caption`, `mouse-events-have-key-events`, `no-access-key`,
+`no-aria-hidden-on-focusable`, `no-autofocus`, `no-distracting-elements`,
+`no-interactive-element-to-noninteractive-role`, `no-noninteractive-element-interactions`,
+`no-noninteractive-element-to-interactive-role`, `no-noninteractive-tabindex`,
+`no-redundant-roles`, `no-static-element-interactions`, `prefer-tag-over-role`,
+`role-has-required-aria-props`, `role-supports-aria-props`, `scope`, `tabindex-no-positive`.
+
+Active through the categories (`react-perf`, 4 rules): `jsx-no-jsx-as-prop`,
+`jsx-no-new-array-as-prop`, `jsx-no-new-function-as-prop`, `jsx-no-new-object-as-prop`.
+
+Enabled by name, from the `restriction` category, which is off:
+
+- `react/no-multi-comp`: one component for each file.
+- `react/only-export-components`: Vite fast refresh needs a file that exports components
+  only. It has the strict default (no `allowConstantExport`). It does not contradict an
+  enabled rule.
+- `react/jsx-filename-extension` with `.tsx` and `.jsx`: JSX only in these files. The
+  default of the rule is `.jsx` only, which rejects each `.tsx` file.
+- `react/button-has-type`: a button without a type submits a form.
+- `react/no-danger`: `dangerouslySetInnerHTML` is an XSS risk.
+- `react/no-clone-element` and `react/no-react-children`: these APIs hide the data flow.
+- `react/no-unknown-property`: finds `class` and `tabindex` in JSX.
+- `react/prefer-function-component`: a class is still allowed for an error boundary.
+- `react/rule-suppression`: a suppression of a hooks rule hides a bug.
+- `jsx-a11y/anchor-ambiguous-text`: a link text such as "click here" is not clear.
+
+Left off:
+
+- `react/forbid-component-props`, `react/forbid-dom-props`, and `react/forbid-elements`:
+  they do nothing without a list that is specific to a project.
+- `react/jsx-no-literals`: it flags each text in JSX. It is only for projects with i18n.
+- `react/invariant`, `react/syntax`, `react/todo`, and `react/unsupported-syntax`: these
+  report the diagnostics of the React Compiler. For example `todo` flags a getter in an
+  object literal, which is valid code.
+- `react/require-render-return`: nursery rule for class components.
+
+#### Per-path rules
+
+A `rules` entry of oxlint with `files` makes an entry in `overrides`. It goes after the
+overrides of repoctl, because the last matching override wins. An override replaces the
+options of a rule. Thus repoctl merges the global entry for the same key into each override,
+so no global restriction is lost on the scoped files. For `no-restricted-imports`, the `paths`
+and `patterns` arrays are joined, global first. For `no-restricted-globals`, the lists are
+joined, global first. For `no-restricted-types`, the `types` maps are joined, and the entry
+with `files` wins for the same type name. The severity and the other options are those of
+the entry with `files`. Options that are not an object cannot be merged and are an error.
+When the `files` of two different entries overlap, the last entry wins. Two entries with the
+same key and the same `files` are an error. A `files` glob that matches no tracked file is an
+error, as for `skip`. `files` is allowed only for tools with a JSON config.
+
+An import boundary uses `eslint/no-restricted-imports` with `patterns`, not resolved-path
+zones. oxlint 1.93.0 has no `import/no-restricted-paths`. A pattern group such as
+`**/features/**` matches the text of the import path, so `../features/x/Thing` matches, and
+an alias such as `@/features/x` matches only when a pattern lists it. The rule never resolves
+a path, so it needs no TypeScript path mapping.
 
 Knip configuration is generated separately for each package root. Each discovered
 `package.json` gets a workspace with an explicit `project` list of owned JavaScript and

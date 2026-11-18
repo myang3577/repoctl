@@ -46,6 +46,7 @@ fn rule(tool: &str, key: &str) -> Result<Rule, Box<dyn std::error::Error>> {
         tool: tool.to_owned(),
         key: key.to_owned(),
         value: table["value"].clone(),
+        files: None,
     })
 }
 

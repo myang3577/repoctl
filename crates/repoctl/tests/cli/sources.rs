@@ -48,7 +48,7 @@ fn revision(source: &Path) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 fn project(source: &Path, specifier: &str, allowed: bool) -> DirectoryResult {
-    let dir = super::rust::standalone()?;
+    let dir = super::languages::rust::standalone()?;
     let url = toml::Value::String(git_url(source)).to_string();
     let original = fs::read_to_string(dir.path().join("Cargo.toml"))?;
     let extra = if specifier.is_empty() {
@@ -139,7 +139,7 @@ fn known_git_sources_still_reject_missing_branch_and_tag_specifiers() -> TestRes
 
 #[test]
 fn source_rule_exceptions_cannot_relax_denies_or_revision_requirements() -> TestResult {
-    let dir = super::rust::standalone()?;
+    let dir = super::languages::rust::standalone()?;
     for key in [
         "unknown-git",
         "unknown-registry",

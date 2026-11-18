@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::common::{TestResult, check, fixed, repoctl, repository, settled, text, write};
+use crate::common::{TestResult, check, fixed, repoctl, repository, settled, text, write};
 
 const CLEAN: &str = "a {\n  color: red;\n}\n";
 const TAILWIND: &str = "@theme {\n  --color-brand: red;\n}\n\n.button {\n  @apply p-4;\n}\n";

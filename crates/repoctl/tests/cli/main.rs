@@ -4,14 +4,9 @@
 mod all_files;
 mod basic;
 mod common;
-mod css;
-mod go;
 mod hook;
 mod knip;
-mod markdown;
+mod languages;
 mod policy;
-mod python;
-mod rust;
 mod sources;
-mod typescript;
 mod uncovered;
