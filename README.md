@@ -151,11 +151,14 @@ imports and duplicate type-only imports from one module still fail.
 
 `eslint/no-void` allows `void` as a statement, so `void promise;` marks a promise that a
 synchronous handler does not await, as `typescript/no-floating-promises` requires.
-`eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys.
+`eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys, and
+`m`, the framer-motion component export.
 `import/no-unassigned-import` allows side-effect `register` modules, such as
 `source-map-support/register.js`, and stylesheet imports (`*.css`).
 `typescript/only-throw-error` allows the TanStack Router `Redirect` type, because
 `throw redirect(...)` is the router API. Other non-Error throws still fail.
+`vitest/valid-title` sets `allowArguments`, so `describe(fn)` satisfies
+`vitest/prefer-describe-function-title`.
 Tests use `toBe(true)` and `toBe(false)`: `vitest/prefer-strict-boolean-matchers` is on,
 and the contradicting `prefer-to-be-truthy` and `prefer-to-be-falsy` are off.
 `typescript/require-await` replaces the base `eslint/require-await`.

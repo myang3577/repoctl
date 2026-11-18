@@ -671,11 +671,19 @@ imports, duplicate type-only imports, and inline `type` specifiers still fail.
 `typescript/no-floating-promises` requires a mark on each promise that is not awaited.
 `promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot
 await. `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only
-accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `x` and `y`
+accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `m` (the framer-motion export), `x`, and `y`
 because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
 modules named `register` and stylesheets, which exist only for their side effect.
 `typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`:
 TanStack Router route loaders must `throw redirect(...)`.
+
+`vitest/prefer-describe-function-title` requires `describe(fn)` for a suite about an imported
+function, and `vitest/valid-title` rejects a title that is not a string. `valid-title` sets
+`allowArguments`, so both rules stay on. String titles keep all `valid-title` checks.
+
+`vitest/prefer-called-once` and `vitest/prefer-called-times` reject each other's form for one
+call. Both stay on: tests use `toHaveBeenCalledExactlyOnceWith(...)`, which also checks the
+call arguments.
 
 Two rule pairs contradict each other, so one rule of each pair is off:
 

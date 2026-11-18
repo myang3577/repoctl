@@ -14,8 +14,8 @@
     "import/no-named-export": "off",
     "import/prefer-default-export": "off",
     "eslint/func-style": ["error", "declaration"],
-    // Library APIs such as motion values and points use `x` and `y` keys.
-    "eslint/id-length": ["error", { "exceptions": ["x", "y"] }],
+    // Library APIs use these names: `m` (framer-motion) and `x`/`y` coordinates.
+    "eslint/id-length": ["error", { "exceptions": ["m", "x", "y"] }],
     // Side-effect registration modules and stylesheets exist only to be imported.
     "import/no-unassigned-import": [
       "error",
@@ -35,6 +35,8 @@
     // Keep the strict matchers: toBe(true) fails for a truthy non-boolean.
     "vitest/prefer-to-be-truthy": "off",
     "vitest/prefer-to-be-falsy": "off",
+    // prefer-describe-function-title requires describe(fn); valid-title must accept it.
+    "vitest/valid-title": ["error", { "allowArguments": true }],
     // typescript/require-await replaces the base rule and allows a returned promise, which
     // promise-function-async requires to be async.
     "eslint/require-await": "off",
