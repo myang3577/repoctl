@@ -629,6 +629,18 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **oxfmt:** `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
   `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
   check this file.
+- **biome:** Biome covers CSS only, because oxfmt and oxlint own the other languages
+  and Biome would format the same files a second time. The generated `biome.json` limits
+  `files.includes` to `**/*.css` and turns off the formatter and the linter of JavaScript,
+  JSON, HTML, GraphQL, and Grit. One Biome command formats and lints CSS, so CSS needs no
+  second tool. `css.parser.tailwindDirectives`
+  is on, so Tailwind `@theme`, `@apply`, and `@utility` parse. Plain CSS is not affected.
+  The check is `biome check --error-on-warnings`, so each diagnostic fails. The fix is
+  `biome check --write`, which applies safe fixes only. repoctl never passes `--unsafe`.
+  Biome rejects a `//` comment in `biome.json` (tested with 2.5.15), so the file has no
+  generated-file header, like `.jscpd.json`. `repoctl check` still compares the
+  file with the generated content. `biome.json` and `biome.jsonc` are in `others`, so a
+  nested file fails the check. The exception file has no `rules` keys for biome.
 - **gitleaks:** `gitleaks dir` does not respect `.gitignore`, and it scans the whole
   directory when it gets two or more paths. Thus it runs `gitleaks dir` one time for each
   file, in both modes, and with `--staged` only for the staged files. The staged file
@@ -669,13 +681,13 @@ imports, duplicate type-only imports, and inline `type` specifiers still fail.
 ### Promise and naming rule conflicts
 
 `typescript/no-floating-promises` requires a mark on each promise that is not awaited.
-`promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot
-await. `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only
-accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `m` (the framer-motion export), `x`, and `y`
-because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
+`promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot await.
+`eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only accepted mark.
+`void` in an expression still fails. `eslint/id-length` accepts `m` (the framer-motion export), `x`,
+and `y` because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
 modules named `register` and stylesheets, which exist only for their side effect.
-`typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`:
-TanStack Router route loaders must `throw redirect(...)`.
+`typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`: TanStack
+Router route loaders must `throw redirect(...)`.
 
 `vitest/prefer-describe-function-title` requires `describe(fn)` for a suite about an imported
 function, and `vitest/valid-title` rejects a title that is not a string. `valid-title` sets
@@ -917,15 +929,15 @@ Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity chec
 before it is added. Each repository has `* text=auto eol=lf` in its root `.gitattributes`
 (see [Risks](#risks), item 8).
 
-| Category            | Rust          | Python      | TypeScript, JavaScript | Go                      | Markdown          |
-| ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- |
-| Format              | rustfmt       | ruff format | oxfmt                  | gofmt                   | oxfmt             |
-| Lint                | Clippy        | ruff        | oxlint                 | golangci-lint           | markdownlint-cli2 |
-| Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    |
-| Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    |
-| Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    |
-| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    |
-| Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    |
+| Category            | Rust          | Python      | TypeScript, JavaScript | Go                      | Markdown          | CSS            |
+| ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- | -------------- |
+| Format              | rustfmt       | ruff format | oxfmt                  | gofmt                   | oxfmt             | biome          |
+| Lint                | Clippy        | ruff        | oxlint                 | golangci-lint           | markdownlint-cli2 | biome          |
+| Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    | Not applicable |
+| Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    | Not applicable |
+| Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    | Not applicable |
+| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    | Not applicable |
+| Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    | Not applicable |
 
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
 duplicate code, and lychee for links. osv-scanner reads the lockfiles of all three
@@ -939,6 +951,7 @@ advisory check is off, so that each advisory is reported one time.
 | cargo-machete, cargo-deny  | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives                                                                                                                                                                       |
 | gitleaks                   | Managed (version 8.30.1). `EachFile` scope: `gitleaks dir` with one path for each file, in both modes                                                                                                                                                                                                  |
 | jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                                                                                                                        |
+| biome                      | Managed (`npm:@biomejs/biome`), with the runtime `node`. `Files` scope, `--config-path` for the generated `biome.json`                                                                                                                                                                                 |
 | markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
 | ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                                                                                                                                                                                      |
 | ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                                                                                                                          |

@@ -4,6 +4,7 @@
 mod all_files;
 mod basic;
 mod common;
+mod css;
 mod go;
 mod hook;
 mod knip;

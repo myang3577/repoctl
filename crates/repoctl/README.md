@@ -95,6 +95,7 @@ its original values or comments.
 | tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`               |
 | knip              | The Node pin of the project                  | Each Node package root                              |
 | markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                            |
+| biome             | mise, pinned version, with Node              | CSS. Format and lint. Tailwind directives parse     |
 | structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source |
 | ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                    |
 | ty                | mise, pinned version                         | Each directory with a `pyproject.toml`              |

@@ -6,12 +6,12 @@ each repository and for each language.
 ## Status
 
 The runner works for structlint, the tools for all files, the Rust tools, the Markdown
-tools, the TypeScript and JavaScript tools, the Python tools, and the Go tools.
+tools, the CSS tools, the TypeScript and JavaScript tools, the Python tools, and the Go tools.
 
-| Crate                                       | Purpose                                                                        | State                                                                                                                                                                                                 |
-| ------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Go, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                                 |
-| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check          | Works for structlint, the tools for all files, and the Rust, Markdown, TypeScript, JavaScript, Python, and Go tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
+| Crate                                       | Purpose                                                                        | State                                                                                                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`structlint`](crates/structlint/README.md) | Structure limits for Rust, Go, Python, JavaScript, and TypeScript source files | Works                                                                                                                                                                                                      |
+| [`repoctl`](crates/repoctl/README.md)       | Runner that detects the languages of a repository and runs each check          | Works for structlint, the tools for all files, and the Rust, Markdown, CSS, TypeScript, JavaScript, Python, and Go tools. `--staged`, `hook install`, and the exception file work. Other tools are planned |
 
 ## Tools
 
@@ -30,15 +30,15 @@ them to the repository as generated config files.
 "Project" means that the tool comes from the project toolchain, and not from repoctl.
 The project pins its version. For deptry, repoctl pins the version in the command.
 
-| Category            | Rust                | TypeScript and JavaScript               | Python                      | Go                                    | Markdown                                           |
-| ------------------- | ------------------- | --------------------------------------- | --------------------------- | ------------------------------------- | -------------------------------------------------- |
-| Format              | rustfmt (Project)   | oxfmt 0.78.0                            | ruff format 0.17.4          | gofmt (Project)                       | oxfmt 0.78.0                                       |
-| Lint                | Clippy (Project)    | oxlint 1.93.0, oxlint-tsgolint 7.0.2006 | ruff 0.17.4                 | golangci-lint 2.15.0                  | markdownlint-cli2 0.24.0                           |
-| Type check          | Clippy (Project)    | tsc (Project)                           | ty 0.0.101                  | go-vet (Project)                      | Not applicable: Markdown has no code               |
-| Dead code           | Clippy (Project)    | knip (Project)                          | vulture 2.16                | golangci-lint 2.15.0, deadcode 0.52.0 | Not applicable: Markdown has no code               |
-| Unused dependencies | cargo-machete 0.9.2 | knip (Project)                          | deptry 0.25.1 (Project, uv) | go-mod-tidy (Project)                 | Not applicable: no dependencies                    |
-| Dependency audit    | osv-scanner 2.7.1   | osv-scanner 2.7.1                       | osv-scanner 2.7.1           | osv-scanner 2.7.1                     | Not applicable: no dependencies                    |
-| Structure           | structlint          | structlint                              | structlint                  | structlint                            | Not applicable: structlint checks source code only |
+| Category            | Rust                | TypeScript and JavaScript               | Python                      | Go                                    | Markdown                                           | CSS                                                |
+| ------------------- | ------------------- | --------------------------------------- | --------------------------- | ------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
+| Format              | rustfmt (Project)   | oxfmt 0.78.0                            | ruff format 0.17.4          | gofmt (Project)                       | oxfmt 0.78.0                                       | biome 2.5.15                                       |
+| Lint                | Clippy (Project)    | oxlint 1.93.0, oxlint-tsgolint 7.0.2006 | ruff 0.17.4                 | golangci-lint 2.15.0                  | markdownlint-cli2 0.24.0                           | biome 2.5.15                                       |
+| Type check          | Clippy (Project)    | tsc (Project)                           | ty 0.0.101                  | go-vet (Project)                      | Not applicable: Markdown has no code               | Not applicable: CSS has no code                    |
+| Dead code           | Clippy (Project)    | knip (Project)                          | vulture 2.16                | golangci-lint 2.15.0, deadcode 0.52.0 | Not applicable: Markdown has no code               | Not applicable: CSS has no code                    |
+| Unused dependencies | cargo-machete 0.9.2 | knip (Project)                          | deptry 0.25.1 (Project, uv) | go-mod-tidy (Project)                 | Not applicable: no dependencies                    | Not applicable: no dependencies                    |
+| Dependency audit    | osv-scanner 2.7.1   | osv-scanner 2.7.1                       | osv-scanner 2.7.1           | osv-scanner 2.7.1                     | Not applicable: no dependencies                    | Not applicable: no dependencies                    |
+| Structure           | structlint          | structlint                              | structlint                  | structlint                            | Not applicable: structlint checks source code only | Not applicable: structlint checks source code only |
 
 cargo-deny 0.20.2 also checks Rust licenses, banned crates, and crate sources.
 
@@ -46,6 +46,10 @@ For Go, the tool is `deadcode`: repoctl fails it when it prints anything, becaus
 with 0 when it finds dead code. It runs `deadcode ./...` in a module with a `main` package,
 `deadcode -test ./...` in a module with tests only, and does not run in another module.
 osv-scanner reads `go.mod`.
+
+For CSS, `biome check` formats and lints `.css` files only. The generated `biome.json` turns
+off the other languages of Biome, because oxfmt and oxlint own them. It parses Tailwind
+directives, such as `@theme` and `@apply`. `repoctl fix` applies safe fixes only.
 
 structlint is built into repoctl, so it has no version.
 
@@ -137,13 +141,12 @@ protocol but does not impose a browser-only ban on Node modules. Test setup uses
 files in all supported JavaScript and TypeScript extensions. TypeScript and JSX filenames
 accept PascalCase or kebab-case; other JavaScript filenames retain kebab-case enforcement.
 
-The readonly-parameter rule stays at error level. It exempts the named native DOM/canvas
-handles, the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`, React render types, AWS CDK construct types, and TypeScript compiler API
-nodes in the shared Oxlint template. DOM APIs require writable
-handles; React owns render-object internals. Matching uses the declaration source, not
-an unrestricted name match. Application records, arrays, maps, sets, refs, events, and
-CSS property inputs retain their readonly checks. This shared policy is not a project
-rule override.
+The readonly-parameter rule stays at error level. It exempts the named native DOM/canvas handles,
+the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`, React render types, AWS CDK
+construct types, and TypeScript compiler API nodes in the shared Oxlint template. DOM APIs require
+writable handles; React owns render-object internals. Matching uses the declaration source, not an
+unrestricted name match. Application records, arrays, maps, sets, refs, events, and CSS property
+inputs retain their readonly checks. This shared policy is not a project rule override.
 
 Type-only imports use a separate `import type` statement. `eslint/no-duplicate-imports`
 allows one value import and one type-only import from the same module. Duplicate value
