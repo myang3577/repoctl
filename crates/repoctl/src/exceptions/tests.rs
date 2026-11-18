@@ -133,6 +133,7 @@ fn rule(tool: &str, key: &str) -> Exceptions {
             tool: tool.to_owned(),
             key: key.to_owned(),
             value: toml::Value::Boolean(true),
+            files: None,
         }],
     }
 }
@@ -262,6 +263,73 @@ fn a_skip_for_a_directory_tool_is_an_error() {
         .unwrap_or_default();
     assert!(
         text.contains("runs in directories and has no file list"),
+        "{text}"
+    );
+}
+
+const SCOPED: &str = "[[rules]]\ntool = \"demo\"\nkey = \"a.b\"\nvalue = true\nreason = \"r\"\n";
+
+#[test]
+fn a_rule_with_files_is_read() -> TestResult {
+    let parsed = loaded(&format!("{SCOPED}files = [\"src/ui/**\", \"lib/*.ts\"]\n"))?;
+    assert_eq!(
+        parsed.rules[0].files,
+        Some(vec!["src/ui/**".to_owned(), "lib/*.ts".to_owned()])
+    );
+    assert_eq!(loaded(SCOPED)?.rules[0].files, None);
+    Ok(())
+}
+
+#[test]
+fn a_rule_with_wrong_files_is_an_error() {
+    for (value, message) in [
+        ("[]", "`files` must not be empty"),
+        ("[\"\"]", "`files` must not have an empty glob"),
+        ("[1]", "`files` must be an array of strings"),
+        ("\"a\"", "`files` must be an array of strings"),
+    ] {
+        let text = problem(loaded(&format!("{SCOPED}files = {value}\n")));
+        assert!(text.contains(message), "{value}: {text}");
+    }
+}
+
+fn scoped(tool: &str, globs: &[&str]) -> Exceptions {
+    let mut exceptions = rule(tool, "a.b");
+    exceptions.rules[0].files = Some(globs.iter().map(|glob| (*glob).to_owned()).collect());
+    exceptions
+}
+
+#[test]
+fn files_that_match_a_file_are_valid() {
+    let json = Tool {
+        config: Some(crate::tools::Config {
+            path: "demo.json",
+            ..config("")
+        }),
+        ..TOOL
+    };
+    let names = files(&["src/ui/a.ts", "b.ts"]);
+    let check = |globs: &[&str]| {
+        validate(&scoped("demo", globs), std::slice::from_ref(&json), &names)
+            .err()
+            .map(|fatal| fatal.to_string())
+            .unwrap_or_default()
+    };
+    assert_eq!(check(&["src/ui/**", "*.ts"]), "");
+    let text = check(&["src/none/**", "src/ui/**"]);
+    assert!(
+        text.contains("the glob `src/none/**` matches no file"),
+        "{text}"
+    );
+    assert!(!text.contains("src/ui"), "{text}");
+    assert!(check(&["a{"]).contains("invalid glob"));
+}
+
+#[test]
+fn files_for_a_tool_without_a_json_config_is_an_error() {
+    let text = invalid(&scoped("demo", &["a.ts"]), &["a.ts"]);
+    assert!(
+        text.contains("`files` works only for a tool with a JSON config"),
         "{text}"
     );
 }

@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use super::common::{TestResult, check, check_cannot_run, fixed, repoctl, repository, write};
+use super::common::{
+    TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, write,
+};
 
 const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
                      right;\n}\n";
@@ -270,5 +272,109 @@ fn a_package_in_a_subdirectory_with_pnpm_runs_tsc_and_knip_there() -> TestResult
     assert_eq!(output.status.code(), Some(1), "{out}");
     assert!(out.contains("== tsc (app)\n"), "{out}");
     assert!(out.contains("knip: passed\n"), "{out}");
+    Ok(())
+}
+
+const THING: &str = "export function thing(): string {\n  return \"x\";\n}\n";
+const USES_THING: &str = "import { thing } from \"../features/x/thing\";\n\nexport function use(): \
+                          string {\n  return thing();\n}\n";
+const USES_SHARED: &str = "import { shared } from \"../shared/util\";\n\nexport function use(): \
+                           string {\n  return shared();\n}\n";
+const BOUNDARY: &str = "[[rules]]\ntool = \"oxlint\"\nkey = \"rules.eslint/no-restricted-imports\"\n\
+                        files = [\"src/components/**\"]\nreason = \"Components must not import \
+                        features\"\nvalue = [\"error\", { patterns = [{ group = [\"**/features/**\"], \
+                        message = \"A component must not import a feature.\" }] }]\n";
+
+fn boundary_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    settled(&[
+        ("repoctl.toml", BOUNDARY),
+        ("src/features/x/thing.ts", THING),
+        (
+            "src/shared/util.ts",
+            "export function shared(): string {\n  return \"y\";\n}\n",
+        ),
+        ("src/components/card.ts", CLEAN),
+        ("src/components/ok.ts", USES_SHARED),
+        ("src/pages/page.ts", USES_THING),
+    ])
+}
+
+#[test]
+fn a_rule_with_files_fails_an_import_that_crosses_the_boundary() -> TestResult {
+    let dir = boundary_project()?;
+    write(dir.path(), &[("src/components/card.ts", USES_THING)])?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(
+            "src/components/card.ts:1:1: '../features/x/thing' import is restricted from being used by a pattern."
+        ),
+        "{out}"
+    );
+    // The allowed import in the same folder and the same import outside the folder pass.
+    assert!(!out.contains("ok.ts"), "{out}");
+    assert!(!out.contains("page.ts"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_rule_with_files_passes_an_allowed_import() -> TestResult {
+    let dir = boundary_project()?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxlint: passed\n"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn a_rule_with_files_that_match_no_file_stops_the_run() -> TestResult {
+    let dir = repository(&[("repoctl.toml", BOUNDARY), ("a.ts", CLEAN)])?;
+    let text = check_cannot_run(dir.path())?;
+    assert!(
+        text.contains("the glob `src/components/**` matches no file"),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_tsx_file_with_two_components_fails() -> TestResult {
+    let dir = repository(&[("a.ts", CLEAN)])?;
+    fixed(dir.path())?;
+    write(
+        dir.path(),
+        &[(
+            "src/two.tsx",
+            "export function Alpha(): unknown {\n  return <div />;\n}\n\nexport function Beta(): unknown {\n  \
+             return <div />;\n}\n",
+        )],
+    )?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("Declare only one React component per file"),
+        "{out}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_jsx_a11y_and_react_perf_plugins_run() -> TestResult {
+    let dir = repository(&[("a.ts", CLEAN)])?;
+    fixed(dir.path())?;
+    write(
+        dir.path(),
+        &[(
+            "src/page.tsx",
+            "export function Page(): unknown {\n  return <img src=\"x\" style={{ width: 1 }} />;\n}\n",
+        )],
+    )?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("Missing `alt` attribute."), "{out}");
+    assert!(
+        out.contains("JSX attribute values should not contain objects created in the same scope."),
+        "{out}"
+    );
     Ok(())
 }

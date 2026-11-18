@@ -99,6 +99,7 @@ fn a_clippy_rule_is_a_top_level_key() -> TestResult {
             tool: "clippy".to_owned(),
             key: "disallowed-types".to_owned(),
             value,
+            files: None,
         }],
         ..Exceptions::default()
     };

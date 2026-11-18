@@ -1,6 +1,17 @@
 // repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
 {
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "vitest",
+    "react",
+    "jsx-a11y",
+    "react-perf"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -73,7 +84,28 @@
     "unicorn/prefer-modern-math-apis": "error",
     "unicorn/prefer-module": "error",
     "unicorn/prefer-node-protocol": "error",
-    "unicorn/prefer-number-properties": "error"
+    "unicorn/prefer-number-properties": "error",
+
+    // Selected React rules from the restriction category.
+    // Keep one component in each file.
+    "react/no-multi-comp": "error",
+    // JSX only in .tsx and .jsx files.
+    "react/jsx-filename-extension": ["error", { "extensions": [".tsx", ".jsx"] }],
+    // A button without a type submits a form.
+    "react/button-has-type": "error",
+    // dangerouslySetInnerHTML is an XSS risk.
+    "react/no-danger": "error",
+    // cloneElement and React.Children make the data flow hard to follow.
+    "react/no-clone-element": "error",
+    "react/no-react-children": "error",
+    // Catch class, tabindex, and other HTML names in JSX.
+    "react/no-unknown-property": "error",
+    // Use function components. A class is still allowed for an error boundary.
+    "react/prefer-function-component": "error",
+    // A suppression of a hooks rule hides a bug.
+    "react/rule-suppression": "error",
+    // A link text such as "click here" is not clear to a screen reader.
+    "jsx-a11y/anchor-ambiguous-text": "error"
   },
   "overrides": [
     {
