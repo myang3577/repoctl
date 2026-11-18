@@ -1,5 +1,6 @@
 //! The entries of the tool table, in files by content.
 
+mod css;
 mod general;
 mod go;
 mod markdown;
@@ -15,6 +16,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     markdown::OXFMT,
     go::GOFMT,
     python::RUFF_FORMAT,
+    css::BIOME,
     rust::CLIPPY,
     typescript::OXLINT,
     go::GOLANGCI_LINT,
