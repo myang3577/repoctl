@@ -14,5 +14,10 @@ fn a_language_is_detected_by_its_files() -> Result<(), Box<dyn std::error::Error
         .collect();
     assert_eq!(names, ["Markdown"]);
     assert!(detected(&paths(&["b.txt"]))?.is_empty());
+    let css: Vec<&str> = detected(&paths(&["a/b.css"]))?
+        .iter()
+        .map(|language| language.name)
+        .collect();
+    assert_eq!(css, ["CSS"]);
     Ok(())
 }

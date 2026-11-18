@@ -43,6 +43,7 @@ impl Language {
     }
 }
 
+const NOT_CSS: &str = "CSS has no code that these tools check";
 const NOT_MARKDOWN: &str = "Markdown has no code";
 
 const fn not_applicable(reason: &'static str) -> Coverage {
@@ -107,6 +108,17 @@ pub(crate) const LANGUAGES: &[Language] = &[
         dead_code: not_applicable(NOT_MARKDOWN),
         unused_dependencies: not_applicable("Markdown has no dependencies"),
         dependency_audit: not_applicable("Markdown has no dependencies"),
+        structure: not_applicable("structlint checks source code only"),
+    },
+    Language {
+        name: "CSS",
+        globs: &["**/*.css"],
+        format: Coverage::Tools(&["biome"]),
+        lint: Coverage::Tools(&["biome"]),
+        type_check: not_applicable(NOT_CSS),
+        dead_code: not_applicable(NOT_CSS),
+        unused_dependencies: not_applicable("CSS has no dependencies"),
+        dependency_audit: not_applicable("CSS has no dependencies"),
         structure: not_applicable("structlint checks source code only"),
     },
 ];

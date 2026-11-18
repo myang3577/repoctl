@@ -4,13 +4,13 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use super::common::{
+use crate::common::{
     RUST_PIN, TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, text, write,
 };
 
 /// The lint levels of repoctl, as the `[lints]` or `[workspace.lints]` tables.
 fn lints(prefix: &str) -> String {
-    include_str!("../../src/lints/cargo-lints.toml")
+    include_str!("../../../src/lints/cargo-lints.toml")
         .replace("[rust]", &format!("[{prefix}.rust]"))
         .replace("[clippy]", &format!("[{prefix}.clippy]"))
 }
@@ -36,7 +36,7 @@ fn lock(root: &Path) -> TestResult {
 }
 
 /// A standalone package with the lints of repoctl, and a lock file.
-fn standalone() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+pub(crate) fn standalone() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let manifest = package("demo", "MIT", &lints("lints"));
     let dir = repository(&[
         (".gitignore", "/target\n"),

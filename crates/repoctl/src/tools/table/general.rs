@@ -75,7 +75,13 @@ pub(super) const TYPOS: Tool = Tool {
         "--force-exclude",
         CONFIG,
     ],
-    fix: Some(&["typos", "--isolated", "--write-changes", CONFIG]),
+    fix: Some(&[
+        "typos",
+        "--isolated",
+        "--write-changes",
+        "--force-exclude",
+        CONFIG,
+    ]),
     config: Some(Config {
         content: include_str!("../configs/typos.repoctl.toml"),
         path: "typos.toml",

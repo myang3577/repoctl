@@ -56,8 +56,9 @@ reason = "Use subprocess.run"
 
 - `skip` removes a path from the file list of one tool. A `skip` that matches no file is
   an error.
-- `rules` adds a stricter setting to the generated config of one tool. Each tool allows
-  only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and
+- `rules` adds a supported setting to the generated config of one tool. Most keys make
+  checks stricter; explicit Knip declarations and known Git sources are exceptions.
+  Each tool allows only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and
   `lint.flake8-import-conventions.banned-from`. A key that the generated config already
   has is an error. Entries for the same key are merged: arrays and tables are joined.
 - `words` adds a word that typos accepts: `[[words]]` with `word` and `reason`.
@@ -109,6 +110,14 @@ duplicate `react/rules-of-hooks` and `react/exhaustive-deps`).
 A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
 `rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.
 
+For cargo-deny, `sources.allow-git` declares known repository URLs with a reason. Unknown
+Git sources and registries stay denied, and Git dependencies must use a `rev` specifier.
+A repository allowance is not commit approval: cargo-deny compares normalized host/path,
+not scheme, port, or exact commit, and `rev` does not require a full hash. Pin and review
+full commits in Cargo.toml and Cargo.lock. Exceptions cannot relax either deny or the
+revision requirement. New keys can extend an existing config table without replacing
+its original values or comments.
+
 ## Tools
 
 | Tool              | Source                                       | Files                                               |
@@ -123,6 +132,7 @@ A `skip` for a tool that runs in directories, such as Clippy, is an error. The k
 | tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`               |
 | knip              | The Node pin of the project                  | Each Node package root                              |
 | markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                            |
+| biome             | mise, pinned version, with Node              | CSS. Format and lint. Tailwind directives parse     |
 | structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source |
 | ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                    |
 | ty                | mise, pinned version                         | Each directory with a `pyproject.toml`              |

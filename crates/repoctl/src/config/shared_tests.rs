@@ -75,15 +75,15 @@ fn tools_with_one_path_get_the_same_content_with_the_rules_of_both() -> TestResu
 fn a_shared_file_is_checked_and_written_one_time() -> TestResult {
     let dir = tempfile::tempdir()?;
     let rendered = render_all(&[FIRST, SECOND], &Exceptions::default()).unwrap_or_default();
-    let problems = check_drift(dir.path(), &selections(), &rendered);
+    let problems = check_drift(dir.path(), &selections(), &rendered, &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
-    write(dir.path(), &selections(), &rendered).map_err(|e| e.to_string())?;
+    write(dir.path(), &selections(), &rendered, &[]).map_err(|e| e.to_string())?;
     assert_eq!(
         fs::read_to_string(dir.path().join("demo.toml"))?,
         rendered["first"]
     );
     assert_eq!(
-        check_drift(dir.path(), &selections(), &rendered),
+        check_drift(dir.path(), &selections(), &rendered, &[]),
         Vec::<String>::new()
     );
     Ok(())

@@ -1,5 +1,6 @@
 //! The entries of the tool table, in files by content.
 
+mod css;
 mod general;
 mod go;
 mod markdown;
@@ -9,12 +10,13 @@ mod typescript;
 
 use super::Tool;
 
-/// All tools, in the order of the output and of `fix`. Formatters come before linters.
+/// All tools, in output and initial fix order. Formatters run again after all fixers.
 pub(crate) const TOOLS: &[Tool] = &[
     rust::RUSTFMT,
     markdown::OXFMT,
     go::GOFMT,
     python::RUFF_FORMAT,
+    css::BIOME,
     rust::CLIPPY,
     typescript::OXLINT,
     go::GOLANGCI_LINT,

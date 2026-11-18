@@ -1,5 +1,6 @@
 //! Generated config files: the drift check, the write, and the check for other config files.
 
+pub(crate) mod knip;
 mod merge;
 mod others;
 mod render;
@@ -7,6 +8,8 @@ mod render_json;
 
 #[cfg(test)]
 mod extension_tests;
+#[cfg(test)]
+mod knip_tests;
 #[cfg(test)]
 mod render_json_tests;
 #[cfg(test)]
@@ -16,6 +19,7 @@ mod shared_tests;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -56,6 +60,7 @@ pub(crate) fn check_drift(
     root: &Path,
     selections: &[Selection<'_>],
     rendered: &Rendered,
+    files: &[std::path::PathBuf],
 ) -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen = HashSet::new();
@@ -66,8 +71,15 @@ pub(crate) fn check_drift(
                 continue;
             }
             let shown = path.display();
+            let expected = match content(name, &path, rendered, files) {
+                Ok(text) => text,
+                Err(error) => {
+                    problems.extend(error.0);
+                    continue;
+                }
+            };
             match fs::read_to_string(root.join(&path)) {
-                Ok(text) if lf(&text) == rendered[name] => {}
+                Ok(text) if lf(&text) == expected => {}
                 Ok(_) => problems.push(format!(
                     "{shown} differs from the generated file of {name}. Run `repoctl fix`."
                 )),
@@ -82,18 +94,48 @@ pub(crate) fn check_drift(
 
 /// Writes the generated file of each selected tool that has one. Tools that share a path
 /// write it one time.
-pub(crate) fn write(root: &Path, selections: &[Selection<'_>], rendered: &Rendered) -> Result<()> {
+pub(crate) fn write(
+    root: &Path,
+    selections: &[Selection<'_>],
+    rendered: &Rendered,
+    files: &[std::path::PathBuf],
+) -> Result<()> {
     let mut seen = HashSet::new();
     for selection in selections {
         for path in selection.config_files() {
             if !seen.insert(path.clone()) {
                 continue;
             }
-            fs::write(root.join(&path), &rendered[selection.tool.name])
+            let expected = content(selection.tool.name, &path, rendered, files)?;
+            fs::write(root.join(&path), expected.as_bytes())
                 .map_err(|error| Fatal::one(format!("cannot write {}: {error}", path.display())))?;
         }
     }
     Ok(())
+}
+
+fn content<'a>(
+    name: &str,
+    path: &Path,
+    rendered: &'a Rendered,
+    files: &[std::path::PathBuf],
+) -> Result<Cow<'a, str>> {
+    let base = &rendered[name];
+    if name == "knip" {
+        let directory = path.parent().unwrap_or_else(|| Path::new(""));
+        let generated: Vec<std::path::PathBuf> = files
+            .iter()
+            .filter(|file| {
+                crate::tools::TOOLS
+                    .iter()
+                    .filter_map(|tool| tool.config.as_ref())
+                    .any(|config| file.file_name() == Path::new(config.path).file_name())
+            })
+            .cloned()
+            .collect();
+        return knip::scope(base, directory, files, &generated).map(Cow::Owned);
+    }
+    Ok(Cow::Borrowed(base))
 }
 
 /// A Git checkout on Windows can change the line endings of a file, also of the

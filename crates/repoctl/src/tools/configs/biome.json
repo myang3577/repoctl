@@ -1,0 +1,46 @@
+{
+  "files": {
+    "includes": ["**/*.css"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineEnding": "lf",
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true
+    }
+  },
+  "assist": {
+    "enabled": false
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "javascript": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  },
+  "json": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  },
+  "html": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  },
+  "graphql": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  },
+  "grit": {
+    "formatter": { "enabled": false },
+    "linter": { "enabled": false }
+  }
+}

@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::common::{TestResult, check, repoctl, settled, text, write};
+use crate::common::{TestResult, check, repoctl, settled, text, write};
 
 const CLEAN: &str = "# Title\n\nA short clean text.\n";
 
@@ -113,7 +113,7 @@ fn a_config_above_the_repository_does_not_change_the_result() -> TestResult {
     )?;
     let root = parent.path().join("repo");
     fs::create_dir(&root)?;
-    super::common::git(&root, &["init", "-q"])?;
+    crate::common::git(&root, &["init", "-q"])?;
     write(&root, &[("a.md", CLEAN)])?;
     assert_eq!(repoctl(&root, &["fix"])?.status.code(), Some(0));
     write(&root, &[("a.md", &long_line())])?;

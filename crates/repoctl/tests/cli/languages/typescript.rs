@@ -4,11 +4,11 @@
 use std::path::Path;
 use std::process::Command;
 
-use super::common::{
+use crate::common::{
     TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, write,
 };
 
-const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
+pub(crate) const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
                      right;\n}\n";
 const MISE: &str = "[tools]\nnode = \"26.13.1\"\n";
 const PACKAGE: &str = "{\n  \"name\": \"demo\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \
@@ -27,8 +27,51 @@ const TSCONFIG: &str = r#"{
   "include": ["src"]
 }
 "#;
+const SAFETY_API: &str = r#"export function readPointCount(element: Element): number {
+  return Number(element.getAttribute("data-point-count"));
+}
 
-fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+export function provided(value: string | undefined): boolean {
+  return arguments.length === 1 && value === undefined;
+}
+
+export const explicitMissing = provided(undefined);
+"#;
+const SAFETY_TEST: &str = r#"import { expect, it, vi } from "vitest";
+import { explicitMissing, provided, readPointCount } from "./index";
+
+it("keeps call arguments meaningful", () => {
+  const draw = vi.fn();
+  draw(1, 2);
+  expect(draw).toHaveBeenCalled();
+});
+
+it("keeps numeric truthiness meaningful", () => {
+  const mask = 2;
+  expect(mask).toBeTruthy();
+});
+
+it("reads state and creates a result on each mock call", () => {
+  const state = { location: vi.fn(), pathname: "before" };
+  state.location.mockImplementation(() => ({ pathname: state.pathname }));
+  expect(state.location()).toStrictEqual({ pathname: "before" });
+  state.pathname = "after";
+  expect(state.location()).toStrictEqual({ pathname: "after" });
+  expect(state.location()).not.toBe(state.location());
+});
+
+it("preserves the missing attribute conversion", () => {
+  const element = { dataset: {}, getAttribute: () => null };
+  expect(readPointCount(element)).toBe(0);
+});
+
+it("keeps an explicit missing argument", () => {
+  expect(explicitMissing).toBe(true);
+  expect(provided(undefined)).toBe(true);
+});
+"#;
+
+pub(crate) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     let mut files = vec![
         (".gitignore", GITIGNORE),
         ("mise.toml", MISE),
@@ -41,13 +84,29 @@ fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
 }
 
 /// Runs the package install of the project with the pinned node.
-fn install(directory: &Path) -> TestResult {
+pub(crate) fn install(directory: &Path) -> TestResult {
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)
         .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
         .status()?;
     assert!(status.success(), "npm install");
+    Ok(())
+}
+
+fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
+    let output = Command::new("mise")
+        .args(["x", "--"])
+        .args(args)
+        .current_dir(directory)
+        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{}{}",
+        crate::common::text(&output.stdout),
+        crate::common::text(&output.stderr)
+    );
     Ok(())
 }
 
@@ -95,6 +154,77 @@ fn a_javascript_file_without_a_tsconfig_is_linted_and_does_not_fail_the_type_awa
     assert_eq!(code, Some(1));
     assert!(out.contains("a.js:1:1: Unexpected var"), "{out}");
     assert!(out.contains("oxlint: failed\n"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn lint_fixes_are_formatted_before_the_final_check() -> TestResult {
+    let source = "export function label(value) {\n  if (typeof value === \"string\") return \"yes\";\n  return \"no\";\n}\n";
+    let dir = repository(&[("main.js", source)])?;
+    fixed(dir.path())?;
+    let changed = std::fs::read_to_string(dir.path().join("main.js"))?;
+    assert!(
+        changed.contains("if (typeof value === \"string\") {\n    return \"yes\";\n  }"),
+        "{changed}"
+    );
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxfmt: passed"), "{out}");
+    fixed(dir.path())?;
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("main.js"))?,
+        changed
+    );
+    Ok(())
+}
+
+#[test]
+fn fix_preserves_semantics_and_types_but_check_reports_the_rules() -> TestResult {
+    let source = SAFETY_TEST;
+    let dir = repository(&project_files(&[
+        ("src/safety.test.js", source),
+        ("src/index.ts", SAFETY_API),
+    ]))?;
+    let manifest = dir.path().join("package.json");
+    let mut package: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest)?)?;
+    package["devDependencies"]["vitest"] = serde_json::json!("5.0.5");
+    std::fs::write(manifest, serde_json::to_string_pretty(&package)?)?;
+    install(dir.path())?;
+    assert_project_command(dir.path(), &["npx", "--no", "--", "tsc", "--noEmit"])?;
+    let tests = ["npx", "--no", "--", "vitest", "run", "src/safety.test.js"];
+    assert_project_command(dir.path(), &tests)?;
+    let output = repoctl(dir.path(), &["fix"])?;
+    let out = crate::common::text(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{out}");
+    let changed = std::fs::read_to_string(dir.path().join("src/safety.test.js"))?;
+    assert_eq!(changed, source);
+    for rule in [
+        "vitest(consistent-test-it)",
+        "vitest(prefer-called-with)",
+        "vitest(prefer-strict-boolean-matchers)",
+        "vitest(prefer-mock-return-shorthand)",
+        "unicorn(prefer-dom-node-dataset)",
+        "unicorn(no-useless-undefined)",
+    ] {
+        assert!(out.contains(rule), "{rule}: {out}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/index.ts"))?,
+        SAFETY_API
+    );
+    assert!(out.contains("tsc: passed"), "{out}");
+    assert_project_command(dir.path(), &tests)?;
+    let again = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(again.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/safety.test.js"))?,
+        changed
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/index.ts"))?,
+        SAFETY_API
+    );
     Ok(())
 }
 
@@ -238,6 +368,8 @@ fn knip_reports_an_unused_file_under_its_header() -> TestResult {
         dir.path(),
         &[("src/unused.ts", "export const unused = 1;\n")],
     )?;
+    let generated = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(generated.status.code(), Some(1));
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
     assert!(out.contains("== knip (.)\n"), "{out}");
@@ -268,7 +400,7 @@ fn a_package_in_a_subdirectory_with_pnpm_runs_tsc_and_knip_there() -> TestResult
         &[("app/src/index.ts", "export const text: string = 1;\n")],
     )?;
     let output = repoctl(dir.path(), &["check"])?;
-    let out = super::common::text(&output.stdout);
+    let out = crate::common::text(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "{out}");
     assert!(out.contains("== tsc (app)\n"), "{out}");
     assert!(out.contains("knip: passed\n"), "{out}");
@@ -293,7 +425,7 @@ fn boundary() -> String {
     format!("{GLOBAL_RESTRICTION}{BOUNDARY_ENTRY}")
 }
 
-fn assert_passes(dir: &tempfile::TempDir) -> TestResult {
+pub(crate) fn assert_passes(dir: &tempfile::TempDir) -> TestResult {
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("oxlint: passed\n"), "{out}");
@@ -355,79 +487,5 @@ fn a_rule_with_files_that_match_no_file_stops_the_run() -> TestResult {
         text.contains("the glob `src/components/**` matches no file"),
         "{text}"
     );
-    Ok(())
-}
-
-#[test]
-fn a_tsx_file_with_two_components_fails() -> TestResult {
-    let dir = repository(&[("a.ts", CLEAN)])?;
-    fixed(dir.path())?;
-    write(
-        dir.path(),
-        &[(
-            "src/two.tsx",
-            "export function Alpha(): unknown {\n  return <div />;\n}\n\nexport function Beta(): unknown {\n  \
-             return <div />;\n}\n",
-        )],
-    )?;
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1), "{out}");
-    assert!(
-        out.contains("Declare only one React component per file"),
-        "{out}"
-    );
-    Ok(())
-}
-
-#[test]
-fn the_jsx_a11y_and_react_perf_plugins_run() -> TestResult {
-    let dir = repository(&[("a.ts", CLEAN)])?;
-    fixed(dir.path())?;
-    write(
-        dir.path(),
-        &[(
-            "src/page.tsx",
-            "export function Page(): unknown {\n  return <img src=\"x\" style={{ width: 1 }} />;\n}\n",
-        )],
-    )?;
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1), "{out}");
-    assert!(out.contains("Missing `alt` attribute."), "{out}");
-    assert!(
-        out.contains("JSX attribute values should not contain objects created in the same scope."),
-        "{out}"
-    );
-    Ok(())
-}
-
-fn greeting_project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
-    settled(&[(
-        "src/greeting.tsx",
-        "import type { ReactElement } from \"react\";\n\nexport function Greeting(): ReactElement {\n  \
-         return <p>Hello</p>;\n}\n",
-    )])
-}
-
-#[test]
-fn a_clean_tsx_component_without_a_react_import_passes() -> TestResult {
-    let dir = greeting_project()?;
-    assert_passes(&dir)
-}
-
-#[test]
-fn spreading_props_is_fine_on_a_dom_element_and_fails_on_a_component() -> TestResult {
-    let dir = greeting_project()?;
-    let page = "import type { ComponentProps, ReactElement } from \"react\";\n\nimport { Greeting } \
-                from \"./greeting\";\n\nexport function Page(props: ComponentProps<\"input\">): \
-                ReactElement {\n  return (\n    <div>\n      <input {...props} />\n      <Greeting \
-                {...props} />\n    </div>\n  );\n}\n";
-    write(dir.path(), &[("src/page.tsx", page)])?;
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1), "{out}");
-    assert!(
-        out.contains("src/page.tsx:9:17: Prop spreading is forbidden"),
-        "{out}"
-    );
-    assert!(!out.contains("src/page.tsx:8:"), "{out}");
     Ok(())
 }

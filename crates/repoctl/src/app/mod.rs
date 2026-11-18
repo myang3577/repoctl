@@ -141,7 +141,7 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Res
     if all_selections.is_empty() {
         return Ok(false);
     }
-    let mut problems = config::check_drift(root, &all_selections, &rendered);
+    let mut problems = config::check_drift(root, &all_selections, &rendered, &files);
     problems.extend(config::check_others(root, &all_selections, &files));
     let staged_selections;
     let selections = if let Some(listed) = &staged_files {
@@ -171,7 +171,7 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
     let rendered = config::render_all(tools, &exceptions)?;
     let selections = select(tools, &files, &files, root, &exceptions)?;
     run::prepare(&selections, root)?;
-    config::write(root, &selections, &rendered)?;
+    config::write(root, &selections, &rendered, &files)?;
     fix_selected(&selections, root, &files)?;
     check(tools, root, false, out)
 }
@@ -179,6 +179,10 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
 fn fix_selected(selections: &[Selection<'_>], root: &Path, files: &[PathBuf]) -> Result<()> {
     let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
     run::execute(jobs, 1)?;
+    // Lint fixes can change layout after the first formatter pass.
+    let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
+    formatting.retain(|job| crate::tools::formatter(selections[job.selection].tool.name));
+    run::execute(formatting, 1)?;
     Ok(())
 }
 
