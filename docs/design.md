@@ -643,7 +643,10 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 ### Readonly framework inputs
 
 `typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
-contains nine TypeScript DOM/canvas declarations and four React render declarations.
+contains nine TypeScript DOM/canvas declarations, four React render declarations,
+AWS CDK construct and props types from `constructs` and `aws-cdk-lib`, and TypeScript
+compiler API node types from `typescript` (also installed as the `typescript-api` alias
+when a project uses TypeScript 7 for type checking and TypeScript 6 for the compiler API).
 The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json`.
 The entries match TypeScript library types or the `react` package, so local types with
 the same names do not get an unrestricted name exception.
@@ -662,6 +665,15 @@ and `eslint/no-duplicate-imports` rejects a second import from one module. The s
 config sets `allowSeparateTypeImports` so that one value import and one type-only import
 from the same module can exist together. Both rules stay at error level. Duplicate value
 imports, duplicate type-only imports, and inline `type` specifiers still fail.
+
+### Promise and naming rule conflicts
+
+`typescript/no-floating-promises` requires a mark on each promise that is not awaited.
+`promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot
+await. `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only
+accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `x` and `y`
+because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
+modules named `register`, which exist only for their side effect.
 
 ### Automatic-fix safety
 

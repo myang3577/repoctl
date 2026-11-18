@@ -138,7 +138,8 @@ files in all supported JavaScript and TypeScript extensions. TypeScript and JSX 
 accept PascalCase or kebab-case; other JavaScript filenames retain kebab-case enforcement.
 
 The readonly-parameter rule stays at error level. It exempts the named native DOM/canvas
-handles and React render types in the shared Oxlint template. DOM APIs require writable
+handles, React render types, AWS CDK construct types, and TypeScript compiler API
+nodes in the shared Oxlint template. DOM APIs require writable
 handles; React owns render-object internals. Matching uses the declaration source, not
 an unrestricted name match. Application records, arrays, maps, sets, refs, events, and
 CSS property inputs retain their readonly checks. This shared policy is not a project
@@ -147,6 +148,12 @@ rule override.
 Type-only imports use a separate `import type` statement. `eslint/no-duplicate-imports`
 allows one value import and one type-only import from the same module. Duplicate value
 imports and duplicate type-only imports from one module still fail.
+
+`eslint/no-void` allows `void` as a statement, so `void promise;` marks a promise that a
+synchronous handler does not await, as `typescript/no-floating-promises` requires.
+`eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys.
+`import/no-unassigned-import` allows side-effect `register` modules, such as
+`source-map-support/register.js`.
 
 Markdown heading checks recognize only a top-level YAML `title` as a document title.
 A nested key such as `typography.title` does not replace the heading. Vulture recognizes

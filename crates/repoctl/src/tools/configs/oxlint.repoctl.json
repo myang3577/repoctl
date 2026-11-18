@@ -14,6 +14,10 @@
     "import/no-named-export": "off",
     "import/prefer-default-export": "off",
     "eslint/func-style": ["error", "declaration"],
+    // Library APIs such as motion values and points use `x` and `y` keys.
+    "eslint/id-length": ["error", { "exceptions": ["x", "y"] }],
+    // Side-effect registration modules exist only to be imported.
+    "import/no-unassigned-import": ["error", { "allow": ["**/register", "**/register.js"] }],
     // consistent-type-specifier-style requires a separate `import type`.
     "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     // structlint limits function length, and a describe block is one function.
@@ -42,7 +46,8 @@
     "eslint/no-sequences": "error",
     "eslint/no-use-before-define": "error",
     "eslint/no-var": "error",
-    "eslint/no-void": "error",
+    // no-floating-promises needs `void promise;` to mark a promise that is not awaited.
+    "eslint/no-void": ["error", { "allowAsStatement": true }],
     "eslint/unicode-bom": "error",
     "import/no-amd": "error",
     "import/no-commonjs": "error",
@@ -55,7 +60,8 @@
     "oxc/no-const-enum": "error",
     "promise/catch-or-return": "error",
     "promise/spec-only": "error",
-    // DOM APIs require writable handles. React owns render-object internals.
+    // DOM APIs require writable handles. React, CDK, and TypeScript compiler objects are
+    // owned by their libraries.
     "typescript/prefer-readonly-parameter-types": [
       "error",
       {
@@ -78,6 +84,58 @@
             "from": "package",
             "package": "react",
             "name": ["Element", "ReactElement", "ReactNode", "ReactPortal"]
+          },
+          {
+            "from": "package",
+            "package": "constructs",
+            "name": ["Construct"]
+          },
+          {
+            "from": "package",
+            "package": "aws-cdk-lib",
+            "name": [
+              "Bucket",
+              "Duration",
+              "HttpApi",
+              "IFunction",
+              "IMetric",
+              "IStateMachine",
+              "StackProps",
+              "StateMachine",
+              "Topic"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "typescript",
+            "name": [
+              "ClassDeclaration",
+              "Diagnostic",
+              "Expression",
+              "HeritageClause",
+              "ImportClause",
+              "ImportSpecifier",
+              "Node",
+              "SourceFile",
+              "Statement",
+              "VariableDeclaration"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "typescript-api",
+            "name": [
+              "ClassDeclaration",
+              "Diagnostic",
+              "Expression",
+              "HeritageClause",
+              "ImportClause",
+              "ImportSpecifier",
+              "Node",
+              "SourceFile",
+              "Statement",
+              "VariableDeclaration"
+            ]
           }
         ]
       }
