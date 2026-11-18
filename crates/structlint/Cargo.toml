@@ -12,7 +12,8 @@ tree-sitter-go = "0.25.0"
 tree-sitter-javascript = "0.25.0"
 tree-sitter-python = "0.25.0"
 tree-sitter-rust = "0.24.2"
-tree-sitter-typescript = "0.23.2"
+# Upstream #367; remove the fork after a release includes tree-sitter-typescript#375.
+tree-sitter-typescript = { version = "0.23.2", git = "https://github.com/donaldwasserman/tree-sitter-typescript", rev = "2890bf7fc3e276a94a89580c190e31edfb0e50cc" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

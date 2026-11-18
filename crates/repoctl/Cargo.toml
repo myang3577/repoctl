@@ -1,6 +1,6 @@
 [package]
 name = "repoctl"
-version = "0.1.0"
+version = "0.0.1"
 edition.workspace = true
 description = "One toolchain for all personal projects: the same checks in each repository"
 publish.workspace = true

@@ -140,7 +140,7 @@ pub(super) const CARGO_DENY: Tool = Tool {
         pass: ConfigPass::Flag("--config"),
     }),
     others: &["deny.toml", ".deny.toml"],
-    rule_keys: &[],
+    rule_keys: &["sources.allow-git"],
     extension: Some(Extension::Licenses),
     project_check: None,
     fails_on_output: false,

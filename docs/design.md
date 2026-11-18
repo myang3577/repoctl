@@ -550,6 +550,7 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    embedded content with LF. The `others` of a tool can name a table or a key in a JSON
    file, such as `package.json:jscpd`. `repoctl fix` first
    writes the generated files, then runs the fix commands one at a time, then runs
+   the formatters again, then runs
    `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.
 4. **Explicit config path.** repoctl still passes the path with the flag of the tool,
    such as `ruff --config ruff.toml`. Then a config file in a subdirectory cannot
@@ -599,7 +600,9 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **rustfmt:** the generated `rustfmt.toml` sets `edition = "2024"` and
   `style_edition = "2024"` for each project, because rustfmt reads a file that it gets
   directly as edition 2015. A project on an older edition gets the 2024 parse and style.
-- **typos:** repoctl passes `--isolated` with `--config`. Without it, typos still reads a
+- **typos:** both check and fix pass `--force-exclude`. Without it, explicit file paths
+  bypass the tool's binary exclusions, and `--write-changes` can corrupt binary assets.
+  repoctl passes `--isolated` with `--config`. Without it, typos still reads a
   `_typos.toml` of a parent or a subdirectory. The base config accepts `CPY` and `CPY001`, because the
   generated ruff config of a Python repository ignores the ruff rule `CPY001`.
 - **cargo-deny:** repoctl runs `check licenses bans sources`. The advisory check is off,
@@ -608,7 +611,21 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **markdownlint-cli2:** the tool cannot stop its search for config files. With a
   literal path argument, a config file in a subdirectory and a config file above the
   repository did not change the result in the tests of 2026-11-12. The check for other
-  config files still reports the files in the repository.
+  config files still reports the files in the repository. MD025 and MD041 recognize
+  only a column-zero YAML `title` key as the document title; nested keys must not
+  suppress a missing heading or cause a false duplicate-title diagnostic.
+- **oxlint:** the universal baseline supports Node and browser source. It disables
+  `import/no-nodejs-modules`, which is a browser-only policy, but keeps
+  `unicorn/prefer-node-protocol`. Runtime-specific import boundaries belong to the
+  project. `vitest/no-hooks` conflicts with hook-based setup and cleanup, so it is
+  disabled. `vitest/require-hook` is enabled only for `.test` and `.spec` files across
+  all eight supported extensions. TypeScript and JSX filenames accept PascalCase
+  or kebab-case for modules, components, and routes. Other JavaScript filenames
+  retain kebab-case enforcement. Mixed separators still fail.
+- **vulture:** `@pytest.fixture` dynamically registers a function with pytest. The
+  baseline ignores only that decorator when deciding whether a function is unused.
+  It still reports unused local variables in fixture bodies and unused ordinary
+  functions; confidence stays at 60 and test files remain in the inventory.
 - **oxfmt:** `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
   `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
   check this file.
@@ -622,6 +639,85 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   files, and needs a second command for one mode.
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
+
+### Readonly framework inputs
+
+`typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
+contains twelve TypeScript DOM/canvas/fetch declarations, four React render declarations,
+AWS CDK construct and props types from `constructs` and `aws-cdk-lib`, and TypeScript
+compiler API node types from `typescript` (also installed as the `typescript-api` alias
+when a project uses TypeScript 7 for type checking and TypeScript 6 for the compiler API).
+The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json`.
+The entries match TypeScript library types or the `react` package, so local types with
+the same names do not get an unrestricted name exception.
+
+DOM handles support imperative writes and APIs such as `ResizeObserver.observe` require
+real elements. React render values pass through consumers without exposing application
+ownership of their internals. These framework types have this explicit exception;
+application DTOs, arrays, maps, sets, refs, events, CSS properties, and other types retain
+their checks. Constructor properties and inferred parameters remain checked, and mutable
+methods keep their existing treatment. Project exceptions cannot replace this rule.
+
+### Type-only imports
+
+`import/consistent-type-specifier-style` requires a separate `import type` statement,
+and `eslint/no-duplicate-imports` rejects a second import from one module. The shared
+config sets `allowSeparateTypeImports` so that one value import and one type-only import
+from the same module can exist together. Both rules stay at error level. Duplicate value
+imports, duplicate type-only imports, and inline `type` specifiers still fail.
+
+### Promise and naming rule conflicts
+
+`typescript/no-floating-promises` requires a mark on each promise that is not awaited.
+`promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot
+await. `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only
+accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `m` (the framer-motion export), `x`, and `y`
+because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
+modules named `register` and stylesheets, which exist only for their side effect.
+`typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`:
+TanStack Router route loaders must `throw redirect(...)`.
+
+`vitest/prefer-describe-function-title` requires `describe(fn)` for a suite about an imported
+function, and `vitest/valid-title` rejects a title that is not a string. `valid-title` sets
+`allowArguments`, so both rules stay on. String titles keep all `valid-title` checks.
+
+`vitest/prefer-called-once` and `vitest/prefer-called-times` reject each other's form for one
+call. Both stay on: tests use `toHaveBeenCalledExactlyOnceWith(...)`, which also checks the
+call arguments.
+
+Two rule pairs contradict each other, so one rule of each pair is off:
+
+- `vitest/prefer-to-be-truthy` and `vitest/prefer-to-be-falsy` reject `toBe(true)`, and
+  `vitest/prefer-strict-boolean-matchers` rejects `toBeTruthy()`. The strict matcher stays,
+  because `toBe(true)` fails for a truthy value that is not a boolean.
+- The base `eslint/require-await` rejects an async function that returns a promise without
+  `await`, and `typescript/promise-function-async` requires that function to be async.
+  `typescript/require-await` replaces the base rule: it accepts a returned promise and still
+  rejects an async function that returns a plain value.
+
+### Automatic-fix safety
+
+Oxlint 1.93.0 classifies several behavior-changing or type-breaking fixes as ordinary
+fixes, not suggestions or dangerous fixes. The fix command omits six rules through CLI
+`--allow` arguments: `vitest/consistent-test-it`, `vitest/prefer-called-with`,
+`vitest/prefer-strict-boolean-matchers`, `vitest/prefer-mock-return-shorthand`,
+`unicorn/prefer-dom-node-dataset`, and `unicorn/no-useless-undefined`.
+These arguments are not used by the check command. The generated lint configuration
+is unchanged, and the final check still reports every rule. Other fixes still need review.
+
+The last three fixes can snapshot a dynamic mock and reuse its result, replace an
+`Element.getAttribute` read with an invalid `dataset` access that changes missing-value
+semantics, or remove a required argument whose type includes `undefined`. A numeric
+conversion of a missing attribute must not change from zero to `NaN`.
+Regression tests preserve imports, matcher meaning, dynamic reads, fresh mock results,
+and required arguments. They compile authored TypeScript, execute all five Vitest cases
+before and after fixing, and verify repeated fixes leave both source files unchanged.
+
+Fixers remain sequential. After the initial fix pass, repoctl reruns tools assigned to
+formatting in the language table, in their original table order. This final formatting
+pass handles edits made by linters, dead-code tools, or spelling fixes after formatting.
+The final check still uses the normal parallel runner and native diagnostics. A failing
+check is not hidden by a successful fixer.
 
 ## Exceptions
 
@@ -668,15 +764,17 @@ Rules for each kind:
   exception must be removed. A `Directory` tool has no file list, so a `skip` for it also
   stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
-  list has only keys that make the tool stricter. repoctl adds the value at the dotted
+  list has keys that make the tool stricter, plus explicit Knip declarations and known
+  Git source declarations below. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
   not in the list, or that the embedded config of repoctl already has, stops repoctl
   with exit status 2. Several entries for the same key are merged in file order: arrays
   are joined, tables are joined, and any other value or any inner key can be set only one
   time. Entries for the same key with different types are an error. The generated file
   keeps the embedded content and its comments. repoctl adds a top-level key, such as the
-  Clippy key `disallowed-types`, before the first table, and other keys as new tables at
-  the end. The Clippy keys are `disallowed-types`, `disallowed-methods`, and
+  Clippy key `disallowed-types`, before the first table. New keys of existing tables go
+  below their header; other tables go at the end. Original keys cannot be replaced.
+  The Clippy keys are `disallowed-types`, `disallowed-methods`, and
   `disallowed-macros`.
 - **JSON configs:** the embedded config of oxlint is JSON with whole-line `//` comments. The
   keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
@@ -685,6 +783,23 @@ Rules for each kind:
   value, such as `["error", {...}]`, is not merged. The oxlint keys are
   `rules.eslint/no-restricted-imports`, `rules.eslint/no-restricted-globals`, and
   `rules.typescript/no-restricted-types`.
+- **Knip:** `entry` adds exact discovered JavaScript or TypeScript paths relative to the
+  repository root, with a discovered owning `package.json`. They are assigned to the
+  deepest discovered package and supplement
+  the default root and `src` entry patterns. Plugins remain enabled. `ignoreBinaries`
+  names commands managed outside npm, such as a mise-pinned Task executable. Both keys
+  require arrays of non-empty strings and a reason, and each key can be set once.
+  Entrypoint globs and binary-name patterns are not accepted. Ordinary unused files
+  must not be declared as entrypoints. Knip's default entry-export policy is unchanged.
+- **Git sources:** cargo-deny's `sources.allow-git` declares known repository URLs
+  with a reason. `unknown-git` and `unknown-registry` stay `deny`; the baseline also
+  requires a `rev` specifier. None of those requirements can be changed through
+  exceptions. Cargo-deny matches normalized host/path, not scheme, port, or commit,
+  and `rev` checks specifier kind rather than hash length. The allowance is not
+  approval of other revisions. Cargo.toml and Cargo.lock must pin reviewed full
+  commits. The current parser allowance records why the fork is needed and when
+  to remove it. Real-tool regressions reject unregistered repositories and missing,
+  branch, or tag specifiers even for a registered repository.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project, and it cannot change a
@@ -751,19 +866,25 @@ code. A later version can run some fixers in parallel. See
 
 ## Distribution
 
-1. A release workflow runs when a `v*` tag is pushed. It builds `repoctl` for macOS
-   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It uploads one
-   archive for each target to the GitHub release.
-2. A project pins repoctl in its `mise.toml`:
+1. After CI passes for a push to `main`, a serialized release workflow allocates
+   the next patch version, starting at `0.0.1`. It stamps the build manifest and
+   lockfile without a version-bump commit, then builds `repoctl` for macOS
+   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It publishes
+   the release only after all archives and SHA-256 checksums are uploaded.
+2. A project selects the latest published repoctl release in its `mise.toml`:
 
    ```toml
    [tools]
-   "github:myang3577/repoctl" = "0.1.0"
+   "github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
    ```
 
-3. A release changes the tool versions and the settings together. To upgrade, a
-   project changes one version and runs `repoctl fix`, which writes the new generated
-   files. An agent fixes the new failures in the same pull request.
+3. The tool-specific `minimum_release_age` removes mise's default 24-hour delay
+   for repoctl only. Private downloads require `GITHUB_TOKEN` with contents and
+   attestations read access; mise checks the artifact attestation API.
+   A release changes the tool versions and settings together. To upgrade, run
+   `mise upgrade github:myang3577/repoctl`, then `repoctl fix` to write the new
+   generated files. An agent fixes new failures in the same pull request. `latest`
+   does not refresh on every command; projects can pin a release for reproducibility.
 4. A `task deps:update` task in this repository shows the latest version of each
    `Managed` tool with `mise latest <package>`. The table is then updated by hand.
 
@@ -847,6 +968,22 @@ directive as unused when the rule of the directive did not run in that run, so a
 makes each valid directive fail in one of the two runs. One run with `--type-aware` and
 the runtime package `npm:oxlint-tsgolint` keeps the check for unused directives correct. The
 project needs no `oxlint` package. oxlint also lints a JavaScript file that has no `tsconfig.json`.
+
+Knip configuration is generated separately for each package root. Each discovered
+`package.json` gets a workspace with an explicit `project` list of owned JavaScript and
+TypeScript files. Empty lists remain empty; the generator does not promote every file to
+an entrypoint. Knip interprets workspace keys as globs; directory names with glob
+characters are rejected because escaping them does not preserve Knip's workspace
+discovery semantics. Source file paths are escaped as literal patterns.
+A root report filter permits only discovered files, including package
+manifests, and excludes repoctl-generated configuration files so writing them does not
+create drift. File additions and removals require regeneration, also for staged checks.
+
+Knip can add plugin project patterns and follow imports outside these lists. The report
+filter does not prevent that analysis: generated routes can still connect authored code,
+and dependencies used by imported files can still count as used. This is not a strict
+file-loading sandbox. The filter prevents reports for Git-ignored, generated, and
+vendored files without excluding owned source or package dependency findings.
 
 A project must have `typescript` and `knip` in its `node_modules` for tsc and knip, and its
 `mise.toml` must pin node. repoctl runs them as `npx --no -- <tool>` through `mise x --`. This

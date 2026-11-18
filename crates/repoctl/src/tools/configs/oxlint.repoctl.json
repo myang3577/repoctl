@@ -14,11 +14,34 @@
     "import/no-named-export": "off",
     "import/prefer-default-export": "off",
     "eslint/func-style": ["error", "declaration"],
+    // Library APIs use these names: `m` (framer-motion) and `x`/`y` coordinates.
+    "eslint/id-length": ["error", { "exceptions": ["m", "x", "y"] }],
+    // Side-effect registration modules and stylesheets exist only to be imported.
+    "import/no-unassigned-import": [
+      "error",
+      { "allow": ["**/register", "**/register.js", "**/*.css"] }
+    ],
+    // consistent-type-specifier-style requires a separate `import type`.
+    "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     // structlint limits function length, and a describe block is one function.
     "vitest/require-top-level-describe": "off",
     "vitest/prefer-expect-assertions": "off",
     "vitest/no-importing-vitest-globals": "off",
     "vitest/prefer-importing-vitest-globals": "error",
+    // Hooks own setup and cleanup. no-hooks contradicts require-hook.
+    "vitest/no-hooks": "off",
+    "vitest/require-hook": "off",
+    // prefer-to-be-truthy and prefer-to-be-falsy contradict prefer-strict-boolean-matchers.
+    // Keep the strict matchers: toBe(true) fails for a truthy non-boolean.
+    "vitest/prefer-to-be-truthy": "off",
+    "vitest/prefer-to-be-falsy": "off",
+    // prefer-describe-function-title requires describe(fn); valid-title must accept it.
+    "vitest/valid-title": ["error", { "allowArguments": true }],
+    // typescript/require-await replaces the base rule and allows a returned promise, which
+    // promise-function-async requires to be async.
+    "eslint/require-await": "off",
+    // This baseline covers Node and browser code. Keep node: protocol enforcement.
+    "import/no-nodejs-modules": "off",
 
     // Selected rules from the restriction category, which has conflicting rules.
     "eslint/default-case": "error",
@@ -35,7 +58,8 @@
     "eslint/no-sequences": "error",
     "eslint/no-use-before-define": "error",
     "eslint/no-var": "error",
-    "eslint/no-void": "error",
+    // no-floating-promises needs `void promise;` to mark a promise that is not awaited.
+    "eslint/no-void": ["error", { "allowAsStatement": true }],
     "eslint/unicode-bom": "error",
     "import/no-amd": "error",
     "import/no-commonjs": "error",
@@ -48,6 +72,89 @@
     "oxc/no-const-enum": "error",
     "promise/catch-or-return": "error",
     "promise/spec-only": "error",
+    // DOM APIs require writable handles. React, CDK, and TypeScript compiler objects are
+    // owned by their libraries.
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "allow": [
+          {
+            "from": "lib",
+            "name": [
+              "CanvasRenderingContext2D",
+              "Element",
+              "EventTarget",
+              "HTMLButtonElement",
+              "HTMLCanvasElement",
+              "HTMLDivElement",
+              "HTMLElement",
+              "HTMLInputElement",
+              "HTMLTableElement",
+              "AbortSignal",
+              "RequestInit",
+              "Response"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "react",
+            "name": ["Element", "ReactElement", "ReactNode", "ReactPortal"]
+          },
+          {
+            "from": "package",
+            "package": "constructs",
+            "name": ["Construct"]
+          },
+          {
+            "from": "package",
+            "package": "aws-cdk-lib",
+            "name": [
+              "Bucket",
+              "Duration",
+              "HttpApi",
+              "IFunction",
+              "IMetric",
+              "IStateMachine",
+              "StackProps",
+              "StateMachine",
+              "Topic"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "typescript",
+            "name": [
+              "ClassDeclaration",
+              "Diagnostic",
+              "Expression",
+              "HeritageClause",
+              "ImportClause",
+              "ImportSpecifier",
+              "Node",
+              "SourceFile",
+              "Statement",
+              "VariableDeclaration"
+            ]
+          },
+          {
+            "from": "package",
+            "package": "typescript-api",
+            "name": [
+              "ClassDeclaration",
+              "Diagnostic",
+              "Expression",
+              "HeritageClause",
+              "ImportClause",
+              "ImportSpecifier",
+              "Node",
+              "SourceFile",
+              "Statement",
+              "VariableDeclaration"
+            ]
+          }
+        ]
+      }
+    ],
     "typescript/explicit-function-return-type": "error",
     "typescript/explicit-module-boundary-types": "error",
     "typescript/no-dynamic-delete": "error",
@@ -61,6 +168,11 @@
     "typescript/no-var-requires": "error",
     "typescript/prefer-literal-enum-member": "error",
     "typescript/promise-function-async": "error",
+    // TanStack Router requires `throw redirect(...)`, which is not an Error.
+    "typescript/only-throw-error": [
+      "error",
+      { "allow": [{ "from": "package", "package": "@tanstack/router-core", "name": "Redirect" }] }
+    ],
     "typescript/use-unknown-in-catch-callback-variable": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-anonymous-default-export": "error",
@@ -78,12 +190,18 @@
   "overrides": [
     {
       // require-hook treats every top-level call as test setup. Apply it to tests only.
-      "files": ["**/*.ts"],
-      "rules": { "vitest/require-hook": "off" }
+      "files": [
+        "**/*.test.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+        "**/*.spec.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+      ],
+      "rules": { "vitest/require-hook": "error" }
     },
     {
-      "files": ["**/*.test.ts"],
-      "rules": { "vitest/require-hook": "error" }
+      // TypeScript modules and JSX components use PascalCase; routes use kebab-case.
+      "files": ["**/*.ts", "**/*.mts", "**/*.cts", "**/*.jsx", "**/*.tsx"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "cases": { "pascalCase": true, "kebabCase": true } }]
+      }
     },
     {
       // Tool config files must use a default export.

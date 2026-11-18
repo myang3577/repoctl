@@ -41,6 +41,28 @@ fn typos_reports_a_misspelling_under_its_header() -> TestResult {
 }
 
 #[test]
+fn fix_preserves_binary_bytes_and_corrects_text_spelling() -> TestResult {
+    let dir = settled(&[("a.md", CLEAN)])?;
+    let binary = [
+        b"\x89PNG\r\n\x1a\n\0".as_slice(),
+        MISSPELLED.as_bytes(),
+        &[0xff],
+    ]
+    .concat();
+    let image = dir.path().join("asset.png");
+    std::fs::write(&image, &binary)?;
+    write(dir.path(), &[("a.md", &typo_text())])?;
+
+    let output = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    assert_eq!(std::fs::read(image)?, binary);
+    let corrected = std::fs::read_to_string(dir.path().join("a.md"))?;
+    assert!(corrected.contains("receive"), "{corrected}");
+    assert!(!corrected.contains(MISSPELLED), "{corrected}");
+    Ok(())
+}
+
+#[test]
 fn a_nested_typos_config_fails_the_check_and_does_not_change_the_result() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
     write(

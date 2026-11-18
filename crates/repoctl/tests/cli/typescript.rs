@@ -25,8 +25,51 @@ const TSCONFIG: &str = r#"{
   "include": ["src"]
 }
 "#;
+const SAFETY_API: &str = r#"export function readPointCount(element: Element): number {
+  return Number(element.getAttribute("data-point-count"));
+}
 
-fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+export function provided(value: string | undefined): boolean {
+  return arguments.length === 1 && value === undefined;
+}
+
+export const explicitMissing = provided(undefined);
+"#;
+const SAFETY_TEST: &str = r#"import { expect, it, vi } from "vitest";
+import { explicitMissing, provided, readPointCount } from "./index";
+
+it("keeps call arguments meaningful", () => {
+  const draw = vi.fn();
+  draw(1, 2);
+  expect(draw).toHaveBeenCalled();
+});
+
+it("keeps numeric truthiness meaningful", () => {
+  const mask = 2;
+  expect(mask).toBeTruthy();
+});
+
+it("reads state and creates a result on each mock call", () => {
+  const state = { location: vi.fn(), pathname: "before" };
+  state.location.mockImplementation(() => ({ pathname: state.pathname }));
+  expect(state.location()).toStrictEqual({ pathname: "before" });
+  state.pathname = "after";
+  expect(state.location()).toStrictEqual({ pathname: "after" });
+  expect(state.location()).not.toBe(state.location());
+});
+
+it("preserves the missing attribute conversion", () => {
+  const element = { dataset: {}, getAttribute: () => null };
+  expect(readPointCount(element)).toBe(0);
+});
+
+it("keeps an explicit missing argument", () => {
+  expect(explicitMissing).toBe(true);
+  expect(provided(undefined)).toBe(true);
+});
+"#;
+
+pub(super) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     let mut files = vec![
         (".gitignore", GITIGNORE),
         ("mise.toml", MISE),
@@ -39,13 +82,29 @@ fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
 }
 
 /// Runs the package install of the project with the pinned node.
-fn install(directory: &Path) -> TestResult {
+pub(super) fn install(directory: &Path) -> TestResult {
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)
         .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
         .status()?;
     assert!(status.success(), "npm install");
+    Ok(())
+}
+
+fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
+    let output = Command::new("mise")
+        .args(["x", "--"])
+        .args(args)
+        .current_dir(directory)
+        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
+        .output()?;
+    assert!(
+        output.status.success(),
+        "{}{}",
+        super::common::text(&output.stdout),
+        super::common::text(&output.stderr)
+    );
     Ok(())
 }
 
@@ -93,6 +152,77 @@ fn a_javascript_file_without_a_tsconfig_is_linted_and_does_not_fail_the_type_awa
     assert_eq!(code, Some(1));
     assert!(out.contains("a.js:1:1: Unexpected var"), "{out}");
     assert!(out.contains("oxlint: failed\n"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn lint_fixes_are_formatted_before_the_final_check() -> TestResult {
+    let source = "export function label(value) {\n  if (typeof value === \"string\") return \"yes\";\n  return \"no\";\n}\n";
+    let dir = repository(&[("main.js", source)])?;
+    fixed(dir.path())?;
+    let changed = std::fs::read_to_string(dir.path().join("main.js"))?;
+    assert!(
+        changed.contains("if (typeof value === \"string\") {\n    return \"yes\";\n  }"),
+        "{changed}"
+    );
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("oxfmt: passed"), "{out}");
+    fixed(dir.path())?;
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("main.js"))?,
+        changed
+    );
+    Ok(())
+}
+
+#[test]
+fn fix_preserves_semantics_and_types_but_check_reports_the_rules() -> TestResult {
+    let source = SAFETY_TEST;
+    let dir = repository(&project_files(&[
+        ("src/safety.test.js", source),
+        ("src/index.ts", SAFETY_API),
+    ]))?;
+    let manifest = dir.path().join("package.json");
+    let mut package: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest)?)?;
+    package["devDependencies"]["vitest"] = serde_json::json!("5.0.5");
+    std::fs::write(manifest, serde_json::to_string_pretty(&package)?)?;
+    install(dir.path())?;
+    assert_project_command(dir.path(), &["npx", "--no", "--", "tsc", "--noEmit"])?;
+    let tests = ["npx", "--no", "--", "vitest", "run", "src/safety.test.js"];
+    assert_project_command(dir.path(), &tests)?;
+    let output = repoctl(dir.path(), &["fix"])?;
+    let out = super::common::text(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{out}");
+    let changed = std::fs::read_to_string(dir.path().join("src/safety.test.js"))?;
+    assert_eq!(changed, source);
+    for rule in [
+        "vitest(consistent-test-it)",
+        "vitest(prefer-called-with)",
+        "vitest(prefer-strict-boolean-matchers)",
+        "vitest(prefer-mock-return-shorthand)",
+        "unicorn(prefer-dom-node-dataset)",
+        "unicorn(no-useless-undefined)",
+    ] {
+        assert!(out.contains(rule), "{rule}: {out}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/index.ts"))?,
+        SAFETY_API
+    );
+    assert!(out.contains("tsc: passed"), "{out}");
+    assert_project_command(dir.path(), &tests)?;
+    let again = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(again.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/safety.test.js"))?,
+        changed
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("src/index.ts"))?,
+        SAFETY_API
+    );
     Ok(())
 }
 
@@ -236,6 +366,8 @@ fn knip_reports_an_unused_file_under_its_header() -> TestResult {
         dir.path(),
         &[("src/unused.ts", "export const unused = 1;\n")],
     )?;
+    let generated = repoctl(dir.path(), &["fix"])?;
+    assert_eq!(generated.status.code(), Some(1));
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1));
     assert!(out.contains("== knip (.)\n"), "{out}");

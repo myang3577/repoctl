@@ -76,6 +76,28 @@ third_party/** linguist-vendored
 These are the attributes that GitHub uses to hide generated files in a diff. Do not
 set them on a file that a person or an agent writes.
 
+## TypeScript grammar
+
+The parser pins reviewed commit `2890bf7fc3e276a94a89580c190e31edfb0e50cc` of
+[upstream PR #375](https://github.com/tree-sitter/tree-sitter-typescript/pull/375).
+The official 0.23.2 grammar rejects valid calls such as
+`importOriginal<typeof import("module")>()`
+([issue #367](https://github.com/tree-sitter/tree-sitter-typescript/issues/367)).
+Remove the fork after an official release includes the fix. Its Rust API, build scripts,
+dependencies, and license are unchanged. The repository source allowance is recorded
+with a reason in the root `repoctl.toml`; it does not disable unknown-source denial.
+
+Inline import types inside generic arrow parameter annotations can still hit a grammar
+limitation. Use the equivalent type-only import without dropping generic parameters:
+
+```tsx
+import type { AreaProps } from "recharts";
+const Area = <Point, Axis>(_props: AreaProps<Point, Axis>) => <div />;
+```
+
+Malformed syntax still fails. Parsed files retain every structure limit; no source
+ranges or test files are omitted.
+
 ## Usage
 
 ```sh

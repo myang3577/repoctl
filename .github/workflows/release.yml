@@ -1,27 +1,38 @@
 name: release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
+# Keep version allocation, all builds, and publication in one critical section.
+concurrency:
+  group: repoctl-release
+  cancel-in-progress: false
+  queue: max
+
 jobs:
-  create-release:
+  version:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: taiki-e/create-gh-release-action@v1.12.0
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - id: version
+        run: echo "version=$(bash scripts/release.sh next-version)" >> "$GITHUB_OUTPUT"
 
-  upload-assets:
-    needs: create-release
-    permissions:
-      contents: write
+  build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -31,20 +42,57 @@ jobs:
           - target: x86_64-apple-darwin
             os: macos-latest
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-24.04-arm
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
           - target: x86_64-pc-windows-msvc
             os: windows-latest
     runs-on: ${{ matrix.os }}
+    env:
+      # Release builds need only Rust, not the development check tools.
+      MISE_DISABLE_TOOLS: aqua:taiki-e/cargo-llvm-cov,cargo:cargo-edit,go,task
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: jdx/mise-action@v5.2.7
-      - uses: taiki-e/upload-rust-binary-action@v1.30.2
         with:
-          bin: repoctl
-          target: ${{ matrix.target }}
-          archive: repoctl-$tag-$target
-          tar: unix
-          zip: windows
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: jdx/mise-action@v5.2.7
+      - run: bash scripts/release.sh set-version "$RELEASE_VERSION"
+      - run: rustup target add "$TARGET"
+      - run: cargo build --locked --release --package repoctl --target "$TARGET"
+      - run: bash scripts/release.sh package "$RELEASE_VERSION" "$TARGET"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: repoctl-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: repoctl-*
+          merge-multiple: true
+          path: dist
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum --check *.sha256
+      - name: Publish complete release
+        run: |
+          gh release create "v$RELEASE_VERSION" dist/* \
+            --target "$RELEASE_SHA" --title "v$RELEASE_VERSION" \
+            --generate-notes --draft
+          gh release edit "v$RELEASE_VERSION" --draft=false --latest

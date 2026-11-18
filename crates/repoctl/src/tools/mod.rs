@@ -15,6 +15,13 @@ mod tests;
 pub(crate) use languages::{Coverage, detected};
 pub(crate) use table::TOOLS;
 
+/// Whether the language table assigns `name` to formatting.
+pub(crate) fn formatter(name: &str) -> bool {
+    languages::LANGUAGES
+        .iter()
+        .any(|language| matches!(&language.format, Coverage::Tools(names) if names.contains(&name)))
+}
+
 /// The placeholder in a command that repoctl replaces with the config flag and path.
 pub(crate) const CONFIG: &str = "{config}";
 
@@ -42,7 +49,7 @@ pub(crate) struct Tool {
     /// `pyproject.toml:tool.ruff`.
     pub(crate) others: &'static [&'static str],
     /// The dotted keys of the generated config that the exception file can set with a
-    /// `rules` entry. Only keys that make the tool stricter are here.
+    /// `rules` entry: stricter rules, or explicit Knip entrypoint and binary declarations.
     pub(crate) rule_keys: &'static [&'static str],
     /// The exception kind that adds entries to the generated config, if any.
     pub(crate) extension: Option<Extension>,

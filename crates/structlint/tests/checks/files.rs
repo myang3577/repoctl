@@ -76,6 +76,74 @@ fn syntax_errors_are_reported_and_stop_other_checks() -> TestResult {
 }
 
 #[test]
+fn import_type_queries_are_valid_as_first_generic_arguments() -> TestResult {
+    for path in ["a.ts", "a.tsx", "a.mts", "a.cts"] {
+        assert_eq!(
+            rules(
+                path,
+                "const value = await original<typeof import(\"module\")>();\n"
+            )?,
+            [],
+            "{path}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn import_type_query_members_and_instantiations_are_valid() -> TestResult {
+    let text = "const factory = vi.fn<typeof import(\"react-dom/client\").createRoot>();\ntype Props = ComponentProps<typeof import(\"recharts\").AreaChart<Point>>;\n";
+    for path in ["a.ts", "a.tsx", "a.mts", "a.cts"] {
+        assert_eq!(rules(path, text)?, [], "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn generic_arrow_mocks_keep_imported_props_and_instantiated_component_types() -> TestResult {
+    let text = r#"import type React from "react";
+import type { AreaProps } from "recharts";
+const charts = {
+  Area: <Point, Axis>({ dataKey }: AreaProps<Point, Axis>) => <div data-key={dataKey} />,
+  AreaChart: <Point,>({ children }: React.ComponentProps<typeof import("recharts").AreaChart<Point>>) => <div>{children}</div>,
+};
+"#;
+    assert_eq!(rules("a.tsx", text)?, []);
+    Ok(())
+}
+
+#[test]
+fn malformed_import_type_queries_still_fail_parsing() -> TestResult {
+    for path in ["a.ts", "a.tsx", "a.mts", "a.cts"] {
+        let found: Vec<_> = rules(
+            path,
+            "const value = original<typeof import(\"module\")>(;\n",
+        )?
+        .into_iter()
+        .map(|(rule, _)| rule)
+        .collect();
+        assert_eq!(found, [Rule::ParseError], "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn functions_with_import_type_queries_still_enforce_length_limits() -> TestResult {
+    let text = format!(
+        "async function load() {{\n{}}}\n",
+        repeat_lines("await original<typeof import(\"module\")>();", 99)
+    );
+    for path in ["a.ts", "a.tsx", "a.mts", "a.cts"] {
+        assert_eq!(
+            rules(path, &text)?,
+            [(Rule::FunctionLength, Some(1))],
+            "{path}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn unsupported_extensions_are_an_error() {
     let result = structlint::check_source(Path::new("a.rb"), "puts 1\n");
     assert!(matches!(result, Err(Error::UnsupportedLanguage(_))));

@@ -7,8 +7,9 @@ use crate::tools::{Config, Extension, Tool};
 
 /// Returns the content of the generated file of `tool`: the embedded content, the
 /// entries of the extension kind of the tool, and the merged rules. The comments of the
-/// embedded content stay. New top-level keys go before the first table. New tables go at
-/// the end. `sharing` are the names of all tools that use this file: their rules go in it.
+/// embedded content stay. New top-level keys go before the first table. Keys of existing
+/// tables go below their header; new tables go at the end. `sharing` names the tools whose
+/// rules use this file.
 pub(super) fn render(
     tool: &Tool,
     config: &Config,
@@ -16,6 +17,9 @@ pub(super) fn render(
     exceptions: &Exceptions,
 ) -> Result<String> {
     let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
+    if tool.name == "knip" {
+        return super::knip::render(&rules);
+    }
     let extended = match tool.extension {
         Some(Extension::Words) => !exceptions.words.is_empty(),
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),
@@ -149,18 +153,30 @@ fn add_rules(text: &mut String, expected: &mut Table, rules: &[&Rule], tool: &st
         text.insert_str(at, &top_level);
     }
     for parent in parents {
-        text.push_str("\n[");
-        text.push_str(parent);
-        text.push_str("]\n");
+        let mut lines = String::new();
         for (key, value) in &merged {
             if let Some((owner, last)) = key.rsplit_once('.')
                 && owner == parent
             {
-                text.extend([last, " = ", &value.to_string(), "\n"]);
+                lines.extend([last, " = ", &value.to_string(), "\n"]);
             }
         }
+        add_table(text, parent, &lines);
     }
     Ok(())
+}
+
+fn add_table(text: &mut String, parent: &str, lines: &str) {
+    let header = format!("[{parent}]\n");
+    let at = if text.starts_with(&header) {
+        Some(0)
+    } else {
+        text.find(&format!("\n{header}")).map(|at| at + 1)
+    };
+    match at {
+        Some(at) => text.insert_str(at + header.len(), lines),
+        None => text.extend(["\n", &header, lines]),
+    }
 }
 
 /// The byte position of the first table header, or the end of the text. A key after
