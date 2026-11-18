@@ -31,6 +31,13 @@
     // Hooks own setup and cleanup. no-hooks contradicts require-hook.
     "vitest/no-hooks": "off",
     "vitest/require-hook": "off",
+    // prefer-to-be-truthy and prefer-to-be-falsy contradict prefer-strict-boolean-matchers.
+    // Keep the strict matchers: toBe(true) fails for a truthy non-boolean.
+    "vitest/prefer-to-be-truthy": "off",
+    "vitest/prefer-to-be-falsy": "off",
+    // typescript/require-await replaces the base rule and allows a returned promise, which
+    // promise-function-async requires to be async.
+    "eslint/require-await": "off",
     // This baseline covers Node and browser code. Keep node: protocol enforcement.
     "import/no-nodejs-modules": "off",
 

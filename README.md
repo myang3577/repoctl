@@ -156,6 +156,9 @@ synchronous handler does not await, as `typescript/no-floating-promises` require
 `source-map-support/register.js`, and stylesheet imports (`*.css`).
 `typescript/only-throw-error` allows the TanStack Router `Redirect` type, because
 `throw redirect(...)` is the router API. Other non-Error throws still fail.
+Tests use `toBe(true)` and `toBe(false)`: `vitest/prefer-strict-boolean-matchers` is on,
+and the contradicting `prefer-to-be-truthy` and `prefer-to-be-falsy` are off.
+`typescript/require-await` replaces the base `eslint/require-await`.
 
 Markdown heading checks recognize only a top-level YAML `title` as a document title.
 A nested key such as `typography.title` does not replace the heading. Vulture recognizes

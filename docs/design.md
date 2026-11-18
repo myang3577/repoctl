@@ -677,6 +677,16 @@ modules named `register` and stylesheets, which exist only for their side effect
 `typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`:
 TanStack Router route loaders must `throw redirect(...)`.
 
+Two rule pairs contradict each other, so one rule of each pair is off:
+
+- `vitest/prefer-to-be-truthy` and `vitest/prefer-to-be-falsy` reject `toBe(true)`, and
+  `vitest/prefer-strict-boolean-matchers` rejects `toBeTruthy()`. The strict matcher stays,
+  because `toBe(true)` fails for a truthy value that is not a boolean.
+- The base `eslint/require-await` rejects an async function that returns a promise without
+  `await`, and `typescript/promise-function-async` requires that function to be async.
+  `typescript/require-await` replaces the base rule: it accepts a returned promise and still
+  rejects an async function that returns a plain value.
+
 ### Automatic-fix safety
 
 Oxlint 1.93.0 classifies several behavior-changing or type-breaking fixes as ordinary
