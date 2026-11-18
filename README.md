@@ -138,7 +138,7 @@ files in all supported JavaScript and TypeScript extensions. TypeScript and JSX 
 accept PascalCase or kebab-case; other JavaScript filenames retain kebab-case enforcement.
 
 The readonly-parameter rule stays at error level. It exempts the named native DOM/canvas
-handles, React render types, AWS CDK construct types, and TypeScript compiler API
+handles, the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`, React render types, AWS CDK construct types, and TypeScript compiler API
 nodes in the shared Oxlint template. DOM APIs require writable
 handles; React owns render-object internals. Matching uses the declaration source, not
 an unrestricted name match. Application records, arrays, maps, sets, refs, events, and
@@ -153,7 +153,9 @@ imports and duplicate type-only imports from one module still fail.
 synchronous handler does not await, as `typescript/no-floating-promises` requires.
 `eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys.
 `import/no-unassigned-import` allows side-effect `register` modules, such as
-`source-map-support/register.js`.
+`source-map-support/register.js`, and stylesheet imports (`*.css`).
+`typescript/only-throw-error` allows the TanStack Router `Redirect` type, because
+`throw redirect(...)` is the router API. Other non-Error throws still fail.
 
 Markdown heading checks recognize only a top-level YAML `title` as a document title.
 A nested key such as `typography.title` does not replace the heading. Vulture recognizes

@@ -16,8 +16,11 @@
     "eslint/func-style": ["error", "declaration"],
     // Library APIs such as motion values and points use `x` and `y` keys.
     "eslint/id-length": ["error", { "exceptions": ["x", "y"] }],
-    // Side-effect registration modules exist only to be imported.
-    "import/no-unassigned-import": ["error", { "allow": ["**/register", "**/register.js"] }],
+    // Side-effect registration modules and stylesheets exist only to be imported.
+    "import/no-unassigned-import": [
+      "error",
+      { "allow": ["**/register", "**/register.js", "**/*.css"] }
+    ],
     // consistent-type-specifier-style requires a separate `import type`.
     "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     // structlint limits function length, and a describe block is one function.
@@ -77,7 +80,10 @@
               "HTMLDivElement",
               "HTMLElement",
               "HTMLInputElement",
-              "HTMLTableElement"
+              "HTMLTableElement",
+              "AbortSignal",
+              "RequestInit",
+              "Response"
             ]
           },
           {
@@ -153,6 +159,11 @@
     "typescript/no-var-requires": "error",
     "typescript/prefer-literal-enum-member": "error",
     "typescript/promise-function-async": "error",
+    // TanStack Router requires `throw redirect(...)`, which is not an Error.
+    "typescript/only-throw-error": [
+      "error",
+      { "allow": [{ "from": "package", "package": "@tanstack/router-core", "name": "Redirect" }] }
+    ],
     "typescript/use-unknown-in-catch-callback-variable": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-anonymous-default-export": "error",

@@ -643,7 +643,7 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 ### Readonly framework inputs
 
 `typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
-contains nine TypeScript DOM/canvas declarations, four React render declarations,
+contains twelve TypeScript DOM/canvas/fetch declarations, four React render declarations,
 AWS CDK construct and props types from `constructs` and `aws-cdk-lib`, and TypeScript
 compiler API node types from `typescript` (also installed as the `typescript-api` alias
 when a project uses TypeScript 7 for type checking and TypeScript 6 for the compiler API).
@@ -673,7 +673,9 @@ imports, duplicate type-only imports, and inline `type` specifiers still fail.
 await. `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only
 accepted mark. `void` in an expression still fails. `eslint/id-length` accepts `x` and `y`
 because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
-modules named `register`, which exist only for their side effect.
+modules named `register` and stylesheets, which exist only for their side effect.
+`typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`:
+TanStack Router route loaders must `throw redirect(...)`.
 
 ### Automatic-fix safety
 
