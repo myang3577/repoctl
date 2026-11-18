@@ -1,0 +1,5 @@
+[[rules]]
+tool = "cargo-deny"
+key = "sources.allow-git"
+value = ["https://github.com/donaldwasserman/tree-sitter-typescript"]
+reason = "Reviewed upstream PR #375 fixes valid TypeScript import queries rejected by release 0.23.2 (issue #367). Cargo.toml pins full commit 2890bf7fc3e276a94a89580c190e31edfb0e50cc. Remove the fork and this allowance after an official release includes the fix."

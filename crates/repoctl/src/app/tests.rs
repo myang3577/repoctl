@@ -196,7 +196,10 @@ fn tools_all_lists_each_table_entry() -> TestResult {
 
 #[test]
 fn help_and_version_print_and_succeed() -> TestResult {
-    for (arg, start) in [("--help", "Usage: repoctl"), ("--version", "repoctl 0.1.0")] {
+    for (arg, start) in [
+        ("--help", "Usage: repoctl"),
+        ("--version", concat!("repoctl ", env!("CARGO_PKG_VERSION"))),
+    ] {
         let mut out = Vec::new();
         run(&[arg.to_owned()], &mut out).map_err(|e| e.to_string())?;
         assert!(String::from_utf8(out)?.starts_with(start));

@@ -12,3 +12,4 @@ wildcards = "deny"
 [sources]
 unknown-git = "deny"
 unknown-registry = "deny"
+required-git-spec = "rev"

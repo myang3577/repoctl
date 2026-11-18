@@ -10,5 +10,7 @@ multiple-versions = "deny"
 wildcards = "deny"
 
 [sources]
+allow-git = ["https://github.com/donaldwasserman/tree-sitter-typescript"]
 unknown-git = "deny"
 unknown-registry = "deny"
+required-git-spec = "rev"

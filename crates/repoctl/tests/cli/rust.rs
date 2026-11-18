@@ -36,7 +36,7 @@ fn lock(root: &Path) -> TestResult {
 }
 
 /// A standalone package with the lints of repoctl, and a lock file.
-fn standalone() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+pub(super) fn standalone() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let manifest = package("demo", "MIT", &lints("lints"));
     let dir = repository(&[
         (".gitignore", "/target\n"),

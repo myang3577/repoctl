@@ -2,5 +2,6 @@
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.1"
 "cargo:cargo-edit" = "0.13.14"
 go = "1.27.4"
+python = "3.14.5"
 rust = { version = "1.99.1", profile = "minimal", components = "clippy,llvm-tools,rustfmt" }
 task = "3.54.0"
