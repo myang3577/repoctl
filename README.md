@@ -5,6 +5,16 @@ code, dependencies, secrets, and structure. repoctl finds the languages of the f
 selects the tools, installs them at pinned versions, and runs them with one shared set
 of strict settings.
 
+To add repoctl to an existing repository with an agent, paste this text into the agent:
+
+```text
+Onboard this repository to repoctl. Read and follow
+https://github.com/myang3577/repoctl/blob/main/docs/onboarding.md.
+Work through all steps without waiting for me. When the guide says to
+ask the owner, record the item with file:line and the reason, continue
+with the other work, and give me all open items together before PR 4.
+```
+
 ```mermaid
 flowchart TD
     A[Git files] --> B[Select tools by language]
