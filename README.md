@@ -89,7 +89,8 @@ generated configs of the other. To upgrade, change the pin, run `repoctl fix`, a
 the result.
 
 To add repoctl to an existing repository, follow the
-[onboarding guide](docs/onboarding.md).
+[onboarding guide](docs/onboarding.md). It has a
+[prompt to paste into an agent](docs/onboarding.md#prompt-for-an-agent).
 
 ## Exceptions
 

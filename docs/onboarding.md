@@ -4,6 +4,18 @@ These are the steps for an agent that adds repoctl to an existing repository. Th
 stack of pull requests. Each pull request has one purpose, so that a reviewer can see that
 behavior does not change.
 
+## Prompt for an agent
+
+Paste this text into an agent that works in the repository:
+
+```text
+Onboard this repository to repoctl. Read and follow
+https://github.com/myang3577/repoctl/blob/main/docs/onboarding.md.
+Work through all steps without waiting for me. When the guide says to
+ask the owner, record the item with file:line and the reason, continue
+with the other work, and give me all open items together before PR 4.
+```
+
 ```mermaid
 flowchart TD
     P[Step 0: inventory and baseline] --> A[PR 1: add repoctl, remove old tools]
@@ -21,7 +33,8 @@ flowchart TD
 3. Do not edit generated config files. `repoctl fix` overwrites them. Put project
    exceptions in `repoctl.toml`, each with a reason.
 4. Do not run generators that change binary assets.
-5. Stop and ask the owner when:
+5. Do not decide these items yourself. Record each one with `file:line` and the reason,
+   continue with the other work, and give all open items to the owner before PR 4:
    - two enabled rules make valid code impossible
    - a rule is wrong for a platform or library API that the project cannot change
    - a fix needs a change to a public contract or a test
@@ -37,8 +50,8 @@ Do this before PR 1. It makes no pull request in the project.
 1. List the old tools: formatters, linters, type checkers, hooks, CI lint jobs, and custom
    check scripts. For each tool and each custom rule, find the repoctl check that replaces
    it. See [Languages and tools](../README.md#languages-and-tools).
-2. If repoctl has no replacement for a check that the owner wants to keep, add it to
-   repoctl first and make a release.
+2. If repoctl has no replacement for a check, record it as an open item. Keep the old tool
+   until the owner decides. The owner can add the check to repoctl and make a release.
 3. Record a baseline on the default branch:
    - the test counts and the coverage of each suite
    - the build output, such as the bundle file list or the infrastructure templates
@@ -58,7 +71,8 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 2. Add `* text=auto eol=lf` to `.gitattributes`. Mark generated and vendored files as
    `linguist-generated` or `linguist-vendored`, so that repoctl does not check them.
 3. Remove the old tools: their config files, package dependencies, scripts, task entries,
-   hooks, and CI lint jobs. Keep the CI jobs for tests and builds.
+   hooks, and CI lint jobs. Keep the CI jobs for tests and builds, and the old tools that
+   step 0 kept.
 4. Run `repoctl fix`. Commit the generated config files.
 5. Put the formatter output and the safe automatic fixes in a separate commit, or in a
    separate pull request if the diff is large. This diff is mechanical. Run the tests after
@@ -86,15 +100,16 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 
 ## PR 4: enforce repoctl
 
-1. `repoctl check` passes with no findings.
-2. Add a CI job that runs `repoctl check`. It needs a `GITHUB_TOKEN` that can read the
+1. Give all open items to the owner, and apply the decisions.
+2. `repoctl check` passes with no findings.
+3. Add a CI job that runs `repoctl check`. It needs a `GITHUB_TOKEN` that can read the
    repoctl release. The job must fetch the default branch (for example `actions/checkout`
    with `fetch-depth: 0`) and then run `git remote set-head origin --auto`, so that
    gitleaks can scan the commits of the branch. `actions/checkout` does not create
    `origin/HEAD`, and without it gitleaks scans all commits.
-3. Add `repoctl hook install` to the setup task of the project, such as `task install`.
-4. Run `repoctl fix` a second time. It must change no file.
-5. Compare with the baseline of step 0: the same test counts or more, the same coverage or
+4. Add `repoctl hook install` to the setup task of the project, such as `task install`.
+5. Run `repoctl fix` a second time. It must change no file.
+6. Compare with the baseline of step 0: the same test counts or more, the same coverage or
    higher, and the same build output, except for changes that the owner approved.
 
 ## Pull request stack
