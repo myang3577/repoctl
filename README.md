@@ -46,7 +46,7 @@ date, 2 if repoctl cannot run.
 | Type check          | Clippy        | tsc                       | ty          | go vet                  | -                 | -     |
 | Dead code           | Clippy        | knip                      | vulture     | golangci-lint, deadcode | -                 | -     |
 | Unused dependencies | cargo-machete | knip                      | deptry      | go mod tidy             | -                 | -     |
-| Dependency audit    | osv-scanner   | osv-scanner               | osv-scanner | osv-scanner             | -                 | -     |
+| Dependency audit    | cargo-deny    | osv-scanner               | osv-scanner | osv-scanner             | -                 | -     |
 | Structure           | structlint    | structlint                | structlint  | structlint              | -                 | -     |
 
 For Rust, cargo-deny also checks licenses, banned crates, and crate sources. The oxlint

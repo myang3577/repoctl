@@ -241,18 +241,19 @@ fn osv_scanner_is_a_whole_tool_and_a_staged_lock_file_selects_all_lock_files() -
     assert!(matches!(tool[0].scope, Scope::Whole));
     let all = paths(&[
         "Cargo.lock",
+        "uv.lock",
         "web/package-lock.json",
         "go.mod",
         "src/lib.rs",
     ]);
-    let staged = paths(&["Cargo.lock"]);
+    let staged = paths(&["uv.lock"]);
     let none = Exceptions::default();
     let selections = select_with(tool, &staged, &all, Path::new("."), &none)?;
     assert_eq!(
         selections[0].files,
-        paths(&["Cargo.lock", "web/package-lock.json", "go.mod"])
+        paths(&["uv.lock", "web/package-lock.json", "go.mod"])
     );
-    let source = paths(&["src/lib.rs"]);
+    let source = paths(&["Cargo.lock", "src/lib.rs"]);
     assert!(select_with(tool, &source, &all, Path::new("."), &none)?.is_empty());
     Ok(())
 }

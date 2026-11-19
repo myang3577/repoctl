@@ -129,6 +129,7 @@ pub(super) const CARGO_DENY: Tool = Tool {
         "--locked",
         CONFIG,
         "check",
+        "advisories",
         "licenses",
         "bans",
         "sources",

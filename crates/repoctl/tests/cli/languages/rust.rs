@@ -240,15 +240,62 @@ fn cargo_deny_reports_a_license_and_the_exception_allows_it() -> TestResult {
     Ok(())
 }
 
+/// A standalone package that depends on one crates.io crate, with a lock file written by
+/// hand. `cargo generate-lockfile` does not select a yanked version.
+fn registry_dependency(
+    name: &str,
+    version: &str,
+    checksum: &str,
+) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    let manifest = package(
+        "demo",
+        "MIT",
+        &format!(
+            "{}\n[dependencies]\n{name} = \"={version}\"\n",
+            lints("lints")
+        ),
+    );
+    let lock = format!(
+        "version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \
+         \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{checksum}\"\n\n\
+         [[package]]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\n \"{name}\",\n]\n"
+    );
+    // The use keeps the dependency: `repoctl fix` removes an unused one.
+    let main = format!(
+        "//! A demo.\nuse {} as _;\nfn main() {{}}\n",
+        name.replace('-', "_")
+    );
+    let dir = repository(&[
+        (".gitignore", "/target\n"),
+        ("mise.toml", RUST_PIN),
+        ("Cargo.toml", &manifest),
+        ("Cargo.lock", &lock),
+        ("src/main.rs", &main),
+    ])?;
+    Ok(dir)
+}
+
 #[test]
-fn osv_scanner_reports_a_vulnerable_package_in_a_lock_file() -> TestResult {
-    let lock = "version = 3\n\n[[package]]\nname = \"smallvec\"\nversion = \"1.6.0\"\nsource = \
-                \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-    let dir = repository(&[("Cargo.lock", lock)])?;
+fn cargo_deny_reports_a_vulnerable_crate() -> TestResult {
+    let checksum = "1a55ca5f3b68e41c979bf8c46a6f1da892ca4db8f94023ce0bd32407573b1ac0";
+    let dir = registry_dependency("smallvec", "1.6.0", checksum)?;
     repoctl(dir.path(), &["fix"])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
-    assert!(out.contains("== osv-scanner (1 files)\n"), "{out}");
-    assert!(out.contains("smallvec"), "{out}");
+    assert!(out.contains("RUSTSEC-2021-0003"), "{out}");
+    assert!(out.contains("cargo-deny: failed\n"), "{out}");
+    assert!(!out.contains("osv-scanner"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn cargo_deny_reports_a_yanked_crate() -> TestResult {
+    let checksum = "9aeec81361cbe5564f44e79538fc112002f70a448966f9160591c2bd5706dfad";
+    let dir = registry_dependency("cfg-if", "1.0.2", checksum)?;
+    repoctl(dir.path(), &["fix"])?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("detected yanked crate"), "{out}");
+    assert!(out.contains("cargo-deny: failed\n"), "{out}");
     Ok(())
 }
