@@ -944,20 +944,21 @@ code. A later version can run some fixers in parallel. See
    lockfile without a version-bump commit, then builds `repoctl` for macOS
    (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It publishes
    the release only after all archives and SHA-256 checksums are uploaded.
-2. A project selects the latest published repoctl release in its `mise.toml`:
+2. A project pins an exact published repoctl release in its `mise.toml`:
 
    ```toml
    [tools]
-   "github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
+   "github:myang3577/repoctl" = "0.0.8"
    ```
 
-3. The tool-specific `minimum_release_age` removes mise's default 24-hour delay
-   for repoctl only. Private downloads require `GITHUB_TOKEN` with contents and
-   attestations read access; mise checks the artifact attestation API.
-   A release changes the tool versions and settings together. To upgrade, run
-   `mise upgrade github:myang3577/repoctl`, then `repoctl fix` to write the new
-   generated files. An agent fixes new failures in the same pull request. `latest`
-   does not refresh on every command; projects can pin a release for reproducibility.
+3. The pin makes all machines and CI generate the same files. With `latest`, mise
+   keeps any installed release, so `repoctl fix` on an old release undoes the files
+   of a newer one. mise's 24-hour release delay does not apply to an exact release.
+   Private downloads require `GITHUB_TOKEN` with contents and attestations read
+   access; mise checks the artifact attestation API. A release changes the tool
+   versions and settings together. To upgrade, change the pin, then run
+   `repoctl fix` to write the new generated files. An agent fixes new failures in
+   the same pull request.
 4. A `task deps:update` task in this repository shows the latest version of each
    `Managed` tool with `mise latest <package>`. The table is then updated by hand.
 

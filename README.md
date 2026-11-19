@@ -222,7 +222,7 @@ Add this entry to its `mise.toml`:
 
 ```toml
 [tools]
-"github:myang3577/repoctl" = { version = "latest", minimum_release_age = "0s" }
+"github:myang3577/repoctl" = "0.0.8"
 ```
 
 This repository is private. Supply `GITHUB_TOKEN` with read access to its contents
@@ -235,14 +235,14 @@ mise install github:myang3577/repoctl
 mise exec -- repoctl --version
 ```
 
-`minimum_release_age = "0s"` disables mise's default 24-hour release delay for
-repoctl only, so a new release is immediately eligible. Other tools keep their
-configured delay.
+Pin an exact release. With `latest`, mise uses any release that is already
+installed and does not check for a newer one. Then two machines can run different
+repoctl releases, and `repoctl fix` on one machine undoes the generated
+configurations of the other. mise's 24-hour release delay does not apply to an
+exact release, so a new release installs immediately.
 
-`latest` selects a published release, not a moving source branch. To refresh an
-existing installation, run `mise upgrade github:myang3577/repoctl`. Normal commands
-do not automatically check for a new release. Pin a release number instead of
-`latest` when reproducibility or a rollback is required.
+To use a new release, change the pin, run `repoctl fix`, and commit the generated
+configurations. mise installs the pinned release on the next command.
 
 ### Manual release when hosted CI is unavailable
 
