@@ -4,23 +4,22 @@ use serde_json::Value;
 
 use crate::error::{Fatal, Result};
 use crate::exceptions::{FILE, Rule};
-use crate::tools::Config;
 
 /// Adds the `rules` entries to the embedded JSON config of a tool. Each key is
 /// `<object>.<name>`, and the object must be in the embedded text as a line `"<object>": {`.
 /// The entries go as new lines after that line, so the comments stay. A key can be set one
 /// time, because a value such as an oxlint rule setting is an array that must not be joined.
-pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<String> {
+pub(super) fn render(tool: &str, content: &str, rules: &[&Rule]) -> Result<String> {
     let invalid = |reason: String| {
         Fatal::one(format!(
             "{FILE}: the entries for {tool} do not fit in the generated config of repoctl: \
              {reason}"
         ))
     };
-    let mut expected = parse(config.content).map_err(|error| {
+    let mut expected = parse(content).map_err(|error| {
         Fatal::one(format!("the embedded config of {tool} is invalid: {error}"))
     })?;
-    let mut lines: Vec<String> = config.content.lines().map(str::to_owned).collect();
+    let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
     let mut added: HashMap<&str, usize> = HashMap::new();
     let (scoped, global): (Vec<&Rule>, Vec<&Rule>) =
         rules.iter().partition(|rule| rule.files.is_some());
@@ -65,10 +64,16 @@ pub(super) fn render(tool: &str, config: &Config, rules: &[&Rule]) -> Result<Str
     }
     add_overrides(tool, &global, &scoped, &mut lines, &mut expected)?;
     let text = lines.join("\n") + "\n";
-    match parse(&text) {
-        Ok(parsed) if parsed == expected => Ok(text),
-        _ => Err(invalid("the result is not the expected JSON".to_owned())),
+    if parses_to(&text, &expected) {
+        Ok(text)
+    } else {
+        Err(invalid("the result is not the expected JSON".to_owned()))
     }
+}
+
+/// Whether `text` is JSON, with whole-line comments, that equals `expected`.
+pub(super) fn parses_to(text: &str, expected: &Value) -> bool {
+    parse(text).is_ok_and(|parsed| parsed == *expected)
 }
 
 /// Adds one entry to `overrides` for each rule that has `files`, after the entries of the
@@ -198,7 +203,7 @@ fn combine(rule: &str, global: &Value, scoped: &Value) -> std::result::Result<Va
 }
 
 /// The setting as an array that starts with the severity.
-fn setting(rule: &str, value: &Value) -> std::result::Result<Vec<Value>, String> {
+pub(super) fn setting(rule: &str, value: &Value) -> std::result::Result<Vec<Value>, String> {
     match value {
         Value::Array(items) if !items.is_empty() => Ok(items.clone()),
         Value::String(_) | Value::Number(_) => Ok(vec![value.clone()]),

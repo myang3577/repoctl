@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
 use toml::{Table, Value};
 
 use super::merge::merge;
@@ -15,6 +18,7 @@ pub(super) fn render(
     config: &Config,
     sharing: &[&str],
     exceptions: &Exceptions,
+    dependencies: &BTreeSet<String>,
 ) -> Result<String> {
     let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
     if tool.name == "knip" {
@@ -25,12 +29,17 @@ pub(super) fn render(
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),
         None => false,
     };
+    let content = if tool.name == "oxlint" {
+        Cow::Owned(super::profiles::apply(config.content, dependencies)?)
+    } else {
+        Cow::Borrowed(config.content)
+    };
     if rules.is_empty() && !extended {
-        return Ok(config.content.to_owned());
+        return Ok(content.into_owned());
     }
     let name = tool.name;
     if config.is_json() {
-        return super::render_json::render(name, config, &rules);
+        return super::render_json::render(name, &content, &rules);
     }
     let mut expected: Table = config.content.parse().map_err(|error| {
         Fatal::one(format!("the embedded config of {name} is invalid: {error}"))

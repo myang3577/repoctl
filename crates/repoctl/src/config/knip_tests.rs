@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -184,7 +185,7 @@ fn scope_is_written_and_checked_in_each_package_root() -> TestResult {
     for name in ["one", "two"] {
         std::fs::create_dir(dir.path().join(name))?;
     }
-    let rendered = super::render_all(TOOLS, &Exceptions::default())?;
+    let rendered = super::render_all(TOOLS, &Exceptions::default(), &BTreeSet::new())?;
     super::write(dir.path(), &selections, &rendered, &files)?;
     assert_eq!(
         super::check_drift(dir.path(), &selections, &rendered, &files),

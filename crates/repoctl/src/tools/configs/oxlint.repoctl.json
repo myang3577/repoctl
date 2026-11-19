@@ -25,8 +25,11 @@
     "import/no-named-export": "off",
     "import/prefer-default-export": "off",
     "eslint/func-style": ["error", "declaration"],
-    // Library APIs use these names: `m` (framer-motion) and `x`/`y` coordinates.
-    "eslint/id-length": ["error", { "exceptions": ["m", "x", "y"] }],
+    // Coordinate names. Library names go in a profile.
+    "eslint/id-length": ["error", { "exceptions": ["x", "y"] }],
+    // One declaration for each statement. react/preserve-manual-memoization flags a useMemo that
+    // depends on a useCallback of the same multi-declarator const.
+    "eslint/one-var": ["error", "never"],
     // Side-effect registration modules and stylesheets exist only to be imported.
     "import/no-unassigned-import": [
       "error",
@@ -92,8 +95,8 @@
     "oxc/no-const-enum": "error",
     "promise/catch-or-return": "error",
     "promise/spec-only": "error",
-    // DOM APIs require writable handles. React, CDK, and TypeScript compiler objects are
-    // owned by their libraries.
+    // DOM APIs require writable handles. React objects are owned by React. Library types go in
+    // a profile. A forwardRef component must take a `ref` of type ForwardedRef.
     "typescript/prefer-readonly-parameter-types": [
       "error",
       {
@@ -118,59 +121,7 @@
           {
             "from": "package",
             "package": "react",
-            "name": ["Element", "ReactElement", "ReactNode", "ReactPortal"]
-          },
-          {
-            "from": "package",
-            "package": "constructs",
-            "name": ["Construct"]
-          },
-          {
-            "from": "package",
-            "package": "aws-cdk-lib",
-            "name": [
-              "Bucket",
-              "Duration",
-              "HttpApi",
-              "IFunction",
-              "IMetric",
-              "IStateMachine",
-              "StackProps",
-              "StateMachine",
-              "Topic"
-            ]
-          },
-          {
-            "from": "package",
-            "package": "typescript",
-            "name": [
-              "ClassDeclaration",
-              "Diagnostic",
-              "Expression",
-              "HeritageClause",
-              "ImportClause",
-              "ImportSpecifier",
-              "Node",
-              "SourceFile",
-              "Statement",
-              "VariableDeclaration"
-            ]
-          },
-          {
-            "from": "package",
-            "package": "typescript-api",
-            "name": [
-              "ClassDeclaration",
-              "Diagnostic",
-              "Expression",
-              "HeritageClause",
-              "ImportClause",
-              "ImportSpecifier",
-              "Node",
-              "SourceFile",
-              "Statement",
-              "VariableDeclaration"
-            ]
+            "name": ["Element", "ForwardedRef", "ReactElement", "ReactNode", "ReactPortal"]
           }
         ]
       }
@@ -188,11 +139,6 @@
     "typescript/no-var-requires": "error",
     "typescript/prefer-literal-enum-member": "error",
     "typescript/promise-function-async": "error",
-    // TanStack Router requires `throw redirect(...)`, which is not an Error.
-    "typescript/only-throw-error": [
-      "error",
-      { "allow": [{ "from": "package", "package": "@tanstack/router-core", "name": "Redirect" }] }
-    ],
     "typescript/use-unknown-in-catch-callback-variable": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-anonymous-default-export": "error",
@@ -228,7 +174,11 @@
     // A suppression of a hooks rule hides a bug.
     "react/rule-suppression": "error",
     // A link text such as "click here" is not clear to a screen reader.
-    "jsx-a11y/anchor-ambiguous-text": "error"
+    "jsx-a11y/anchor-ambiguous-text": "error",
+    // Design-system widgets that follow the WAI-ARIA patterns, such as a styled combobox or
+    // listbox, cannot use native elements without losing their design. The rule has no options.
+    // The other a11y rules still check ARIA widgets.
+    "jsx-a11y/prefer-tag-over-role": "off"
   },
   "overrides": [
     {
