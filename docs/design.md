@@ -607,9 +607,12 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   repoctl passes `--isolated` with `--config`. Without it, typos still reads a
   `_typos.toml` of a parent or a subdirectory. The base config accepts `CPY` and `CPY001`, because the
   generated ruff config of a Python repository ignores the ruff rule `CPY001`.
-- **cargo-deny:** repoctl runs `check licenses bans sources`. The advisory check is off,
-  so that osv-scanner reports each advisory one time. The old `yanked = "deny"` setting
-  of the repoctl `deny.toml` is gone for this reason.
+- **cargo-deny:** repoctl runs `check advisories licenses bans sources`, and the generated
+  `deny.toml` sets `yanked = "deny"`. cargo-deny is the dependency audit of Rust, because
+  osv-scanner does not report yanked crates, and cargo-deny cannot turn off its
+  vulnerability reports. osv-scanner does not read `Cargo.lock`, so that each advisory is
+  reported one time. The advisory check downloads the RustSec database, so it needs the
+  network.
 - **markdownlint-cli2:** the tool cannot stop its search for config files. With a
   literal path argument, a config file in a subdirectory and a config file above the
   repository did not change the result in the tests of 2026-11-12. The check for other
@@ -1047,13 +1050,14 @@ before it is added. Each repository has `* text=auto eol=lf` in its root `.gitat
 | Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    | Not applicable |
 | Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    | Not applicable |
 | Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    | Not applicable |
-| Dependency audit    | osv-scanner   | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    | Not applicable |
+| Dependency audit    | cargo-deny    | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    | Not applicable |
 | Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    | Not applicable |
 
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
-duplicate code, and lychee for links. osv-scanner reads the lockfiles of all three
-languages. cargo-deny checks Rust licenses, banned crates, and crate sources. Its
-advisory check is off, so that each advisory is reported one time.
+duplicate code, and lychee for links. osv-scanner reads the lock files of Python,
+TypeScript, and JavaScript, and `go.mod`. cargo-deny checks Rust advisories, yanked crates,
+licenses, banned crates, and crate sources. osv-scanner does not read `Cargo.lock`, so that
+each Rust advisory is reported one time.
 
 | Tool                       | Source                                                                                                                                                                                                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1327,8 +1331,8 @@ Two later steps are not in this stack, and each is also one pull request:
    and exits with 128, and `scan source go.mod` reports advisories (five for
    `golang.org/x/text` 0.3.0) and exits with 1. Thus the Go globs of osv-scanner have
    `**/go.mod`.
-5. **osv-scanner needs the network.** It also needs it in the pre-commit hook. Without
-   the network the hook fails with the error of osv-scanner.
+5. **osv-scanner and cargo-deny need the network.** They also need it in the pre-commit
+   hook. Without the network the hook fails with the error of the tool.
 6. **Other config files.** oxfmt reads `.editorconfig` with an explicit config path, and
    repoctl does not check this file. markdownlint-cli2 cannot stop its search for
    config files. In the tests, a file in a subdirectory and a file above the repository

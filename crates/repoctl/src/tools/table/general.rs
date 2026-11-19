@@ -8,8 +8,8 @@ pub(super) const OSV_SCANNER: Tool = Tool {
         version: "2.7.1",
         runtime: &[],
     },
+    // cargo-deny audits Cargo.lock: it also reports yanked crates, which osv-scanner does not.
     globs: &[
-        "**/Cargo.lock",
         "**/uv.lock",
         "**/package-lock.json",
         "**/pnpm-lock.yaml",

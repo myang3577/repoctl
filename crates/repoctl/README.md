@@ -162,33 +162,33 @@ Run `repoctl fix` and commit `knip.jsonc` after adding or removing repository fi
 
 ## Tools
 
-| Tool              | Source                                       | Files                                               |
-| ----------------- | -------------------------------------------- | --------------------------------------------------- |
-| rustfmt           | The Rust pin of the project                  | Rust                                                |
-| Clippy            | The Rust pin of the project                  | Each Cargo root                                     |
-| cargo-machete     | mise, pinned version                         | Each Cargo root                                     |
-| cargo-deny        | mise, pinned version                         | Each Cargo root. Licenses, bans, and sources        |
-| osv-scanner       | mise, pinned version                         | Lock files and `go.mod`, one run. Needs the network |
-| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript                |
-| oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules         |
-| tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`               |
-| knip              | The Node pin of the project                  | Each Node package root                              |
-| markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                            |
-| biome             | mise, pinned version, with Node              | CSS. Format and lint. Tailwind directives parse     |
-| structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source |
-| ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                    |
-| ty                | mise, pinned version                         | Each directory with a `pyproject.toml`              |
-| vulture           | mise, pinned version, with uv                | Python, one run for all files                       |
-| deptry            | The uv pin of the project                    | Each directory with a `pyproject.toml`              |
-| gofmt             | The Go pin of the project                    | Go                                                  |
-| golangci-lint     | mise, pinned version                         | Each directory with a `go.mod`. All linters         |
-| deadcode          | mise, pinned version, with Go                | Each directory with a `go.mod`. Output fails        |
-| go-vet            | The Go pin of the project                    | Each directory with a `go.mod`                      |
-| go-mod-tidy       | The Go pin of the project                    | Each directory with a `go.mod`                      |
-| typos             | mise, pinned version                         | All files                                           |
-| gitleaks          | mise, pinned version                         | Staged and unstaged changes, branch commits         |
-| jscpd             | mise, pinned version, with Node              | Source files, one run for all files                 |
-| lychee            | mise, pinned version                         | Markdown. Offline                                   |
+| Tool              | Source                                       | Files                                                                                      |
+| ----------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| rustfmt           | The Rust pin of the project                  | Rust                                                                                       |
+| Clippy            | The Rust pin of the project                  | Each Cargo root                                                                            |
+| cargo-machete     | mise, pinned version                         | Each Cargo root                                                                            |
+| cargo-deny        | mise, pinned version                         | Each Cargo root. Advisories, yanked crates, licenses, bans, and sources. Needs the network |
+| osv-scanner       | mise, pinned version                         | Lock files except `Cargo.lock`, and `go.mod`, one run. Needs the network                   |
+| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript                                                       |
+| oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules                                                |
+| tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`                                                      |
+| knip              | The Node pin of the project                  | Each Node package root                                                                     |
+| markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                                                                   |
+| biome             | mise, pinned version, with Node              | CSS. Format and lint. Tailwind directives parse                                            |
+| structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source                                        |
+| ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                                                           |
+| ty                | mise, pinned version                         | Each directory with a `pyproject.toml`                                                     |
+| vulture           | mise, pinned version, with uv                | Python, one run for all files                                                              |
+| deptry            | The uv pin of the project                    | Each directory with a `pyproject.toml`                                                     |
+| gofmt             | The Go pin of the project                    | Go                                                                                         |
+| golangci-lint     | mise, pinned version                         | Each directory with a `go.mod`. All linters                                                |
+| deadcode          | mise, pinned version, with Go                | Each directory with a `go.mod`. Output fails                                               |
+| go-vet            | The Go pin of the project                    | Each directory with a `go.mod`                                                             |
+| go-mod-tidy       | The Go pin of the project                    | Each directory with a `go.mod`                                                             |
+| typos             | mise, pinned version                         | All files                                                                                  |
+| gitleaks          | mise, pinned version                         | Staged and unstaged changes, branch commits                                                |
+| jscpd             | mise, pinned version, with Node              | Source files, one run for all files                                                        |
+| lychee            | mise, pinned version                         | Markdown. Offline                                                                          |
 
 tsc and knip need `node_modules` in their directory, and `typescript` and `knip` in the
 project. Without `node_modules`, repoctl stops with exit status 2 and prints the step. repoctl

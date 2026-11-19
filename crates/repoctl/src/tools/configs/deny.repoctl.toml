@@ -1,4 +1,7 @@
 # repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+[advisories]
+yanked = "deny"
+
 [licenses]
 allow = ["Apache-2.0", "MIT", "Unlicense", "Zlib"]
 

@@ -60,7 +60,7 @@ pub(crate) const LANGUAGES: &[Language] = &[
         type_check: Coverage::Tools(&["clippy"]),
         dead_code: Coverage::Tools(&["clippy"]),
         unused_dependencies: Coverage::Tools(&["cargo-machete"]),
-        dependency_audit: Coverage::Tools(&["osv-scanner"]),
+        dependency_audit: Coverage::Tools(&["cargo-deny"]),
         structure: Coverage::Tools(&["structlint"]),
     },
     Language {

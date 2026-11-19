@@ -20,7 +20,7 @@ task check
 3. The tests of the release script.
 
 To write the generated config files and apply the fixes in this repository, run
-`cargo run --locked -p repoctl -- fix`. osv-scanner needs the network.
+`cargo run --locked -p repoctl -- fix`. osv-scanner and cargo-deny need the network.
 
 ## Automatic fixes
 
