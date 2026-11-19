@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::sleep;
 use std::time::Duration;
 
-use crate::run::pool::{map, threads};
+use crate::run::pool::{Message, map, map_observed, threads};
 
 #[test]
 fn results_are_in_the_order_of_the_items() {
@@ -37,4 +37,28 @@ fn no_items_make_no_results() {
 #[test]
 fn the_pool_has_at_least_one_thread() {
     assert!(threads() >= 1);
+}
+
+#[test]
+fn each_item_starts_before_it_finishes_and_ticks_come_while_waiting() {
+    let items = [0, 1, 2];
+    let mut seen = Vec::new();
+    let mut ticks = 0;
+    map_observed(
+        &items,
+        1,
+        |_| sleep(Duration::from_millis(150)),
+        |message| match message {
+            Message::Started(index) => seen.push(format!("start {index}")),
+            Message::Finished(index, ()) => seen.push(format!("finish {index}")),
+            Message::Tick => ticks += 1,
+        },
+    );
+    assert_eq!(
+        seen,
+        [
+            "start 0", "finish 0", "start 1", "finish 1", "start 2", "finish 2"
+        ]
+    );
+    assert!(ticks >= 1);
 }

@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::TestResult;
-use crate::run::{Job, Work, execute};
+use super::{TestResult, execute};
+use crate::run::{Job, Work};
 use crate::tools::BuiltIn;
 
 fn run_structlint(root: &std::path::Path, names: &[&str]) -> (bool, String) {

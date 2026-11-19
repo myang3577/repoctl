@@ -48,7 +48,7 @@ flowchart TD
   E --> F[Check generated<br/>config files]
   F --> G[mise x tool@version<br/>-- command files]
   G --> H[Capture output]
-  H --> I[Print under headers<br/>in table order]
+  H --> I[Print under headers<br/>when a tool finishes]
   I --> J[Summary and<br/>exit status]
 ```
 
@@ -59,7 +59,8 @@ One run has these steps:
 3. Select each tool whose globs or markers match.
 4. Check that the generated config file of each selected tool is up to date.
 5. Run the selected tools in parallel. mise installs a missing tool first.
-6. Print the output of each tool under a header, in table order.
+6. Print the output of each tool under a header when the tool finishes. A terminal also
+   shows a live list of the tools.
 7. Print a summary, and exit with 0, 1, or 2.
 
 ## Components
@@ -82,7 +83,7 @@ The `repoctl` crate has these modules:
 | `config`     | Checks, writes, and compares the generated config files                   |
 | `lints`      | Checks the lint tables of `Cargo.toml`                                    |
 | `run`        | Installs the tools, builds and runs each command, and captures its output |
-| `report`     | Prints the headers, the output, and the summary                           |
+| `report`     | Prints the headers, the output, the live tool list, and the summary       |
 | `exceptions` | Reads and validates the project exception file                            |
 
 ## File discovery
@@ -883,14 +884,47 @@ For example, ruff allows `assert` in test files in each project.
 
 ## Output
 
-repoctl captures the output of each tool. When all tools finish, it prints the output
-of each tool in table order, under a header:
+repoctl captures the output of each tool. The engine reports an event when a job starts
+and when it finishes. The report side receives the events on the main thread, and it
+shows a tool-level view of them. The output of a tool is under a header:
 
 ```text
 == ruff (12 files)
 <stdout of ruff>
 <stderr of ruff>
 ```
+
+The report has two modes. repoctl chooses the mode from stdout: a terminal that handles
+escape codes (`std::io::IsTerminal`, and `TERM` is not `dumb`) gets the terminal mode.
+Anything else gets the plain mode. Tests capture stdout, so they use the plain mode.
+
+**Terminal mode.** The `== repoctl` block prints first. Then repoctl shows one line for
+each selected tool, in table order, and it redraws the lines in place (a tick of 100 ms
+turns the spinner):
+
+```text
+== oxlint (672 files)
+src/a.ts:3:1: ... [eslint(one-var)]
+
+  ✓ oxfmt  0.4s
+  ✗ oxlint  6.1s
+  ⠋ tsc  8.2s  (2 of 3 dirs)
+  · jscpd  waiting
+
+  1 passed, 1 failed, 1 running, 1 waiting
+```
+
+When the last job of a tool finishes, and the tool failed or printed output, repoctl
+erases the list, prints the output blocks of the tool, and draws the list again. At the
+end the list stays with the final times, followed by `<N> passed, <N> failed in <time>`.
+Problems of repoctl count as one failure. `NO_COLOR` turns off the colors. `repoctl fix`
+shows `fixing: <tool>` while a fix command runs, and clears the line before the check.
+The rendering of the list is a function of the tool states, the times, and the width.
+
+**Plain mode.** There are no escape codes and no updates in place. repoctl prints the
+output blocks of a tool when the tool finishes, so the order is the finish order.
+After the last job it prints the summary lines in table order, as described below.
+`repoctl fix` prints nothing new.
 
 A run of a `Directory` tool has the directory in place of the number of files:
 `== <tool name> (<directory>)`. The root directory is `.`. A long file list makes several
