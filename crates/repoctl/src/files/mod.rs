@@ -1,6 +1,7 @@
 //! File discovery: the repository root and the files that the tools may check.
 
 mod git;
+mod history;
 mod staged;
 
 #[cfg(test)]
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Fatal, Result};
 
+pub(crate) use history::{Commits, commits};
 pub(crate) use staged::staged;
 
 /// Returns the root of the Git repository of the current directory.

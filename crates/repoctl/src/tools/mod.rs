@@ -98,8 +98,9 @@ pub(crate) struct Setup {
 pub(crate) enum Scope {
     /// repoctl appends the matching files to the command, in batches.
     Files,
-    /// The tool runs one time for each matching file, with one file argument.
-    EachFile,
+    /// The tool reads the Git repository and gets no file arguments. The job builder adds
+    /// the arguments of each run, which depend on the mode. See `run::Scan`.
+    Repository,
     /// The tool runs one time with all matching files of the repository, also with
     /// `--staged`. It finds problems only inside one run, such as clones of code.
     Whole,

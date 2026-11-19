@@ -1,5 +1,7 @@
 //! typos, gitleaks, jscpd, and lychee, each through the real tool.
 
+use std::path::Path;
+
 use super::common::{RUST_PIN, TestResult, check, commit_all, git, repoctl, settled, text, write};
 
 const CLEAN: &str = "# Title\n\nA short clean text.\n";
@@ -123,23 +125,106 @@ fn a_word_that_has_no_exception_is_a_misspelling() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn gitleaks_reports_a_secret_for_one_file() -> TestResult {
+/// A committed, clean repository on `main` that has a bare `origin` with `origin/HEAD`.
+fn with_origin() -> Result<(tempfile::TempDir, tempfile::TempDir), Box<dyn std::error::Error>> {
+    let origin = tempfile::tempdir()?;
+    git(origin.path(), &["init", "-q", "--bare"])?;
     let dir = settled(&[("a.md", CLEAN)])?;
-    write(dir.path(), &[("secret.txt", SECRET)])?;
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1));
-    assert!(out.contains("== gitleaks (1 files)\nFinding:"), "{out}");
-    assert!(out.contains("File:        secret.txt\n"), "{out}");
-    let leak = out.split("== gitleaks").nth(1).unwrap_or_default();
-    assert!(leak.contains("Secret:      REDACTED"), "{out}");
-    assert!(!leak.contains("ghp_a8Kd"), "{out}");
+    let root = dir.path();
+    git(root, &["branch", "-M", "main"])?;
+    commit_all(root)?;
+    git(
+        root,
+        &["remote", "add", "origin", &origin.path().to_string_lossy()],
+    )?;
+    git(root, &["push", "-q", "origin", "main"])?;
+    git(root, &["remote", "set-head", "origin", "main"])?;
+    Ok((dir, origin))
+}
+
+/// The text of the gitleaks section of `out`.
+fn leak(out: &str) -> &str {
+    out.split("== gitleaks").nth(1).unwrap_or_default()
+}
+
+/// Asserts that `repoctl check` fails with a finding of the scan `scan` in `file`.
+fn assert_finding(root: &Path, scan: &str, file: &str) -> TestResult {
+    let (code, out) = check(root)?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(&format!("== gitleaks ({scan})\nFinding:")),
+        "{out}"
+    );
+    assert!(out.contains(&format!("File:        {file}\n")), "{out}");
+    assert!(leak(&out).contains("Secret:      REDACTED"), "{out}");
+    assert!(!leak(&out).contains("ghp_a8Kd"), "{out}");
     assert!(out.contains("gitleaks: failed\n"), "{out}");
     Ok(())
 }
 
+/// Asserts that `repoctl check` passes and runs no gitleaks scan that fails.
+fn assert_no_finding(root: &Path) -> TestResult {
+    let (code, out) = check(root)?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(!out.contains("== gitleaks"), "{out}");
+    Ok(())
+}
+
 #[test]
-fn with_staged_gitleaks_scans_only_the_staged_files() -> TestResult {
+fn a_clean_repository_passes_gitleaks() -> TestResult {
+    let (dir, _origin) = with_origin()?;
+    assert_no_finding(dir.path())
+}
+
+#[test]
+fn gitleaks_reports_a_staged_secret_in_a_full_check() -> TestResult {
+    let dir = settled(&[("a.md", CLEAN)])?;
+    write(dir.path(), &[("secret.txt", SECRET)])?;
+    git(dir.path(), &["add", "secret.txt"])?;
+    assert_finding(dir.path(), "staged", "secret.txt")
+}
+
+#[test]
+fn gitleaks_reports_an_unstaged_secret() -> TestResult {
+    let (dir, _origin) = with_origin()?;
+    write(dir.path(), &[("a.md", &format!("{CLEAN}\n{SECRET}"))])?;
+    assert_finding(dir.path(), "unstaged", "a.md")
+}
+
+#[test]
+fn gitleaks_reports_a_secret_in_a_commit_that_is_not_on_the_default_branch() -> TestResult {
+    let (dir, _origin) = with_origin()?;
+    git(dir.path(), &["checkout", "-q", "-b", "feature"])?;
+    write(dir.path(), &[("secret.txt", SECRET)])?;
+    commit_all(dir.path())?;
+    assert_finding(dir.path(), "commits", "secret.txt")
+}
+
+#[test]
+fn gitleaks_does_not_scan_commits_that_are_on_the_default_branch() -> TestResult {
+    let (dir, _origin) = with_origin()?;
+    write(dir.path(), &[("secret.txt", SECRET)])?;
+    commit_all(dir.path())?;
+    git(dir.path(), &["push", "-q", "origin", "main"])?;
+    assert_no_finding(dir.path())
+}
+
+#[test]
+fn gitleaks_scans_all_commits_when_there_is_no_remote_default_branch() -> TestResult {
+    let dir = settled(&[("a.md", CLEAN), ("secret.txt", SECRET)])?;
+    commit_all(dir.path())?;
+    assert_finding(dir.path(), "commits", "secret.txt")
+}
+
+#[test]
+fn gitleaks_does_not_scan_an_untracked_file() -> TestResult {
+    let (dir, _origin) = with_origin()?;
+    write(dir.path(), &[("secret.txt", SECRET)])?;
+    assert_no_finding(dir.path())
+}
+
+#[test]
+fn with_staged_gitleaks_scans_only_the_staged_changes() -> TestResult {
     let dir = settled(&[("a.md", CLEAN)])?;
     commit_all(dir.path())?;
     write(
@@ -150,7 +235,7 @@ fn with_staged_gitleaks_scans_only_the_staged_files() -> TestResult {
     let output = repoctl(dir.path(), &["check", "--staged"])?;
     let out = text(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "{out}");
-    assert!(out.contains("== gitleaks (1 files)\nFinding:"), "{out}");
+    assert!(out.contains("== gitleaks (staged)\nFinding:"), "{out}");
     assert!(out.contains("File:        staged.txt\n"), "{out}");
     assert!(!out.contains("unstaged.txt"), "{out}");
     Ok(())

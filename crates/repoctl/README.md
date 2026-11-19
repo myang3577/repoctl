@@ -21,12 +21,19 @@ Git does not ignore. Files that `.gitattributes` marks as `linguist-generated` o
 with no message. Only the tools for all files, such as typos and gitleaks, check it. Add a
 `target/` directory to `.gitignore`.
 
+gitleaks scans through Git. `repoctl check` scans the staged changes, the unstaged changes,
+and the commits of `HEAD` that are not on the remote default branch (the ref that
+`origin/HEAD` points to). Without a remote default branch, it scans all commits of `HEAD`.
+It does not scan untracked files: the hook scans them when they are staged. In CI, fetch the
+default branch (for example `fetch-depth: 0`) and run `git remote set-head origin --auto`,
+because `actions/checkout` does not create `origin/HEAD`.
+
 The files that oxfmt formats need LF line endings, because oxfmt has no `auto` mode. Put
 `* text=auto eol=lf` in `.gitattributes`. Without it, `repoctl check` fails on Windows with
 `core.autocrlf=true`.
 
 With `--staged`, the tools get the staged files, and the tool set is the same as in a full
-check. gitleaks runs for each staged file. A tool that needs all its files, such as
+check. gitleaks scans the staged changes with one run. A tool that needs all its files, such as
 osv-scanner, runs when a staged file matches its globs, and then gets all its files. A
 staged file that also has unstaged changes stops repoctl with exit status 2: stage or revert
 the changes. The check for generated and other config files uses all files. `fix --staged`
@@ -179,7 +186,7 @@ Run `repoctl fix` and commit `knip.jsonc` after adding or removing repository fi
 | go-vet            | The Go pin of the project                    | Each directory with a `go.mod`                      |
 | go-mod-tidy       | The Go pin of the project                    | Each directory with a `go.mod`                      |
 | typos             | mise, pinned version                         | All files                                           |
-| gitleaks          | mise, pinned version                         | All files, one run for each file                    |
+| gitleaks          | mise, pinned version                         | Staged and unstaged changes, branch commits         |
 | jscpd             | mise, pinned version, with Node              | Source files, one run for all files                 |
 | lychee            | mise, pinned version                         | Markdown. Offline                                   |
 

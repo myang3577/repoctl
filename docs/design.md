@@ -213,9 +213,9 @@ struct Package {
 enum Scope {
     /// repoctl appends the matching files to the command, in batches.
     Files,
-    /// The tool runs one time for each matching file, with one file argument.
-    /// gitleaks takes one path: two or more paths make it scan the whole directory.
-    EachFile,
+    /// The tool reads the Git repository and gets no file argument. The job builder makes
+    /// the runs, which depend on the mode (see `Scan`). gitleaks is the only such tool.
+    Repository,
     /// The tool runs one time with all its matching files, also with `--staged`. It
     /// finds problems only inside one run, such as clones of code in jscpd.
     Whole,
@@ -366,7 +366,7 @@ as `target/` must be in `.gitignore`.
 
 1. repoctl compiles the globs of each tool with the `globset` crate. structlint
    already uses this crate through `ignore`.
-2. A `Files` or `EachFile` tool is selected when at least one file matches its globs. Its
+2. A `Files` or `Repository` tool is selected when at least one file matches its globs. Its
    file list is the matching files.
 3. A `Whole` tool is selected when at least one file matches its globs. Its file list is
    all matching files of the repository. With `--staged`, the tool is selected when a
@@ -504,7 +504,7 @@ not UTF-8, is a failure of the tool with the error text in its output.
 
 ### Process details
 
-- **Working directory:** the repository root for `Files`, `EachFile`, and `Whole` tools,
+- **Working directory:** the repository root for `Files`, `Repository`, and `Whole` tools,
   and the marker directory for `Directory` tools. A tool with `ConfigPass::Env` gets
   the variable with the working directory, such as `CLIPPY_CONF_DIR`.
 - **File arguments:** paths are relative to the working directory. repoctl splits a
@@ -513,8 +513,9 @@ not UTF-8, is a failure of the tool with the error text in its output.
   uses 32,000 on Windows and 256 KiB on other platforms, and on Unix it subtracts the
   size of the environment. Each argument counts as its length plus 3. The fixed part
   counts too: the `mise x` prefix, the command, and the config arguments. Each batch
-  is one run. An `EachFile` tool has one run for each file, and a `Whole` tool has one
-  run with all files. A `Directory` tool has one run in each directory, with the
+  is one run. A `Repository` tool has no file arguments and has one run for each scan
+  (see the gitleaks entry), and a `Whole` tool has one run with all files. A
+  `Directory` tool has one run in each directory, with the
   arguments of its layout rule after the check command, and then the optional paths. If
   the files of a `Whole` tool do not fit in one command line,
   repoctl stops with exit status 2, because jscpd has no option to read a list of files.
@@ -642,14 +643,28 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   generated-file header, like `.jscpd.json`. `repoctl check` still compares the
   file with the generated content. `biome.json` and `biome.jsonc` are in `others`, so a
   nested file fails the check. The exception file has no `rules` keys for biome.
-- **gitleaks:** `gitleaks dir` does not respect `.gitignore`, and it scans the whole
-  directory when it gets two or more paths. Thus it runs `gitleaks dir` one time for each
-  file, in both modes, and with `--staged` only for the staged files. The staged file
-  and the file in the work tree have the same content, because repoctl stops when a
-  staged file has unstaged changes. repoctl does not use `gitleaks protect` or `gitleaks
-  detect`: they are deprecated since gitleaks 8.19.0 and hidden in 8.30.1. repoctl does not
-  use `gitleaks git --staged` either: it scans the whole staged diff, takes no list of
-  files, and needs a second command for one mode.
+- **gitleaks:** repoctl uses `gitleaks git`, the mode that gitleaks recommends for hooks
+  and CI, and not `gitleaks dir`. `gitleaks dir` scans the whole directory when it gets two
+  or more paths (gitleaks issue #1888), so it needs one run for each file, and each run
+  loads the rules again (about 0.27 s of CPU). It also does not respect `.gitignore`
+  (issues #1195 and #2060). `Repository` scope: each scan is a separate job, with the
+  shared flags of the `check` command and the generated config. `--pre-commit` scans
+  `git diff`, which is the unstaged changes, and `--pre-commit --staged` scans the staged
+  changes. `repoctl check --staged` runs one scan: `gitleaks git --pre-commit --staged`.
+  `repoctl check` runs up to three scans:
+  1. `--pre-commit --staged`: the staged changes.
+  2. `--pre-commit`: the unstaged changes.
+  3. `--log-opts="<base>..HEAD"`: the commits of `HEAD` that are not on the remote default
+     branch. `<default>` is the ref that `refs/remotes/origin/HEAD` points to, and
+     `<base>` is `git merge-base HEAD <default>`. When `HEAD` is the base, there is no
+     scan of commits. Without a remote default branch (no `origin`, or no
+     `origin/HEAD`), the scan has no `--log-opts` and covers all commits of `HEAD`.
+
+  Untracked files are not scanned. The hook scans them when they are staged. repoctl does
+  not scan the history of the default branch: that is a one-time scan in the onboarding.
+  repoctl does not use `gitleaks protect` or `gitleaks detect`: they are deprecated since
+  gitleaks 8.19.0 and hidden in 8.30.1.
+
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
 
@@ -960,7 +975,7 @@ Exit status of repoctl:
 | Command                  | Effect                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repoctl check`          | Runs the `check` command of each selected tool. Changes no file                                                                                                                                                                                                                                                                                                                             |
-| `repoctl check --staged` | The same tool set, with the files of the next commit only. `Files` and `EachFile` tools get only the staged files, and gitleaks runs for each staged file. A `Whole` tool, such as osv-scanner, runs when a staged file matches its globs, and then gets all its files                                                                                                                      |
+| `repoctl check --staged` | The same tool set, with the files of the next commit only. `Files` tools get only the staged files, and gitleaks runs one scan of the staged changes. A `Whole` tool, such as osv-scanner, runs when a staged file matches its globs, and then gets all its files                                                                                                                           |
 | `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`. The output of the fix commands is not printed. The exit status is the one of `check`                                                                                                                                                                                                    |
 | `repoctl tools`          | Lists the selected tools, their versions, and the reason for each selection: `<name>: <version>, <N> files (<globs that matched>)`, or `<N> directories` for a `Directory` tool. The version of a built-in tool is `built in`, and of a `Project` tool `project`. Then it lists the tool or the reason of each category for each language that has a file: `<language>: <category>: <tool>` |
 | `repoctl tools --all`    | Lists each tool of the table, for scripts: `<name>`, for a `Managed` tool `<name> <package> <version>` and a line `<name>:<runtime> <runtime> <version>` for each runtime package, and for a `Project` tool `<name> project` and a line `<name>:<package> <package> <version>` for each `pinned` package                                                                                    |
@@ -1045,7 +1060,7 @@ advisory check is off, so that each advisory is reported one time.
 | structlint                 | BuiltIn                                                                                                                                                                                                                                                                                                |
 | rustfmt, Clippy            | Project. Clippy is a `Directory` tool with `CargoRoot` markers                                                                                                                                                                                                                                         |
 | cargo-machete, cargo-deny  | Managed. `Directory` scope with `CargoRoot` markers. cargo-deny needs `cargo` on `PATH`, which the Rust pin of the project gives                                                                                                                                                                       |
-| gitleaks                   | Managed (version 8.30.1). `EachFile` scope: `gitleaks dir` with one path for each file, in both modes                                                                                                                                                                                                  |
+| gitleaks                   | Managed (version 8.30.1). `Repository` scope: `gitleaks git`. With `--staged` one run of the staged changes. Otherwise the staged changes, the unstaged changes, and the commits that are not on the remote default branch (all commits without one), one job each                                     |
 | jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                                                                                                                        |
 | biome                      | Managed (`npm:@biomejs/biome`), with the runtime `node`. `Files` scope, `--config-path` for the generated `biome.json`                                                                                                                                                                                 |
 | markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
@@ -1319,9 +1334,12 @@ Two later steps are not in this stack, and each is also one pull request:
    config files. In the tests, a file in a subdirectory and a file above the repository
    did not change the result, and the check for other config files covers the files
    inside the repository.
-7. **Cost of gitleaks.** It runs one time for each file. On tft-ai (635 files) the runs
-   took 13.4 seconds through `mise x` and 10.9 seconds with the plain binary, with 15
-   threads.
+7. **Scope of gitleaks.** gitleaks scans changes, not files. It does not scan untracked
+   files, or commits that are on the remote default branch. A secret that is already in
+   the history of the default branch needs a one-time scan (see the onboarding). CI must
+   fetch the default branch (for example `fetch-depth: 0`) and run
+   `git remote set-head origin --auto`, because `actions/checkout` does not create
+   `origin/HEAD`. Without it, the run scans all commits that it has.
 8. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. Each
    repository must have `* text=auto eol=lf` in its root `.gitattributes`. repoctl does
    not check it. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
@@ -1347,9 +1365,8 @@ Two later steps are not in this stack, and each is also one pull request:
     file the constraint `//go:build ignore`, move it below a directory that is named
     `testdata` or that starts with `_`, or add a `main` file that builds on all platforms.
 13. **Version of gitleaks.** gitleaks 8.19.0 deprecated `detect` and `protect`, and 8.30.1
-    hides them. `gitleaks dir` scans the whole directory when it gets two or more paths.
-    A new gitleaks version can remove commands or change `dir`. A version update must
-    check the `dir` command and the one-path behavior.
+    hides them. A new gitleaks version can remove commands or change `git`. A version update must
+    check the `git` command, and what `--pre-commit` and `--staged` scan.
 
 ## Deferred options
 

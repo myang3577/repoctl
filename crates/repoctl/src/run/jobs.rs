@@ -1,8 +1,9 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{Job, Mode, Work, batch};
+use super::{Job, Mode, Scan, Work, batch};
 use crate::error::{Fatal, Result};
+use crate::files::Commits;
 use crate::select::Selection;
 use crate::tools::{BuiltIn, CONFIG, ConfigPass, Scope, Source, Tool};
 
@@ -13,19 +14,22 @@ struct Command<'a> {
     tool: &'a Tool,
     root: &'a Path,
     limit: usize,
+    scan: &'a Scan,
     /// The program and its arguments, up to the files.
     fixed: Vec<String>,
 }
 
 /// Builds the jobs for the selected tools, in the order of the selections. A `fix`
 /// has no job for a tool that cannot fix. `limit` is the size limit of a command line. A
-/// `Whole` tool that does not fit in one command line is an error.
+/// `Whole` tool that does not fit in one command line is an error. `scan` is what a
+/// `Repository` tool scans.
 pub(crate) fn jobs<'a>(
     selections: &'a [Selection<'a>],
     mode: Mode,
     root: &'a Path,
     all_files: &'a [PathBuf],
     limit: usize,
+    scan: &'a Scan,
 ) -> Result<Vec<Job<'a>>> {
     let mut jobs = Vec::new();
     for (index, selection) in selections.iter().enumerate() {
@@ -46,6 +50,7 @@ pub(crate) fn jobs<'a>(
             tool,
             root,
             limit,
+            scan,
             fixed,
         };
         jobs.extend(process_jobs(&command, selection)?);
@@ -142,12 +147,10 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
                 ));
             }
         }
-        Scope::EachFile => {
-            for file in &selection.files {
-                jobs.push(job(
-                    "1 files".to_owned(),
-                    process(root.to_path_buf(), &[], std::slice::from_ref(file)),
-                ));
+        Scope::Repository => {
+            for (detail, arguments) in repository_runs(command.scan) {
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                jobs.push(job(detail, process(root.to_path_buf(), &arguments, &[])));
             }
         }
         Scope::Whole => {
@@ -188,6 +191,26 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
         }
     }
     Ok(jobs)
+}
+
+/// The runs of a `Repository` tool: a detail and the arguments after the check command. The
+/// staged and the unstaged changes are two runs, because `--pre-commit` scans one of them.
+fn repository_runs(scan: &Scan) -> Vec<(String, Vec<String>)> {
+    let run = |detail: &str, arguments: &[&str]| {
+        let arguments = arguments.iter().map(|&argument| argument.to_owned());
+        (detail.to_owned(), arguments.collect())
+    };
+    let staged = run("staged", &["--pre-commit", "--staged"]);
+    let Scan::Full(commits) = scan else {
+        return vec![staged];
+    };
+    let mut runs = vec![staged, run("unstaged", &["--pre-commit"])];
+    match commits {
+        Commits::All => runs.push(run("commits", &[])),
+        Commits::Since(base) => runs.push(run("commits", &[&format!("--log-opts={base}..HEAD")])),
+        Commits::Empty => {}
+    }
+    runs
 }
 
 /// Replaces the placeholder with the flag and the path of the generated config file.

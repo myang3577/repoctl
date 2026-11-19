@@ -112,7 +112,7 @@ pub(crate) fn select<'a>(
         }
         let (mut directories, mut arguments) = (Vec::new(), Vec::new());
         match &tool.scope {
-            Scope::Files | Scope::EachFile => {}
+            Scope::Files | Scope::Repository => {}
             Scope::Whole => (selected, matched) = matching(all),
             Scope::Directory { markers } => {
                 let found = markers::directories(markers, all, root)?;

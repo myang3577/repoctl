@@ -2,7 +2,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::TestResult;
-use crate::run::{Job, Mode, Work, jobs as try_jobs};
+use crate::files::Commits;
+use crate::run::{Job, Mode, Scan, Work, jobs as try_jobs};
 use crate::select::Selection;
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
 use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
@@ -28,7 +29,7 @@ fn jobs<'a>(
     all_files: &'a [PathBuf],
     limit: usize,
 ) -> Vec<Job<'a>> {
-    try_jobs(selections, mode, root, all_files, limit).unwrap_or_default()
+    try_jobs(selections, mode, root, all_files, limit, &Scan::Staged).unwrap_or_default()
 }
 
 fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
@@ -231,16 +232,63 @@ fn a_project_tool_runs_through_mise_without_a_package() {
     );
 }
 
+const REPOSITORY: Tool = Tool {
+    scope: Scope::Repository,
+    check: &["demo", "git", CONFIG],
+    ..MANAGED
+};
+
+/// The detail and the arguments after the check command, for each job of a `Repository`
+/// tool.
+fn repository_runs(scan: &Scan) -> Vec<(String, Vec<String>)> {
+    let selections = [selection(&REPOSITORY, &["a.py", "b.py"])];
+    let jobs = try_jobs(&selections, Mode::Check, Path::new("."), &[], 100_000, scan);
+    jobs.unwrap_or_default()
+        .iter()
+        .map(|job| (job.detail.clone(), argv(&job.work)[8..].to_vec()))
+        .collect()
+}
+
+fn run(detail: &str, arguments: &[&str]) -> (String, Vec<String>) {
+    (
+        detail.to_owned(),
+        arguments.iter().map(|&a| a.to_owned()).collect(),
+    )
+}
+
 #[test]
-fn an_each_file_tool_has_one_job_for_each_file() {
-    let tool = Tool {
-        scope: Scope::EachFile,
-        ..MANAGED
-    };
-    let selections = [selection(&tool, &["a.py", "b.py"])];
-    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], 100_000);
-    assert_eq!(jobs.len(), 2);
-    assert_eq!(&argv(&jobs[1].work)[9..], ["b.py"]);
+fn a_repository_tool_with_staged_changes_has_one_run_without_files() {
+    assert_eq!(
+        repository_runs(&Scan::Staged),
+        [run("staged", &["--pre-commit", "--staged"])]
+    );
+}
+
+#[test]
+fn a_full_scan_has_a_run_for_each_of_staged_unstaged_and_branch_commits() {
+    let scan = Scan::Full(Commits::Since("abc123".to_owned()));
+    assert_eq!(
+        repository_runs(&scan),
+        [
+            run("staged", &["--pre-commit", "--staged"]),
+            run("unstaged", &["--pre-commit"]),
+            run("commits", &["--log-opts=abc123..HEAD"]),
+        ]
+    );
+}
+
+#[test]
+fn a_full_scan_without_a_default_branch_scans_all_commits() {
+    let runs = repository_runs(&Scan::Full(Commits::All));
+    assert_eq!(runs.len(), 3);
+    assert_eq!(runs[2], run("commits", &[]));
+}
+
+#[test]
+fn a_full_scan_skips_the_commits_when_head_is_the_base() {
+    let runs = repository_runs(&Scan::Full(Commits::Empty));
+    let details: Vec<&str> = runs.iter().map(|(detail, _)| detail.as_str()).collect();
+    assert_eq!(details, ["staged", "unstaged"]);
 }
 
 #[test]
@@ -262,7 +310,15 @@ fn a_whole_tool_that_does_not_fit_in_one_command_line_is_an_error() {
         ..MANAGED
     };
     let selections = [selection(&tool, &["a.py", "b.py", "c.py"])];
-    let error = try_jobs(&selections, Mode::Check, Path::new("."), &[], 100).err();
+    let error = try_jobs(
+        &selections,
+        Mode::Check,
+        Path::new("."),
+        &[],
+        100,
+        &Scan::Staged,
+    )
+    .err();
     let text = error.map(|fatal| fatal.to_string()).unwrap_or_default();
     assert!(
         text.contains("demo needs all its 3 files in one run"),

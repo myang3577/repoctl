@@ -43,6 +43,11 @@ Do this before PR 1. It makes no pull request in the project.
    - the test counts and the coverage of each suite
    - the build output, such as the bundle file list or the infrastructure templates
      (for example, `cdk synth`)
+4. Scan the full history for secrets one time, because repoctl scans only new commits. Use the
+   `.gitleaks.toml` that `repoctl fix` writes (do not commit it in step 0), and run
+   `mise exec gitleaks@<version> -- gitleaks git --config .gitleaks.toml --redact`
+   (use the version in `repoctl tools --all`). Fix each finding, or add it to
+   `.gitleaksignore`, before PR 4.
 
 ## PR 1: add repoctl and remove the old tools
 
@@ -83,7 +88,10 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 
 1. `repoctl check` passes with no findings.
 2. Add a CI job that runs `repoctl check`. It needs a `GITHUB_TOKEN` that can read the
-   repoctl release.
+   repoctl release. The job must fetch the default branch (for example `actions/checkout`
+   with `fetch-depth: 0`) and then run `git remote set-head origin --auto`, so that
+   gitleaks can scan the commits of the branch. `actions/checkout` does not create
+   `origin/HEAD`, and without it gitleaks scans all commits.
 3. Add `repoctl hook install` to the setup task of the project, such as `task install`.
 4. Run `repoctl fix` a second time. It must change no file.
 5. Compare with the baseline of step 0: the same test counts or more, the same coverage or
