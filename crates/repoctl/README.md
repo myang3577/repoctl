@@ -118,6 +118,41 @@ full commits in Cargo.toml and Cargo.lock. Exceptions cannot relax either deny o
 revision requirement. New keys can extend an existing config table without replacing
 its original values or comments.
 
+### Knip project scope
+
+repoctl generates a Knip `project` list for each discovered Node package from its owned
+JavaScript and TypeScript files. A generated report filter excludes files outside the
+repository inventory, including Git-ignored, generated, and vendored files. Knip still
+follows imports and framework plugins: this is a report boundary, not an import sandbox.
+Dependency and binary findings from owned package manifests remain enabled.
+
+Declare additional standalone entrypoints and externally managed commands in `repoctl.toml`:
+
+```toml
+[[rules]]
+tool = "knip"
+key = "entry"
+value = ["scripts/maintenance.ts"]
+reason = "Maintenance command invoked directly by an operator."
+
+[[rules]]
+tool = "knip"
+key = "ignoreBinaries"
+value = ["task"]
+reason = "Task is pinned and installed through mise, not npm."
+```
+
+Entrypoints must be exact discovered source paths relative to the repository root, not
+globs, and each must have a discovered owning `package.json`. Workspace directory names
+with glob characters are rejected instead of applying another package's settings.
+Entrypoints supplement Knip's default entries and framework discovery; they do not disable
+import or dependency checks. Binary names must be explicit. Each key can be set once.
+Knip retains its default export policy for entrypoints. Do not declare ordinary unused
+source files as entrypoints to hide findings.
+
+Run `repoctl fix` and commit `knip.jsonc` after adding or removing repository files.
+`repoctl check --staged` checks configuration drift against the full inventory too.
+
 ## Tools
 
 | Tool              | Source                                       | Files                                               |
@@ -155,6 +190,10 @@ checks that each `tsconfig.json` has the compiler options of repoctl, such as `s
 ty needs `.venv` and deptry needs `uv.lock` in their directory. Without them, repoctl stops
 with exit status 2 and prints the step. deptry runs as `uv run --locked --with deptry==<version>`,
 so it syncs `.venv` and can build the project. ty is a 0.0.x release.
+
+biome checks `.css` files only. The generated `biome.json` turns off the other languages
+of Biome, because oxfmt and oxlint own them. It parses Tailwind directives, such as `@theme`
+and `@apply`. `repoctl fix` applies safe Biome fixes only.
 
 deadcode reports dead code with exit status 0, so repoctl fails the run when deadcode prints
 anything. repoctl chooses the command for each module: `deadcode ./...` when a non-test `.go`
