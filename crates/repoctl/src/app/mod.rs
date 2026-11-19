@@ -172,7 +172,19 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Re
             None => {}
         }
     }
-    let jobs = run::jobs(selections, run::Mode::Check, root, &files, run::limit())?;
+    let scan = if staged {
+        run::Scan::Staged
+    } else {
+        run::Scan::Full(files::commits(root)?)
+    };
+    let jobs = run::jobs(
+        selections,
+        run::Mode::Check,
+        root,
+        &files,
+        run::limit(),
+        &scan,
+    )?;
     let mut totals = vec![0; selections.len()];
     for job in &jobs {
         totals[job.selection] += 1;
@@ -205,10 +217,12 @@ fn fix_selected(
     out: &mut impl Output,
 ) -> Result<()> {
     let mut status = Status::new(out, selections);
-    let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
+    // No tool with a `Repository` scope can fix, so this scan is not used.
+    let scan = run::Scan::Staged;
+    let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit(), &scan)?;
     run::execute(jobs, 1, |event| status.event(event))?;
     // Lint fixes can change layout after the first formatter pass.
-    let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
+    let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit(), &scan)?;
     formatting.retain(|job| crate::tools::formatter(selections[job.selection].tool.name));
     run::execute(formatting, 1, |event| status.event(event))?;
     Ok(status.finish()?)

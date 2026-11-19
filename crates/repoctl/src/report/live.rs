@@ -145,7 +145,7 @@ impl<'a> Live<'a> {
                     total: tool.total,
                     unit: match selection.tool.scope {
                         Scope::Directory { .. } => "dirs",
-                        Scope::EachFile => "files",
+                        Scope::Repository => "scans",
                         _ => "batches",
                     },
                 }

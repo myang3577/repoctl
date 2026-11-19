@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Fatal, Result};
+use crate::files::Commits;
 use crate::tools::BuiltIn;
 
 pub(crate) use batch::limit;
@@ -31,6 +32,15 @@ pub(crate) enum Mode {
     Check,
     /// The `fix` command.
     Fix,
+}
+
+/// What a `Repository` tool scans.
+#[derive(Debug)]
+pub(crate) enum Scan {
+    /// The staged changes: `check --staged`.
+    Staged,
+    /// The uncommitted changes, and these commits.
+    Full(Commits),
 }
 
 /// One run of a tool: one batch of files, or one in-process check.

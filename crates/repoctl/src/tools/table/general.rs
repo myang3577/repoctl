@@ -112,11 +112,11 @@ pub(super) const GITLEAKS: Tool = Tool {
         runtime: &[],
     },
     globs: &["**/*"],
-    scope: Scope::EachFile,
+    scope: Scope::Repository,
     prefix: "",
     check: &[
         "gitleaks",
-        "dir",
+        "git",
         "--no-banner",
         "--no-color",
         "--verbose",

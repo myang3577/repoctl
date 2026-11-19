@@ -20,5 +20,9 @@ jobs:
       MISE_DISABLE_TOOLS: cargo:cargo-edit
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      # gitleaks scans the commits that are not on the default branch.
+      - run: git remote set-head origin --auto
       - uses: jdx/mise-action@v5.2.7
       - run: task check
