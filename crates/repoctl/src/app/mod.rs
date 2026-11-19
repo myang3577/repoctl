@@ -11,12 +11,13 @@ use crate::cli::{self, Command};
 use crate::config::Rendered;
 use crate::error::Result;
 use crate::exceptions::{self, Exceptions};
+use crate::report::{Output, Reporter, Status};
 use crate::select::{Selection, select};
 use crate::tools::{Coverage, ProjectCheck, Scope, Source, TOOLS, Tool, detected};
-use crate::{config, files, hook, lints, report, run, tsconfig};
+use crate::{config, files, hook, lints, run, tsconfig};
 
 /// Runs the command in `args` and returns the exit status. Output goes to `out`.
-pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode> {
+pub(crate) fn run(args: &[String], out: &mut impl Output) -> Result<ExitCode> {
     match cli::parse(args)? {
         Command::Help => writeln!(out, "{}", cli::USAGE)?,
         Command::Version => writeln!(out, "repoctl {}", env!("CARGO_PKG_VERSION"))?,
@@ -139,7 +140,7 @@ fn list_selected(
 /// With no selected tool it prints nothing. With `staged`, the tools get the files of the
 /// next commit. The drift check, the check for other config files, and `all_files` of
 /// structlint use the full list, because they check the state of the repository.
-fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Result<bool> {
+fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Result<bool> {
     let Inputs {
         files,
         exceptions,
@@ -172,14 +173,19 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Res
         }
     }
     let jobs = run::jobs(selections, run::Mode::Check, root, &files, run::limit())?;
-    let results = run::execute(jobs, run::threads())?;
-    Ok(report::print(out, &problems, selections, &results)?)
+    let mut totals = vec![0; selections.len()];
+    for job in &jobs {
+        totals[job.selection] += 1;
+    }
+    let mut reporter = Reporter::new(out, &problems, selections, &totals)?;
+    let results = run::execute(jobs, run::threads(), |event| reporter.event(event))?;
+    Ok(reporter.finish(&results)?)
 }
 
 /// Writes the generated files, runs the fix command of each selected tool one at a
 /// time, and then runs `check`. Returns true when the check failed. The output of the
 /// fix commands is not printed: the check prints what remains.
-fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
+fn fix(tools: &[Tool], root: &Path, out: &mut impl Output) -> Result<bool> {
     let Inputs {
         files,
         exceptions,
@@ -188,18 +194,24 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
     let selections = select(tools, &files, &files, root, &exceptions)?;
     run::prepare(&selections, root)?;
     config::write(root, &selections, &rendered, &files)?;
-    fix_selected(&selections, root, &files)?;
+    fix_selected(&selections, root, &files, out)?;
     check(tools, root, false, out)
 }
 
-fn fix_selected(selections: &[Selection<'_>], root: &Path, files: &[PathBuf]) -> Result<()> {
+fn fix_selected(
+    selections: &[Selection<'_>],
+    root: &Path,
+    files: &[PathBuf],
+    out: &mut impl Output,
+) -> Result<()> {
+    let mut status = Status::new(out, selections);
     let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
-    run::execute(jobs, 1)?;
+    run::execute(jobs, 1, |event| status.event(event))?;
     // Lint fixes can change layout after the first formatter pass.
     let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit())?;
     formatting.retain(|job| crate::tools::formatter(selections[job.selection].tool.name));
-    run::execute(formatting, 1)?;
-    Ok(())
+    run::execute(formatting, 1, |event| status.event(event))?;
+    Ok(status.finish()?)
 }
 
 const fn exit_code(failed: bool) -> ExitCode {

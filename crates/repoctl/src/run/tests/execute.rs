@@ -1,7 +1,8 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::run::{Job, Work, execute};
+use super::execute;
+use crate::run::{Event, Job, Work};
 
 fn git(index: usize, arguments: &[&str]) -> Job<'static> {
     let mut argv = vec![OsString::from("git")];
@@ -49,17 +50,11 @@ fn stdout_and_stderr_are_not_mixed() {
 }
 
 #[test]
-fn results_keep_the_order_and_the_detail_of_the_jobs() {
+fn results_keep_the_order_of_the_jobs() {
     let jobs: Vec<Job<'_>> = (0..6).map(|index| git(index, &["--version"])).collect();
     let results = execute(jobs, 3).unwrap_or_default();
-    let details: Vec<&str> = results
-        .iter()
-        .map(|result| result.detail.as_str())
-        .collect();
-    assert_eq!(
-        details,
-        ["job 0", "job 1", "job 2", "job 3", "job 4", "job 5"]
-    );
+    let selections: Vec<usize> = results.iter().map(|result| result.selection).collect();
+    assert_eq!(selections, [0, 1, 2, 3, 4, 5]);
 }
 
 #[test]
@@ -133,4 +128,36 @@ fn output_on_stdout_is_a_failure_only_when_the_tool_says_so() {
     assert!(run(&["--version"], false));
     assert!(!run(&["--version"], true));
     assert!(run(&["check-ref-format", "refs/heads/a"], true));
+}
+
+#[test]
+fn each_job_reports_a_start_and_a_finish() {
+    let jobs = vec![
+        git(0, &["--version"]),
+        git(1, &["no-such-subcommand-of-repoctl"]),
+        git(1, &["--version"]),
+    ];
+    let mut events = Vec::new();
+    let results = crate::run::execute(jobs, 2, |event| match event {
+        Event::Started { selection } => events.push(format!("start {selection}")),
+        Event::Finished {
+            selection,
+            detail,
+            outcome,
+        } => events.push(format!("finish {selection} {detail} {}", outcome.passed)),
+        Event::Tick => {}
+    });
+    assert_eq!(results.map_or(0, |results| results.len()), 3);
+    events.sort();
+    assert_eq!(
+        events,
+        [
+            "finish 0 job 0 true",
+            "finish 1 job 1 false",
+            "finish 1 job 1 true",
+            "start 0",
+            "start 1",
+            "start 1",
+        ]
+    );
 }

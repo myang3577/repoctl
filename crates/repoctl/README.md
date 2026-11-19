@@ -226,7 +226,20 @@ subdirectory. Commit the generated files.
 ## Output and exit status
 
 Each run that fails or prints output has a header, `== <tool> (<N> files)`, followed by
-the output of the tool. A summary line for each selected tool ends the output.
+the output of the tool. A tool prints its output when its last run finishes.
+
+When stdout is a terminal and `TERM` is not `dumb`, `repoctl check` also shows one line
+for each selected tool, in table order, and updates the lines in place. A line shows
+`waiting`, a spinner with the run time (and `N of M` runs for a tool with more than one
+run), `✓` with the time, or `✗` with the time. The output blocks print above the list.
+At the end, the list stays on the screen, followed by a line such as
+`16 passed, 1 failed in 9.3s`. `NO_COLOR` turns off the colors. `repoctl fix` shows
+`fixing: <tool>` while a fix command runs.
+
+In any other case (CI, a pipe, the pre-commit hook without a terminal), repoctl prints
+no escape codes and does not update lines. It prints the output of each tool when the
+tool finishes, in finish order. A summary line for each selected tool, in table order,
+ends the output.
 
 | Status | Meaning                                                                                                                                                                                               |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

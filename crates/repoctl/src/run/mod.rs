@@ -21,6 +21,7 @@ use crate::tools::BuiltIn;
 pub(crate) use batch::limit;
 pub(crate) use jobs::jobs;
 pub(crate) use mise::prepare;
+use pool::Message;
 pub(crate) use pool::threads;
 
 /// The command of a tool to run.
@@ -68,24 +69,59 @@ pub(crate) struct Outcome {
     pub(crate) stderr: Vec<u8>,
 }
 
-/// An outcome with the job that made it.
+/// An outcome with the selection of the job that made it.
 pub(crate) struct RunResult {
     pub(crate) selection: usize,
-    pub(crate) detail: String,
     pub(crate) outcome: Outcome,
 }
 
-/// Runs the jobs on at most `threads` threads. The results are in the order of `jobs`.
+/// What happens while `execute` runs.
+#[derive(Clone, Copy)]
+pub(crate) enum Event<'a> {
+    /// A job starts.
+    Started { selection: usize },
+    /// A job ends. A program that cannot start gives no event: `execute` returns it as an
+    /// error.
+    Finished {
+        selection: usize,
+        detail: &'a str,
+        outcome: &'a Outcome,
+    },
+    /// No event came for a while. The display can redraw.
+    Tick,
+}
+
+/// Runs the jobs on at most `threads` threads. The calling thread reports each event to
+/// `observe` while the jobs run. The results are in the order of `jobs`.
 /// A program that cannot start is an error of repoctl, not a failure of the tool.
-pub(crate) fn execute(jobs: Vec<Job<'_>>, threads: usize) -> Result<Vec<RunResult>> {
-    let outcomes = pool::map(&jobs, threads, |job| run_one(&job.work));
+pub(crate) fn execute(
+    jobs: Vec<Job<'_>>,
+    threads: usize,
+    mut observe: impl FnMut(Event<'_>),
+) -> Result<Vec<RunResult>> {
+    let outcomes = pool::map_observed(
+        &jobs,
+        threads,
+        |job| run_one(&job.work),
+        |message| match message {
+            Message::Started(index) => observe(Event::Started {
+                selection: jobs[index].selection,
+            }),
+            Message::Finished(index, Ok(outcome)) => observe(Event::Finished {
+                selection: jobs[index].selection,
+                detail: &jobs[index].detail,
+                outcome,
+            }),
+            Message::Finished(_, Err(_)) => {}
+            Message::Tick => observe(Event::Tick),
+        },
+    );
     let mut results = Vec::new();
     let mut problems = Vec::new();
     for (job, outcome) in jobs.into_iter().zip(outcomes) {
         match outcome {
             Ok(outcome) => results.push(RunResult {
                 selection: job.selection,
-                detail: job.detail,
                 outcome,
             }),
             Err(problem) => problems.push(problem),
