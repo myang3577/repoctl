@@ -4,18 +4,6 @@ These are the steps for an agent that adds repoctl to an existing repository. Th
 stack of pull requests. Each pull request has one purpose, so that a reviewer can see that
 behavior does not change.
 
-## Prompt for an agent
-
-Paste this text into an agent that works in the repository:
-
-```text
-Onboard this repository to repoctl. Read and follow
-https://github.com/myang3577/repoctl/blob/main/docs/onboarding.md.
-Work through all steps without waiting for me. When the guide says to
-ask the owner, record the item with file:line and the reason, continue
-with the other work, and give me all open items together before PR 4.
-```
-
 ```mermaid
 flowchart TD
     P[Step 0: inventory and baseline] --> A[PR 1: add repoctl, remove old tools]

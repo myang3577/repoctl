@@ -89,8 +89,16 @@ generated configs of the other. To upgrade, change the pin, run `repoctl fix`, a
 the result.
 
 To add repoctl to an existing repository, follow the
-[onboarding guide](docs/onboarding.md). It has a
-[prompt to paste into an agent](docs/onboarding.md#prompt-for-an-agent).
+[onboarding guide](docs/onboarding.md). To let an agent do it, paste this text into an agent
+that works in the repository:
+
+```text
+Onboard this repository to repoctl. Read and follow
+https://github.com/myang3577/repoctl/blob/main/docs/onboarding.md.
+Work through all steps without waiting for me. When the guide says to
+ask the owner, record the item with file:line and the reason, continue
+with the other work, and give me all open items together before PR 4.
+```
 
 ## Exceptions
 
