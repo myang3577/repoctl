@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use toml::Table;
 
 use super::{check_drift, render_all};
@@ -54,7 +55,8 @@ fn render_for(tool: Tool, rules: Vec<Rule>) -> Result<String, String> {
         rules,
         ..Exceptions::default()
     };
-    let mut rendered = render_all(&[tool], &exceptions).map_err(|e| e.to_string())?;
+    let mut rendered =
+        render_all(&[tool], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
     rendered
         .remove("demo")
         .ok_or_else(|| "no content".to_owned())
@@ -199,7 +201,7 @@ fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
         rules: vec![rule("extra.banned", "[\"a\"]")?],
         ..Exceptions::default()
     };
-    let rendered = render_all(&[TOOL], &exceptions).map_err(|e| e.to_string())?;
+    let rendered = render_all(&[TOOL], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
     std::fs::write(dir.path().join("demo.toml"), EMBEDDED)?;
     let selections = [Selection {
         tool: &TOOL,
@@ -233,7 +235,8 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
                 }],
                 ..Exceptions::default()
             };
-            let rendered = render_all(TOOLS, &exceptions).map_err(|e| e.to_string())?;
+            let rendered =
+                render_all(TOOLS, &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
             let text = &rendered[tool.name];
             let json = tool.config.as_ref().is_some_and(Config::is_json);
             if json {
@@ -258,7 +261,7 @@ fn the_rendered_content_has_lf_line_endings() -> TestResult {
         rules: vec![rule("extra.banned", "[1]")?],
         ..Exceptions::default()
     };
-    let rendered = render_all(&[tool], &exceptions).map_err(|e| e.to_string())?;
+    let rendered = render_all(&[tool], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
     assert!(!rendered["demo"].contains('\r'));
     Ok(())
 }

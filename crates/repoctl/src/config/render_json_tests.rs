@@ -3,6 +3,7 @@ use super::render_json::parse;
 use super::render_tests::rule_of;
 use crate::exceptions::{Exceptions, Rule};
 use crate::tools::TOOLS;
+use std::collections::BTreeSet;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -15,13 +16,13 @@ fn render(rules: Vec<Rule>) -> Result<String, String> {
         rules,
         ..Exceptions::default()
     };
-    match render_all(TOOLS, &exceptions) {
+    match render_all(TOOLS, &exceptions, &BTreeSet::new()) {
         Ok(rendered) => Ok(rendered["oxlint"].clone()),
         Err(error) => Err(error.to_string()),
     }
 }
 
-fn embedded() -> &'static str {
+pub(super) fn embedded() -> &'static str {
     TOOLS
         .iter()
         .find(|tool| tool.name == "oxlint")

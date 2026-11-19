@@ -142,6 +142,31 @@ fn oxfmt_and_oxlint_check_a_file_without_a_project() -> TestResult {
 }
 
 #[test]
+fn a_library_profile_is_in_the_generated_config_only_when_the_package_is_a_dependency() -> TestResult
+{
+    let manifest = PACKAGE.replace("\"knip\"", "\"three\": \"0.170.0\", \"knip\"");
+    let with_three = repository(&project_files(&[("package.json", &manifest)]))?;
+    let without = repository(&project_files(&[]))?;
+    for dir in [&with_three, &without] {
+        install(dir.path())?;
+        // The tools can fail on the project. The fix writes the config before it runs them.
+        repoctl(dir.path(), &["fix"])?;
+    }
+    let config =
+        |dir: &tempfile::TempDir| std::fs::read_to_string(dir.path().join(".oxlintrc.json"));
+    assert!(config(&with_three)?.contains("\"AnimationAction\""));
+    assert!(!config(&without)?.contains("AnimationAction"));
+    // The generated file depends on the dependency set, so a new dependency is drift.
+    write(without.path(), &[("package.json", &manifest)])?;
+    let (_, out) = check(without.path())?;
+    assert!(
+        out.contains(".oxlintrc.json differs from the generated file of oxlint"),
+        "{out}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_javascript_file_without_a_tsconfig_is_linted_and_does_not_fail_the_type_aware_run()
 -> TestResult {
     let dir = repository(&[("a.js", "export const label = \"demo\";\n")])?;

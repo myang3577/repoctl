@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +19,12 @@ const TOOL: Tool = Tool {
 };
 
 fn rendered(tool: &Tool) -> Rendered {
-    render_all(std::slice::from_ref(tool), &Exceptions::default()).unwrap_or_default()
+    render_all(
+        std::slice::from_ref(tool),
+        &Exceptions::default(),
+        &BTreeSet::new(),
+    )
+    .unwrap_or_default()
 }
 
 fn selection(tool: &Tool) -> Vec<Selection<'_>> {

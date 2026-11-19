@@ -3,6 +3,7 @@
 pub(crate) mod knip;
 mod merge;
 mod others;
+mod profiles;
 mod render;
 mod render_json;
 
@@ -10,6 +11,8 @@ mod render_json;
 mod extension_tests;
 #[cfg(test)]
 mod knip_tests;
+#[cfg(test)]
+mod profiles_tests;
 #[cfg(test)]
 mod render_json_tests;
 #[cfg(test)]
@@ -20,7 +23,7 @@ mod shared_tests;
 mod tests;
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -30,14 +33,20 @@ use crate::select::Selection;
 use crate::tools::Tool;
 
 pub(crate) use others::check_others;
+pub(crate) use profiles::dependencies;
 
 /// The generated content of each tool that has a config, by tool name.
 pub(crate) type Rendered = HashMap<&'static str, String>;
 
 /// Builds the generated content of each tool that has a config: the embedded content
-/// and the `rules` entries of the exception file, with LF line endings. Tools that share
-/// a config path get the same content, with the rules of all of them.
-pub(crate) fn render_all(tools: &[Tool], exceptions: &Exceptions) -> Result<Rendered> {
+/// the library profiles of `dependencies`, and the `rules` entries of the exception file, with
+/// LF line endings. Tools that share a config path get the same content, with the rules of all
+/// of them. The generated oxlint config depends on the dependency set of the project.
+pub(crate) fn render_all(
+    tools: &[Tool],
+    exceptions: &Exceptions,
+    dependencies: &BTreeSet<String>,
+) -> Result<Rendered> {
     let mut rendered = Rendered::new();
     for tool in tools {
         let Some(config) = &tool.config else { continue };
@@ -48,7 +57,13 @@ pub(crate) fn render_all(tools: &[Tool], exceptions: &Exceptions) -> Result<Rend
             .collect();
         rendered.insert(
             tool.name,
-            lf(&render::render(tool, config, &sharing, exceptions)?),
+            lf(&render::render(
+                tool,
+                config,
+                &sharing,
+                exceptions,
+                dependencies,
+            )?),
         );
     }
     Ok(rendered)

@@ -652,14 +652,65 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **jscpd:** the threshold is 0, so each clone fails. jscpd skips a file that has fewer
   tokens than `minTokens`.
 
+### Exception policy
+
+A shared exception is a rule that is off, a rule option, or an allow-list entry in the shared
+base config. repoctl accepts a shared exception only in these cases:
+
+1. Two enabled rules contradict each other, or one rule duplicates another.
+2. A platform or library type or API cannot be changed.
+
+Each exception needs a probe test or a documented probe: a small input that the rule flags
+before the exception and accepts after it. "The fix is large" is never a reason.
+
+An exception for one library goes into a library profile (below), never into the shared base.
+
+### Library profiles
+
+A library profile adds oxlint config entries only when a project depends on an npm package.
+The package name must be a key in `dependencies`, `devDependencies`, `peerDependencies`, or
+`optionalDependencies` of a `package.json` in the file list of repoctl (the tracked files, as in
+File discovery). A `package.json` that cannot be parsed adds no name.
+
+The profiles are data, in `crates/repoctl/src/tools/configs/oxlint.profiles.json`. Each entry
+has a `package`, a `reason`, and a `rules` object, like the `rules` object of the oxlint config.
+A new profile needs no code. repoctl applies the profiles of the dependencies in the order of
+the file, and merges each rule setting into the embedded base:
+
+- The severity of the profile replaces the severity of the base.
+- A list in the options is appended to the list of the same name, such as the `allow` list of
+  `typescript/prefer-readonly-parameter-types` and the `exceptions` list of `eslint/id-length`.
+- Any other option is replaced.
+- A rule that the base does not have is added at the start of `rules`.
+
+The comments of the base stay. The generated `.oxlintrc.json` depends on the dependency set of
+the project, in the same way as the generated `knip.jsonc` depends on the file list. Thus
+`repoctl check` reports drift after a dependency change, and `repoctl fix` writes the file again.
+The `repoctl.toml` `rules` entries apply after the profiles.
+
+| Package                                           | Entry                                                                                                                                | Reason                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `aws-cdk-lib`                                     | readonly allow-list: `Bucket`, `Duration`, `HttpApi`, `IFunction`, `IMetric`, `IStateMachine`, `StackProps`, `StateMachine`, `Topic` | CDK types are mutable by design                                              |
+| `constructs`                                      | readonly allow-list: `Construct`                                                                                                     | The CDK base type is mutable by design                                       |
+| `typescript`, `typescript-api`                    | readonly allow-list: ten compiler API node types, one entry for each package name                                                    | The compiler owns the nodes. `typescript-api` is the TypeScript 6 alias      |
+| `@tanstack/react-router`, `@tanstack/router-core` | `typescript/only-throw-error` allows `Redirect`                                                                                      | Router loaders must `throw redirect(...)`                                    |
+| `framer-motion`, `motion`                         | `eslint/id-length` exception `m`                                                                                                     | The libraries export the component `m`                                       |
+| `three`                                           | readonly allow-list: `AnimationAction`                                                                                               | three.js animation actions change state through their API                    |
+| `@react-three/fiber`                              | `react/no-unknown-property` option `ignore`: `intensity`, `position`, `object`                                                       | React Three Fiber element props are props of three.js objects, not DOM props |
+
+The probe for `three` and `@react-three/fiber`: a parameter of type `AnimationAction` fails the
+readonly rule without the entry, and `<pointLight intensity={1} position={[0, 1, 2]} />` fails
+`react/no-unknown-property` without the option (oxlint 1.93.0).
+
 ### Readonly framework inputs
 
 `typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
-contains twelve TypeScript DOM/canvas/fetch declarations, four React render declarations,
-AWS CDK construct and props types from `constructs` and `aws-cdk-lib`, and TypeScript
-compiler API node types from `typescript` (also installed as the `typescript-api` alias
-when a project uses TypeScript 7 for type checking and TypeScript 6 for the compiler API).
-The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json`.
+contains twelve TypeScript DOM/canvas/fetch declarations and five React declarations
+(`Element`, `ForwardedRef`, `ReactElement`, `ReactNode`, and `ReactPortal`). A `forwardRef`
+component must take a `ref` parameter of the type `ForwardedRef`. Library types, such as
+AWS CDK and the TypeScript compiler API, are in library profiles.
+The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json` and
+`oxlint.profiles.json`.
 The entries match TypeScript library types or the `react` package, so local types with
 the same names do not get an unrestricted name exception.
 
@@ -683,11 +734,19 @@ imports, duplicate type-only imports, and inline `type` specifiers still fail.
 `typescript/no-floating-promises` requires a mark on each promise that is not awaited.
 `promise/prefer-await-to-then` rejects `.catch`, and a synchronous event handler cannot await.
 `eslint/no-void` therefore sets `allowAsStatement`: `void promise;` is the only accepted mark.
-`void` in an expression still fails. `eslint/id-length` accepts `m` (the framer-motion export), `x`,
-and `y` because motion and chart libraries use them as keys. `import/no-unassigned-import` allows
-modules named `register` and stylesheets, which exist only for their side effect.
-`typescript/only-throw-error` allows only the `Redirect` type of `@tanstack/router-core`: TanStack
-Router route loaders must `throw redirect(...)`.
+`void` in an expression still fails. `eslint/id-length` accepts `x` and `y` because chart and
+coordinate APIs use them as keys. The name `m` is in the `framer-motion` and `motion` profiles.
+`import/no-unassigned-import` allows modules named `register` and stylesheets, which exist
+only for their side effect.
+`typescript/only-throw-error` allows the `Redirect` type in the TanStack Router profiles.
+
+`eslint/one-var` is `never`: one declaration for each statement. `react/preserve-manual-memoization`
+flags a `useMemo` that depends on a `useCallback` of the same multi-declarator `const`, and
+`one-var` with its default `always` requires that form. Probe (oxlint 1.93.0):
+`const a = useCallback(..., []), b = useMemo(..., [a]);` fails `preserve-manual-memoization`.
+The split form passes with `never` and fails the default `one-var`. `eslint/sort-vars`
+stays on, but it checks only a declaration that has several declarators, so with `never` it
+has nothing to report. It still applies if a project config turns `one-var` off.
 
 `vitest/prefer-describe-function-title` requires `describe(fn)` for a suite about an imported
 function, and `vitest/valid-title` rejects a title that is not a string. `valid-title` sets
@@ -1032,7 +1091,7 @@ Active through the categories (`jsx-a11y`, 35 rules): `alt-text`, `anchor-has-co
 `no-aria-hidden-on-focusable`, `no-autofocus`, `no-distracting-elements`,
 `no-interactive-element-to-noninteractive-role`, `no-noninteractive-element-interactions`,
 `no-noninteractive-element-to-interactive-role`, `no-noninteractive-tabindex`,
-`no-redundant-roles`, `no-static-element-interactions`, `prefer-tag-over-role`,
+`no-redundant-roles`, `no-static-element-interactions`,
 `role-has-required-aria-props`, `role-supports-aria-props`, `scope`, `tabindex-no-positive`.
 
 Active through the categories (`react-perf`, 4 rules): `jsx-no-jsx-as-prop`,
@@ -1056,6 +1115,9 @@ Enabled by name, from the `restriction` category, which is off:
 
 Left off:
 
+- `jsx-a11y/prefer-tag-over-role`: design-system widgets that follow the WAI-ARIA patterns, such
+  as a styled combobox or listbox, cannot use native elements without losing their design. The
+  rule has no options. The other a11y rules still check ARIA widgets.
 - `react/forbid-component-props`, `react/forbid-dom-props`, and `react/forbid-elements`:
   they do nothing without a list that is specific to a project.
 - `react/jsx-no-literals`: it flags each text in JSX. It is only for projects with i18n.

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::cli::{self, Command};
+use crate::config::Rendered;
 use crate::error::Result;
 use crate::exceptions::{self, Exceptions};
 use crate::select::{Selection, select};
@@ -71,6 +72,9 @@ fn list_all(tools: &[Tool], out: &mut impl Write) -> Result<()> {
 struct Inputs {
     files: Vec<PathBuf>,
     exceptions: Exceptions,
+    /// The generated content of each tool. It depends on the exceptions and on the
+    /// dependencies of the project, for the library profiles.
+    rendered: Rendered,
 }
 
 impl Inputs {
@@ -78,7 +82,13 @@ impl Inputs {
         let files = files::discover(root)?;
         let exceptions = exceptions::load(root)?;
         exceptions::validate(&exceptions, tools, &files)?;
-        Ok(Self { files, exceptions })
+        let dependencies = config::dependencies(root, &files);
+        let rendered = config::render_all(tools, &exceptions, &dependencies)?;
+        Ok(Self {
+            files,
+            exceptions,
+            rendered,
+        })
     }
 }
 
@@ -130,8 +140,11 @@ fn list_selected(
 /// next commit. The drift check, the check for other config files, and `all_files` of
 /// structlint use the full list, because they check the state of the repository.
 fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Result<bool> {
-    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
-    let rendered = config::render_all(tools, &exceptions)?;
+    let Inputs {
+        files,
+        exceptions,
+        rendered,
+    } = Inputs::load(tools, root)?;
     let staged_files = if staged {
         Some(files::staged(root)?)
     } else {
@@ -167,8 +180,11 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Write) -> Res
 /// time, and then runs `check`. Returns true when the check failed. The output of the
 /// fix commands is not printed: the check prints what remains.
 fn fix(tools: &[Tool], root: &Path, out: &mut impl Write) -> Result<bool> {
-    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
-    let rendered = config::render_all(tools, &exceptions)?;
+    let Inputs {
+        files,
+        exceptions,
+        rendered,
+    } = Inputs::load(tools, root)?;
     let selections = select(tools, &files, &files, root, &exceptions)?;
     run::prepare(&selections, root)?;
     config::write(root, &selections, &rendered, &files)?;

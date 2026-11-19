@@ -142,8 +142,9 @@ files in all supported JavaScript and TypeScript extensions. TypeScript and JSX 
 accept PascalCase or kebab-case; other JavaScript filenames retain kebab-case enforcement.
 
 The readonly-parameter rule stays at error level. It exempts the named native DOM/canvas handles,
-the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`, React render types, AWS CDK
-construct types, and TypeScript compiler API nodes in the shared Oxlint template. DOM APIs require
+the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`, and the React types that render
+and `forwardRef` use (`ForwardedRef`) in the shared Oxlint template. Types of other libraries are
+in library profiles (see below). DOM APIs require
 writable handles; React owns render-object internals. Matching uses the declaration source, not an
 unrestricted name match. Application records, arrays, maps, sets, refs, events, and CSS property
 inputs retain their readonly checks. This shared policy is not a project rule override.
@@ -154,17 +155,32 @@ imports and duplicate type-only imports from one module still fail.
 
 `eslint/no-void` allows `void` as a statement, so `void promise;` marks a promise that a
 synchronous handler does not await, as `typescript/no-floating-promises` requires.
-`eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys, and
-`m`, the framer-motion component export.
+`eslint/id-length` accepts `x` and `y`, which library APIs use as coordinate keys.
+`eslint/one-var` is `never`, because a `useMemo` that depends on a `useCallback` of the same
+multi-declarator `const` fails `react/preserve-manual-memoization`.
+`jsx-a11y/prefer-tag-over-role` is off, because design-system widgets that follow the WAI-ARIA
+patterns cannot use native elements. The other a11y rules still check them.
 `import/no-unassigned-import` allows side-effect `register` modules, such as
 `source-map-support/register.js`, and stylesheet imports (`*.css`).
-`typescript/only-throw-error` allows the TanStack Router `Redirect` type, because
-`throw redirect(...)` is the router API. Other non-Error throws still fail.
 `vitest/valid-title` sets `allowArguments`, so `describe(fn)` satisfies
 `vitest/prefer-describe-function-title`.
 Tests use `toBe(true)` and `toBe(false)`: `vitest/prefer-strict-boolean-matchers` is on,
 and the contradicting `prefer-to-be-truthy` and `prefer-to-be-falsy` are off.
 `typescript/require-await` replaces the base `eslint/require-await`.
+
+### Exception policy and library profiles
+
+A shared exception (a rule that is off, a rule option, or an allow-list entry) is accepted only
+when two enabled rules contradict or one duplicates another, or when a platform or library type
+or API cannot be changed. Each exception needs a probe. "The fix is large" is never a reason.
+
+An exception for one library is a library profile: oxlint config entries that repoctl adds only
+when the package is in `dependencies`, `devDependencies`, `peerDependencies`, or
+`optionalDependencies` of a tracked `package.json`. The profiles are data in
+`crates/repoctl/src/tools/configs/oxlint.profiles.json`. Profiles exist for `aws-cdk-lib`,
+`constructs`, `typescript`, `typescript-api`, `@tanstack/react-router`, `@tanstack/router-core`,
+`framer-motion`, `motion`, `three`, and `@react-three/fiber`. The generated `.oxlintrc.json`
+depends on the dependency set, so run `repoctl fix` after a dependency change. See `docs/design.md`.
 
 Markdown heading checks recognize only a top-level YAML `title` as a document title.
 A nested key such as `typography.title` does not replace the heading. Vulture recognizes

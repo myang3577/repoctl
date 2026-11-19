@@ -1,0 +1,208 @@
+[
+  {
+    "package": "aws-cdk-lib",
+    "reason": "CDK construct and props types are mutable by design. They come from `aws-cdk-lib`.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "aws-cdk-lib",
+              "name": [
+                "Bucket",
+                "Duration",
+                "HttpApi",
+                "IFunction",
+                "IMetric",
+                "IStateMachine",
+                "StackProps",
+                "StateMachine",
+                "Topic"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "constructs",
+    "reason": "The CDK `Construct` base type is mutable by design.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "constructs",
+              "name": [
+                "Construct"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "typescript",
+    "reason": "The TypeScript compiler API node types are mutable. The compiler owns them.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "typescript",
+              "name": [
+                "ClassDeclaration",
+                "Diagnostic",
+                "Expression",
+                "HeritageClause",
+                "ImportClause",
+                "ImportSpecifier",
+                "Node",
+                "SourceFile",
+                "Statement",
+                "VariableDeclaration"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "typescript-api",
+    "reason": "The same compiler API types, from the `typescript-api` alias of TypeScript 6.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "typescript-api",
+              "name": [
+                "ClassDeclaration",
+                "Diagnostic",
+                "Expression",
+                "HeritageClause",
+                "ImportClause",
+                "ImportSpecifier",
+                "Node",
+                "SourceFile",
+                "Statement",
+                "VariableDeclaration"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "@tanstack/react-router",
+    "reason": "TanStack Router requires `throw redirect(...)`, which is not an Error.",
+    "rules": {
+      "typescript/only-throw-error": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "@tanstack/router-core",
+              "name": "Redirect"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "@tanstack/router-core",
+    "reason": "TanStack Router requires `throw redirect(...)`, which is not an Error.",
+    "rules": {
+      "typescript/only-throw-error": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "@tanstack/router-core",
+              "name": "Redirect"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "framer-motion",
+    "reason": "framer-motion exports the component `m`.",
+    "rules": {
+      "eslint/id-length": [
+        "error",
+        {
+          "exceptions": [
+            "m"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "motion",
+    "reason": "motion exports the component `m`.",
+    "rules": {
+      "eslint/id-length": [
+        "error",
+        {
+          "exceptions": [
+            "m"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "three",
+    "reason": "three.js animation actions change state through their API.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "three",
+              "name": [
+                "AnimationAction"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "@react-three/fiber",
+    "reason": "React Three Fiber element props such as `intensity`, `position`, and `object` are props of three.js objects, not DOM props.",
+    "rules": {
+      "react/no-unknown-property": [
+        "error",
+        {
+          "ignore": [
+            "intensity",
+            "position",
+            "object"
+          ]
+        }
+      ]
+    }
+  }
+]
