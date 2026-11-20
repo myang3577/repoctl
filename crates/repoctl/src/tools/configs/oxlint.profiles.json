@@ -228,7 +228,7 @@
   },
   {
     "package": "next",
-    "reason": "Next.js App Router requires default exports in its special files and `export const` for route segment config. It rejects or ignores `export { dynamic }`, so `import/group-exports` cannot hold for files with segment config. Next.js owns `NextRequest` and `NextResponse`.",
+    "reason": "Next.js App Router requires default exports in its special files and `export const` for route segment config. It rejects or ignores `export { dynamic }`, so `import/group-exports` cannot hold for files with segment config or for the `config` export of `proxy.ts` and `middleware.ts`. Next.js owns `NextRequest` and `NextResponse`.",
     "rules": {
       "typescript/prefer-readonly-parameter-types": [
         "error",
@@ -283,7 +283,9 @@
       },
       {
         "files": [
-          "**/app/**/{page,layout,route}.{ts,tsx,js,jsx}"
+          "**/app/**/{page,layout,route}.{ts,tsx,js,jsx}",
+          "{proxy,middleware}.{ts,js}",
+          "src/{proxy,middleware}.{ts,js}"
         ],
         "rules": {
           "import/group-exports": "off"

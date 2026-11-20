@@ -163,6 +163,18 @@ fn next_allows_segment_config_next_to_other_exports_in_a_route() -> TestResult {
 }
 
 #[test]
+fn next_allows_the_config_export_next_to_the_proxy_function() -> TestResult {
+    let proxy = "export function proxy(): Response {\n  return Response.json({ ok: true });\n}\n\nexport \
+                 const config = { matcher: [\"/app\"] };\n";
+    probe(
+        &[("src/proxy.ts", proxy), ("middleware.ts", proxy)],
+        &["next"],
+        &[],
+        "Multiple named export declarations",
+    )
+}
+
+#[test]
 fn next_allows_its_request_and_response_types_as_parameters() -> TestResult {
     let source = "import type { NextRequest } from \"next/server\";\nimport { NextResponse } from \
                   \"next/server\";\n\nfunction proxy(request: NextRequest): NextResponse {\n  \
