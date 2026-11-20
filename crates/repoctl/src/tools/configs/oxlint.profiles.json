@@ -157,7 +157,7 @@
   },
   {
     "package": "motion",
-    "reason": "motion exports the component `m`. `PanInfo` is a mutable drag event type that motion owns.",
+    "reason": "motion exports the component `m`. `PanInfo` is a mutable drag event type that motion owns. `dragControls.start` takes the React `PointerEvent`, which holds mutable DOM nodes, and neither `Readonly<...>` nor a `Pick<...>` subset fits that parameter.",
     "rules": {
       "eslint/id-length": [
         "error",
@@ -176,6 +176,13 @@
               "package": "motion-dom",
               "name": [
                 "PanInfo"
+              ]
+            },
+            {
+              "from": "package",
+              "package": "react",
+              "name": [
+                "PointerEvent"
               ]
             }
           ]

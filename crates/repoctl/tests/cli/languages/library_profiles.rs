@@ -233,6 +233,20 @@ fn drizzle_allows_a_thenable_test_double_in_test_files_only() -> TestResult {
 }
 
 #[test]
+fn motion_allows_a_react_pointer_event_forwarded_to_drag_controls() -> TestResult {
+    let source = "import type { PointerEvent } from \"react\";\nimport { useDragControls } from \
+                  \"motion/react\";\n\nfunction useDrag(): (event: PointerEvent) => void {\n  const \
+                  controls = useDragControls();\n  return (event: PointerEvent): void => {\n    \
+                  controls.start(event);\n  };\n}\n\nexport { useDrag };\n";
+    probe(
+        &[("src/drag.ts", source)],
+        &["motion"],
+        &[],
+        "Parameter should be a readonly type",
+    )
+}
+
+#[test]
 fn motion_allows_its_drag_info_type_as_a_parameter() -> TestResult {
     let source = "import type { PanInfo } from \"motion/react\";\n\nexport type OnPan = (info: \
                   PanInfo) => void;\n";

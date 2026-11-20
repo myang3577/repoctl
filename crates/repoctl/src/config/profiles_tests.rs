@@ -224,6 +224,9 @@ fn the_library_profiles_allow_their_own_types_only() -> TestResult {
         .into_iter()
         .map(|(package, _)| package)
         .collect();
-    assert_eq!(packages, ["react", "motion-dom", "next", "drizzle-orm"]);
+    assert_eq!(
+        packages,
+        ["react", "motion-dom", "react", "next", "drizzle-orm"]
+    );
     Ok(())
 }
