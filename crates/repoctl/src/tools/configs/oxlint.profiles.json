@@ -313,26 +313,6 @@
     }
   },
   {
-    "package": "postgres",
-    "reason": "`PostgresJsDatabase` of Drizzle exposes the mutable postgres-js client `Sql` as `$client`.",
-    "rules": {
-      "typescript/prefer-readonly-parameter-types": [
-        "error",
-        {
-          "allow": [
-            {
-              "from": "package",
-              "package": "postgres",
-              "name": [
-                "Sql"
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  },
-  {
     "package": "drizzle-orm",
     "reason": "A SQL NULL is `null` in a Drizzle row type. Database, transaction, SQL, and column types are mutable by design. A test double for a query builder must define `then`, because Drizzle query builders are thenable.",
     "rules": {

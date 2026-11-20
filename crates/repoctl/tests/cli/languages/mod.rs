@@ -2,6 +2,7 @@
 
 mod css;
 mod go;
+mod library_profiles;
 mod markdown;
 mod python;
 mod react;
