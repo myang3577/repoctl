@@ -233,24 +233,6 @@ fn drizzle_allows_a_thenable_test_double_in_test_files_only() -> TestResult {
 }
 
 #[test]
-fn react_allows_its_event_types_as_parameters() -> TestResult {
-    let source = "import type {\n  ChangeEvent,\n  FocusEvent,\n  KeyboardEvent,\n  MouseEvent,\n  \
-                  PointerEvent,\n  SyntheticEvent,\n} from \"react\";\n\nexport type Handlers = \
-                  {\n  readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void;\n  \
-                  readonly onFocus: (event: FocusEvent<HTMLInputElement>) => void;\n  readonly \
-                  onKey: (event: KeyboardEvent<HTMLInputElement>) => void;\n  readonly onClick: \
-                  (event: MouseEvent<HTMLButtonElement>) => void;\n  readonly onPointer: (event: \
-                  PointerEvent<HTMLDivElement>) => void;\n  readonly onSync: (event: \
-                  SyntheticEvent) => void;\n};\n";
-    probe(
-        &[("src/handlers.ts", source)],
-        &["react"],
-        &[],
-        "Parameter should be a readonly type",
-    )
-}
-
-#[test]
 fn motion_allows_its_drag_info_type_as_a_parameter() -> TestResult {
     let source = "import type { PanInfo } from \"motion/react\";\n\nexport type OnPan = (info: \
                   PanInfo) => void;\n";

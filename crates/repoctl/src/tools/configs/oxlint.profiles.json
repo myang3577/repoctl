@@ -349,30 +349,5 @@
         }
       }
     ]
-  },
-  {
-    "package": "react",
-    "reason": "React event types hold mutable DOM nodes and cannot be made readonly. React passes them to handlers.",
-    "rules": {
-      "typescript/prefer-readonly-parameter-types": [
-        "error",
-        {
-          "allow": [
-            {
-              "from": "package",
-              "package": "react",
-              "name": [
-                "ChangeEvent",
-                "FocusEvent",
-                "KeyboardEvent",
-                "MouseEvent",
-                "PointerEvent",
-                "SyntheticEvent"
-              ]
-            }
-          ]
-        }
-      ]
-    }
   }
 ]

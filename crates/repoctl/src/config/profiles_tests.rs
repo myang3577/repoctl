@@ -219,17 +219,11 @@ fn a_bare_side_effect_import_is_allowed_for_server_only_and_client_only() -> Tes
 
 #[test]
 fn the_library_profiles_allow_their_own_types_only() -> TestResult {
-    let text = apply(
-        embedded(),
-        &with(&["drizzle-orm", "next", "react", "motion"]),
-    )?;
+    let text = apply(embedded(), &with(&["drizzle-orm", "next", "motion"]))?;
     let packages: Vec<String> = allowed(&text)?
         .into_iter()
         .map(|(package, _)| package)
         .collect();
-    assert_eq!(
-        packages,
-        ["react", "motion-dom", "next", "drizzle-orm", "react"]
-    );
+    assert_eq!(packages, ["react", "motion-dom", "next", "drizzle-orm"]);
     Ok(())
 }
