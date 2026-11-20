@@ -206,3 +206,14 @@ fn scope_is_written_and_checked_in_each_package_root() -> TestResult {
     assert!(drift[0].starts_with("one/knip.jsonc differs"));
     Ok(())
 }
+
+#[test]
+fn css_files_are_project_files_so_their_imports_are_followed() -> TestResult {
+    let files = paths(&["package.json", "src/app/globals.css", "README.md", "a.scss"]);
+    let config = parse(&scope("{}", Path::new(""), &files, &[])?)?;
+    assert_eq!(
+        config["workspaces"]["."]["project"],
+        json!(["src/app/globals.css"])
+    );
+    Ok(())
+}

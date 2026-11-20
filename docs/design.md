@@ -1202,8 +1202,12 @@ a path, so it needs no TypeScript path mapping.
 
 Knip configuration is generated separately for each package root. Each discovered
 `package.json` gets a workspace with an explicit `project` list of owned JavaScript and
-TypeScript files. Empty lists remain empty; the generator does not promote every file to
-an entrypoint. Knip interprets workspace keys as globs; directory names with glob
+TypeScript files and CSS files. Knip follows the imports of a compiled extension only when
+`project` lists a file with it, so CSS must be listed for plugins such as Tailwind to count
+`@import "tailwindcss";` as a use. `repoctl fix` runs Knip with `--fix-type exports,types`:
+Knip cannot see every use of a dependency, so the fix pass never removes one.
+Empty lists remain empty; the generator does not promote every file to an entrypoint. Knip
+interprets workspace keys as globs; directory names with glob
 characters are rejected because escaping them does not preserve Knip's workspace
 discovery semantics. Source file paths are escaped as literal patterns.
 A root report filter permits only discovered files, including package

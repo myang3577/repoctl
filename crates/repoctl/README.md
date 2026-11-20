@@ -128,9 +128,12 @@ its original values or comments.
 ### Knip project scope
 
 repoctl generates a Knip `project` list for each discovered Node package from its owned
-JavaScript and TypeScript files. A generated report filter excludes files outside the
-repository inventory, including Git-ignored, generated, and vendored files. Knip still
-follows imports and framework plugins: this is a report boundary, not an import sandbox.
+JavaScript and TypeScript files and its CSS files, so that dependencies named in CSS, such
+as `@import "tailwindcss";`, count as used. `repoctl fix` runs Knip with
+`--fix-type exports,types`: it never removes a dependency, because Knip cannot see every use
+of one. A generated report filter excludes files outside the repository inventory, including
+Git-ignored, generated, and vendored files. Knip still follows imports and
+framework plugins: this is a report boundary, not an import sandbox.
 Dependency and binary findings from owned package manifests remain enabled.
 
 Declare additional standalone entrypoints and externally managed commands in `repoctl.toml`:

@@ -95,6 +95,10 @@ import type { AreaProps } from "recharts";
 const Area = <Point, Axis>(_props: AreaProps<Point, Axis>) => <div />;
 ```
 
+The JSX grammar rejects a bare `&` in an attribute string, such as
+`href="?a=1&b=2"`, but TypeScript accepts it. structlint masks each such `&` in a copy of
+the text before it parses, so the byte offsets and line numbers stay the same.
+
 Malformed syntax still fails. Parsed files retain every structure limit; no source
 ranges or test files are omitted.
 
