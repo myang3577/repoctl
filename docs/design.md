@@ -701,25 +701,67 @@ the file, and merges each rule setting into the embedded base:
   `typescript/prefer-readonly-parameter-types` and the `exceptions` list of `eslint/id-length`.
 - Any other option is replaced.
 - A rule that the base does not have is added at the start of `rules`.
+- The `overrides` of a profile (optional, entries of `files` and `rules` as in the oxlint config)
+  go after the `overrides` of the base, so they win for the files that they name. An override
+  holds the full setting of its rules, because it replaces the options.
 
 The comments of the base stay. The generated `.oxlintrc.json` depends on the dependency set of
 the project, in the same way as the generated `knip.jsonc` depends on the file list. Thus
 `repoctl check` reports drift after a dependency change, and `repoctl fix` writes the file again.
 The `repoctl.toml` `rules` entries apply after the profiles.
 
-| Package                                           | Entry                                                                                                                                | Reason                                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `aws-cdk-lib`                                     | readonly allow-list: `Bucket`, `Duration`, `HttpApi`, `IFunction`, `IMetric`, `IStateMachine`, `StackProps`, `StateMachine`, `Topic` | CDK types are mutable by design                                              |
-| `constructs`                                      | readonly allow-list: `Construct`                                                                                                     | The CDK base type is mutable by design                                       |
-| `typescript`, `typescript-api`                    | readonly allow-list: ten compiler API node types, one entry for each package name                                                    | The compiler owns the nodes. `typescript-api` is the TypeScript 6 alias      |
-| `@tanstack/react-router`, `@tanstack/router-core` | `typescript/only-throw-error` allows `Redirect`                                                                                      | Router loaders must `throw redirect(...)`                                    |
-| `framer-motion`, `motion`                         | `eslint/id-length` exception `m`                                                                                                     | The libraries export the component `m`                                       |
-| `three`                                           | readonly allow-list: `AnimationAction`                                                                                               | three.js animation actions change state through their API                    |
-| `@react-three/fiber`                              | `react/no-unknown-property` option `ignore`: `intensity`, `position`, `object`                                                       | React Three Fiber element props are props of three.js objects, not DOM props |
+| Package                                           | Entry                                                                                                                                                                                                                                                        | Reason                                                                                                                                                                   |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `aws-cdk-lib`                                     | readonly allow-list: `Bucket`, `Duration`, `HttpApi`, `IFunction`, `IMetric`, `IStateMachine`, `StackProps`, `StateMachine`, `Topic`                                                                                                                         | CDK types are mutable by design                                                                                                                                          |
+| `constructs`                                      | readonly allow-list: `Construct`                                                                                                                                                                                                                             | The CDK base type is mutable by design                                                                                                                                   |
+| `typescript`, `typescript-api`                    | readonly allow-list: ten compiler API node types, one entry for each package name                                                                                                                                                                            | The compiler owns the nodes. `typescript-api` is the TypeScript 6 alias                                                                                                  |
+| `@tanstack/react-router`, `@tanstack/router-core` | `typescript/only-throw-error` allows `Redirect`                                                                                                                                                                                                              | Router loaders must `throw redirect(...)`                                                                                                                                |
+| `framer-motion`, `motion`                         | `eslint/id-length` exception `m`                                                                                                                                                                                                                             | The libraries export the component `m`                                                                                                                                   |
+| `three`                                           | readonly allow-list: `AnimationAction`                                                                                                                                                                                                                       | three.js animation actions change state through their API                                                                                                                |
+| `next`                                            | App Router special files: `import/no-default-export` off; `page`/`layout`: `react/only-export-components` accepts segment config and metadata names; `page`/`layout`/`route`: `import/group-exports` off; readonly allow-list: `NextRequest`, `NextResponse` | Next.js requires default exports, and requires `export const` for segment config (see below)                                                                             |
+| `server-only`, `client-only`                      | `import/no-unassigned-import` allows the bare import                                                                                                                                                                                                         | The import exists only for its side effect                                                                                                                               |
+| `postgres`                                        | readonly allow-list: `Sql`                                                                                                                                                                                                                                   | `PostgresJsDatabase` exposes the mutable client as `$client`                                                                                                             |
+| `drizzle-orm`                                     | `unicorn/no-null` off; readonly allow-list: `ExtraConfigColumn`, `PgColumn`, `PgDatabase`, `PgTransaction`, `PostgresJsDatabase`, `SQL`, `SQLWrapper`; `unicorn/no-thenable` off in `*.test.*` and `*.spec.*`                                                | SQL NULL is `null` in row types (owner decision). Database, transaction, and SQL types are mutable by design. Query builders are thenable, so test doubles define `then` |
+| `react`                                           | readonly allow-list: `ChangeEvent`, `FocusEvent`, `KeyboardEvent`, `MouseEvent`, `PointerEvent`, `SyntheticEvent`                                                                                                                                            | Event types hold mutable DOM nodes, and `Readonly<...>` does not fix that                                                                                                |
+| `motion`                                          | also readonly allow-list: `PanInfo` (declared in `motion-dom`)                                                                                                                                                                                               | motion owns the drag event type                                                                                                                                          |
+| `@react-three/fiber`                              | `react/no-unknown-property` option `ignore`: `intensity`, `position`, `object`                                                                                                                                                                               | React Three Fiber element props are props of three.js objects, not DOM props                                                                                             |
 
 The probe for `three` and `@react-three/fiber`: a parameter of type `AnimationAction` fails the
 readonly rule without the entry, and `<pointLight intensity={1} position={[0, 1, 2]} />` fails
 `react/no-unknown-property` without the option (oxlint 1.93.0).
+
+Probes for the Next.js, Drizzle, and React profiles (oxlint 1.93.0, Next.js 16.4.2, drizzle-orm
+0.45.4):
+
+- `const dynamic = "force-dynamic"; export { dynamic };` fails `next build` ("mustn't be
+  reexported"). The same holds for `dynamicParams`, `revalidate`, `fetchCache`, `runtime`, and
+  `preferredRegion`. For `maxDuration` the build passes but ignores the value: the function
+  manifest has no entry. Segment config must be `export const`, and one `export const` plus
+  `export function GET` is two export declarations. `one-var` is `never`, so one declaration with
+  several declarators is not allowed. `import/exports-last` has no conflict: the exports can go
+  at the end of the file.
+- A parameter of type `ChangeEvent`, `KeyboardEvent`, `MouseEvent`, `PointerEvent`,
+  `FocusEvent`, or `SyntheticEvent` fails the readonly rule, also as `Readonly<...>`.
+- `PostgresJsDatabase<typeof schema>`, `PgTransaction`, and `SQL` parameters fail the rule
+  without the allow-list. The callback `(table) => [...]` of `pgTable` has an inferred parameter
+  of mapped `ExtraConfigColumn` properties.
+  A local `type AppDb = PostgresJsDatabase<typeof schema>` alias is matched by its own name, so
+  a parameter of type `AppDb` still fails. Write `PostgresJsDatabase<typeof schema>` in the
+  parameter, or add a project exception.
+- `{ then: ... }` in a test double fails `unicorn/no-thenable`.
+
+Items that look like conflicts but have a valid rewrite, so they have no exception:
+
+- `eslint/new-cap` for `next/font/google`: `import { Manrope as manrope } from "next/font/google"`
+  passes the Next.js font transform (checked with `next build`) and the rule.
+- `eslint/new-cap` for the better-auth handler: `const { GET: handle } = toNextJsHandler(auth);`.
+- `unicorn/no-null` in React components: `return undefined` renders nothing in React 19 and
+  passes type check and lint.
+- `unicorn/max-nested-calls` for `and(eq(...), or(...))`: use named constants.
+- Readonly: `Readonly<RefObject<HTMLElement | null>>` passes, so `RefObject` has no entry.
+  `FormEvent`, `ComponentProps`, and `ComponentPropsWithoutRef` had no finding that an allow
+  entry fixes.
+- `import/exports-last` in Next.js files: move the exports to the end of the file.
 
 ### Readonly framework inputs
 

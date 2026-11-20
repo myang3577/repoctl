@@ -175,3 +175,68 @@ fn each_profile_names_a_package_and_a_reason() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_profile_appends_its_overrides_after_the_base_overrides() -> TestResult {
+    let text = apply(embedded(), &with(&["next", "drizzle-orm"]))?;
+    let overrides = parse(&text)?["overrides"]
+        .as_array()
+        .ok_or("no overrides")?
+        .clone();
+    let base = parse(embedded())?["overrides"]
+        .as_array()
+        .ok_or("no overrides")?
+        .clone();
+    assert_eq!(overrides[..base.len()], base[..]);
+    let added: Vec<&Value> = overrides[base.len()..].iter().collect();
+    assert_eq!(added.len(), 4);
+    assert_eq!(added[0]["rules"]["import/no-default-export"], "off");
+    assert_eq!(
+        added[1]["rules"]["react/only-export-components"][0],
+        "error"
+    );
+    assert_eq!(added[2]["rules"]["import/group-exports"], "off");
+    assert_eq!(added[3]["rules"]["unicorn/no-thenable"], "off");
+    assert_eq!(rules_of(&text)?["unicorn/no-null"], "off");
+    Ok(())
+}
+
+#[test]
+fn a_profile_without_overrides_leaves_the_overrides_unchanged() -> TestResult {
+    let text = apply(embedded(), &with(&["three"]))?;
+    assert_eq!(parse(&text)?["overrides"], parse(embedded())?["overrides"]);
+    Ok(())
+}
+
+#[test]
+fn a_bare_side_effect_import_is_allowed_for_server_only_and_client_only() -> TestResult {
+    let text = apply(embedded(), &with(&["server-only", "client-only"]))?;
+    let allow = &rules_of(&text)?["import/no-unassigned-import"][1]["allow"];
+    assert_eq!(allow[3], "server-only");
+    assert_eq!(allow[4], "client-only");
+    Ok(())
+}
+
+#[test]
+fn the_library_profiles_allow_their_own_types_only() -> TestResult {
+    let text = apply(
+        embedded(),
+        &with(&["drizzle-orm", "postgres", "next", "react", "motion"]),
+    )?;
+    let packages: Vec<String> = allowed(&text)?
+        .into_iter()
+        .map(|(package, _)| package)
+        .collect();
+    assert_eq!(
+        packages,
+        [
+            "react",
+            "motion-dom",
+            "next",
+            "postgres",
+            "drizzle-orm",
+            "react"
+        ]
+    );
+    Ok(())
+}

@@ -157,13 +157,27 @@
   },
   {
     "package": "motion",
-    "reason": "motion exports the component `m`.",
+    "reason": "motion exports the component `m`. `PanInfo` is a mutable drag event type that motion owns.",
     "rules": {
       "eslint/id-length": [
         "error",
         {
           "exceptions": [
             "m"
+          ]
+        }
+      ],
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "motion-dom",
+              "name": [
+                "PanInfo"
+              ]
+            }
           ]
         }
       ]
@@ -200,6 +214,182 @@
             "intensity",
             "position",
             "object"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "next",
+    "reason": "Next.js App Router requires default exports in its special files and `export const` for route segment config. It rejects or ignores `export { dynamic }`, so `import/group-exports` cannot hold for files with segment config. Next.js owns `NextRequest` and `NextResponse`.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "next",
+              "name": [
+                "NextRequest",
+                "NextResponse"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "overrides": [
+      {
+        "files": [
+          "**/app/**/{page,layout,template,loading,error,global-error,not-found,default}.{ts,tsx,js,jsx}"
+        ],
+        "rules": {
+          "import/no-default-export": "off"
+        }
+      },
+      {
+        "files": [
+          "**/app/**/{page,layout}.{ts,tsx,js,jsx}"
+        ],
+        "rules": {
+          "react/only-export-components": [
+            "error",
+            {
+              "allowExportNames": [
+                "metadata",
+                "generateMetadata",
+                "viewport",
+                "generateViewport",
+                "dynamic",
+                "dynamicParams",
+                "revalidate",
+                "fetchCache",
+                "runtime",
+                "preferredRegion",
+                "maxDuration",
+                "generateStaticParams"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "files": [
+          "**/app/**/{page,layout,route}.{ts,tsx,js,jsx}"
+        ],
+        "rules": {
+          "import/group-exports": "off"
+        }
+      }
+    ]
+  },
+  {
+    "package": "server-only",
+    "reason": "`import \"server-only\"` exists only for its side effect: it fails the build in client code.",
+    "rules": {
+      "import/no-unassigned-import": [
+        "error",
+        {
+          "allow": [
+            "server-only"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "client-only",
+    "reason": "`import \"client-only\"` exists only for its side effect: it fails the build in server code.",
+    "rules": {
+      "import/no-unassigned-import": [
+        "error",
+        {
+          "allow": [
+            "client-only"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "postgres",
+    "reason": "`PostgresJsDatabase` of Drizzle exposes the mutable postgres-js client `Sql` as `$client`.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "postgres",
+              "name": [
+                "Sql"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "package": "drizzle-orm",
+    "reason": "A SQL NULL is `null` in a Drizzle row type. Database, transaction, SQL, and column types are mutable by design. A test double for a query builder must define `then`, because Drizzle query builders are thenable.",
+    "rules": {
+      "unicorn/no-null": "off",
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "drizzle-orm",
+              "name": [
+                "ExtraConfigColumn",
+                "PgColumn",
+                "PgDatabase",
+                "PgTransaction",
+                "PostgresJsDatabase",
+                "SQL",
+                "SQLWrapper"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "overrides": [
+      {
+        "files": [
+          "**/*.test.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+          "**/*.spec.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+        ],
+        "rules": {
+          "unicorn/no-thenable": "off"
+        }
+      }
+    ]
+  },
+  {
+    "package": "react",
+    "reason": "React event types hold mutable DOM nodes and cannot be made readonly. React passes them to handlers.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "react",
+              "name": [
+                "ChangeEvent",
+                "FocusEvent",
+                "KeyboardEvent",
+                "MouseEvent",
+                "PointerEvent",
+                "SyntheticEvent"
+              ]
+            }
           ]
         }
       ]

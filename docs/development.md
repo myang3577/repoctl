@@ -99,7 +99,8 @@ Each exception needs a probe that shows the problem. "The fix is large" is never
 An exception for one library is a library profile: oxlint config entries that repoctl adds
 only when the package is in `dependencies`, `devDependencies`, `peerDependencies`, or
 `optionalDependencies` of a tracked `package.json`. The profiles are data in
-`crates/repoctl/src/tools/configs/oxlint.profiles.json`. The generated `.oxlintrc.json`
+`crates/repoctl/src/tools/configs/oxlint.profiles.json`. A profile can set rules and, for
+named files, `overrides`. The generated `.oxlintrc.json`
 depends on the dependency set, so run `repoctl fix` after a dependency change. See
 [the design](design.md).
 
