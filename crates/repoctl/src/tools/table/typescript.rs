@@ -158,7 +158,18 @@ pub(super) const KNIP: Tool = Tool {
     },
     prefix: "",
     check: &["npx", "--no", "--", "knip", "--no-progress", CONFIG],
-    fix: Some(&["npx", "--no", "--", "knip", "--fix", CONFIG]),
+    // Knip cannot see dependencies that only non-JavaScript files use, so it must not
+    // remove dependencies by itself.
+    fix: Some(&[
+        "npx",
+        "--no",
+        "--",
+        "knip",
+        "--fix",
+        "--fix-type",
+        "exports,types",
+        CONFIG,
+    ]),
     config: Some(Config {
         content: include_str!("../configs/knip.repoctl.jsonc"),
         path: "knip.jsonc",

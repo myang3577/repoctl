@@ -12,6 +12,7 @@ mod file_list;
 mod files;
 mod functions;
 mod functions_go;
+mod jsx;
 
 use std::error::Error;
 use std::path::Path;

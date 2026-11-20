@@ -137,3 +137,39 @@ fn knip_reports_owned_unused_files_and_dependencies_but_not_excluded_files() -> 
     assert!(out.contains("knip.jsonc differs"), "{out}");
     Ok(())
 }
+
+#[test]
+fn css_imports_keep_dependencies_and_the_fix_pass_removes_none() -> TestResult {
+    let dir = repository(&project_files(&[
+        (
+            "postcss.config.mjs",
+            "export default { plugins: { \"@tailwindcss/postcss\": {} } };\n",
+        ),
+        ("src/globals.css", "@import \"tailwindcss\";\n"),
+        (
+            "src/main.ts",
+            "import \"./globals.css\";\nexport const main = 1;\n",
+        ),
+    ]))?;
+    let path = dir.path().join("package.json");
+    let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    manifest["devDependencies"]["tailwindcss"] = serde_json::json!("4.1.18");
+    manifest["devDependencies"]["@tailwindcss/postcss"] = serde_json::json!("4.1.18");
+    manifest["devDependencies"]["is-number"] = serde_json::json!("7.0.0");
+    std::fs::write(&path, serde_json::to_string_pretty(&manifest)?)?;
+    install(dir.path())?;
+    // The fix pass must fail on the unused file or dependency findings, not rewrite the manifest.
+    repoctl(dir.path(), &["fix"])?;
+    let remaining = std::fs::read_to_string(&path)?;
+    for kept in [
+        "\"tailwindcss\"",
+        "\"@tailwindcss/postcss\"",
+        "\"is-number\"",
+    ] {
+        assert!(remaining.contains(kept), "{kept}: {remaining}");
+    }
+    let (_, checked) = check(dir.path())?;
+    assert!(checked.contains("is-number"), "{checked}");
+    assert!(!checked.contains("tailwindcss  "), "{checked}");
+    Ok(())
+}

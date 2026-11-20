@@ -9,6 +9,9 @@ use crate::exceptions::{FILE, Rule};
 const HEADER: &str =
     "// repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.\n";
 const EXTENSIONS: &[&str] = &["js", "mjs", "cjs", "jsx", "ts", "tsx", "mts", "cts"];
+// Knip follows imports of an extension only when `project` lists a file with it.
+// Plugins such as Tailwind compile CSS to find the dependencies it names.
+const COMPILED_EXTENSIONS: &[&str] = &["css"];
 const DEFAULT_ENTRY: &[&str] = &[
     "{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
     "src/{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
@@ -52,7 +55,7 @@ pub(super) fn scope(
     for package in &packages {
         let project: Vec<String> = files
             .iter()
-            .filter(|file| source(file))
+            .filter(|file| source(file) || compiled(file))
             .filter(|file| owner(file, &packages) == Some(*package))
             .filter_map(|file| file.strip_prefix(package).ok())
             .map(pattern)
@@ -120,6 +123,12 @@ pub(crate) fn source(file: &Path) -> bool {
     file.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| EXTENSIONS.contains(&extension))
+}
+
+fn compiled(file: &Path) -> bool {
+    file.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| COMPILED_EXTENSIONS.contains(&extension))
 }
 
 fn portable(path: &Path) -> String {

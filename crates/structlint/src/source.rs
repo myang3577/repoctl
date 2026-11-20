@@ -40,7 +40,7 @@ impl<'a> Source<'a> {
         parser
             .set_language(&language.grammar())
             .map_err(Error::Grammar)?;
-        let tree = parser.parse(text, None).ok_or(Error::Parse)?;
+        let tree = parse_tolerant(&mut parser, text)?;
         let syntax = language.syntax();
         let mut comment_nodes = Vec::new();
         collect_comments(tree.root_node(), syntax, &mut comment_nodes);
@@ -253,4 +253,45 @@ fn code_rows(text: &str, mask: &[bool]) -> Vec<bool> {
         offset += line.len();
     }
     result
+}
+
+/// The JSX grammar accepts `&` in an attribute string only as a character reference,
+/// but TypeScript and JavaScript read a bare `&`, such as in a URL query, as text.
+/// Parse again with each such `&` masked; the mask keeps every byte offset.
+fn parse_tolerant(parser: &mut Parser, text: &str) -> Result<Tree, Error> {
+    let mut bytes = text.as_bytes().to_vec();
+    loop {
+        let tree = parser.parse(&bytes, None).ok_or(Error::Parse)?;
+        let mut bare = Vec::new();
+        collect_bare_ampersands(tree.root_node(), &bytes, &mut bare);
+        if bare.is_empty() {
+            return Ok(tree);
+        }
+        for offset in bare {
+            if let Some(byte) = bytes.get_mut(offset) {
+                *byte = b'_';
+            }
+        }
+    }
+}
+
+fn collect_bare_ampersands(node: Node<'_>, bytes: &[u8], out: &mut Vec<usize>) {
+    if !node.has_error() {
+        return;
+    }
+    let in_attribute = node.parent().is_some_and(|parent| {
+        parent.kind() == "string"
+            && parent
+                .parent()
+                .is_some_and(|grand| grand.kind() == "jsx_attribute")
+    });
+    let start = node.start_byte();
+    if node.is_error() && in_attribute && bytes.get(start) == Some(&b'&') {
+        out.push(start);
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_bare_ampersands(child, bytes, out);
+    }
 }
