@@ -724,7 +724,7 @@ readonly rule without the entry, and `<pointLight intensity={1} position={[0, 1,
 ### Readonly framework inputs
 
 `typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
-contains twelve TypeScript DOM/canvas/fetch declarations and five React declarations
+contains thirteen TypeScript DOM/canvas/fetch/byte declarations and five React declarations
 (`Element`, `ForwardedRef`, `ReactElement`, `ReactNode`, and `ReactPortal`). A `forwardRef`
 component must take a `ref` parameter of the type `ForwardedRef`. Library types, such as
 AWS CDK and the TypeScript compiler API, are in library profiles.
@@ -784,6 +784,22 @@ Two rule pairs contradict each other, so one rule of each pair is off:
   `await`, and `typescript/promise-function-async` requires that function to be async.
   `typescript/require-await` replaces the base rule: it accepts a returned promise and still
   rejects an async function that returns a plain value.
+
+Function length has one owner: structlint, with 100 code lines for each outermost function in
+every language. `eslint/max-lines-per-function` duplicates it with a second limit of 50 lines
+that counts blank lines and comments, so it is off. Probe (oxlint 1.93.0): a function with 62
+statements fails the rule and passes structlint.
+
+### Rewrites that satisfy all rules
+
+These conflicts looked real, but a probe (oxlint 1.93.0, `@types/node`) found valid code, so
+they have no exception. See "Valid rewrites" in [development](development.md).
+
+- A delayed promise call: `setTimeout(() => { void work(); }, delay)`.
+- `forwardRef`: a named function declaration, then `forwardRef(render)`.
+- A unit string: `Number(text.replace(/px$/v, ""))`.
+- A callback-only API: `Promise.withResolvers()` and `once()` from `node:events`.
+- A sequential await: recursion, or an async generator that uses `yield*`.
 
 ### Automatic-fix safety
 

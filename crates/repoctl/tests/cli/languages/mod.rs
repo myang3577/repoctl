@@ -6,4 +6,5 @@ mod markdown;
 mod python;
 mod react;
 pub(crate) mod rust;
+mod shared_rules;
 pub(crate) mod typescript;

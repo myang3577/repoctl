@@ -54,6 +54,8 @@ The shared oxlint config supports both Node and browser code:
 The readonly-parameter rule stays at error level. It exempts:
 
 - the named native DOM and canvas handles, because DOM APIs need writable handles
+- `Uint8Array`: `Readonly<Uint8Array>` and `Pick<Uint8Array, "buffer">` fail, and a readonly
+  structural type is not accepted by the platform APIs that take bytes
 - the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`
 - the React types of render and `forwardRef` (`ForwardedRef`), because React owns their
   internals
@@ -81,6 +83,11 @@ Other rule settings, and the reason for each:
 - `vitest/prefer-strict-boolean-matchers` is on, so tests use `toBe(true)` and
   `toBe(false)`. The contradicting `prefer-to-be-truthy` and `prefer-to-be-falsy` are off.
 - `typescript/require-await` replaces the base `eslint/require-await`.
+- `eslint/max-lines-per-function` is off. structlint owns the function length limit: 100 code
+  lines for each outermost function, in every language. The oxlint rule is a second, stricter
+  limit (50 lines, with blank lines and comments) for the same thing.
+- `import/no-default-export` is off for `*.config.{ts,mts,cts,js,mjs,cjs}`, because tools such
+  as PostCSS and Vite require a default export.
 - Markdown heading checks accept only a top-level YAML `title` as a document title. A nested
   key such as `typography.title` does not replace the heading.
 - vulture accepts `@pytest.fixture` as a dynamic entrypoint. Unused locals in fixtures and
@@ -102,6 +109,57 @@ only when the package is in `dependencies`, `devDependencies`, `peerDependencies
 `crates/repoctl/src/tools/configs/oxlint.profiles.json`. The generated `.oxlintrc.json`
 depends on the dependency set, so run `repoctl fix` after a dependency change. See
 [the design](design.md).
+
+## Valid rewrites
+
+Some rule pairs look like a conflict, but valid code exists, so repoctl has no exception for
+them. Probes ran with oxlint 1.93.0 and `@types/node`.
+
+- A delayed or event-handler promise call: `setTimeout(async () => {...}, delay)` fails
+  `typescript/no-misused-promises` and `typescript/strict-void-return`. Use a synchronous
+  callback and mark the promise with `void`, which `eslint/no-void` allows as a statement:
+  `setTimeout(() => { void work(); }, delay);`.
+- `forwardRef`: an inline `function` expression fails `eslint/prefer-arrow-callback`, and an
+  arrow fails `react/display-name` and `react/function-component-definition`. Declare the
+  component as a named function with a `ForwardedRef` parameter, then pass it:
+  `export const Field = forwardRef(render);`.
+- A number with a unit, such as `"-4px"`: `Number.parseFloat(text)` fails
+  `unicorn/prefer-number-coercion`, and `Number("-4px")` is `NaN`. Remove the unit before the
+  conversion: `Number(text.replace(/px$/v, ""))`.
+- A callback-only API, which `promise/avoid-new` rejects:
+  `const { promise, resolve } = Promise.withResolvers<Blob | null>();`, then
+  `canvas.toBlob(resolve, "image/png")` and `return promise`. For an event, use
+  `const args: unknown[] = await once(child, "close");` with `once` from `node:events`.
+- `eslint/no-await-in-loop` where order matters: recurse, as in
+  `await first(); await inOrder(rest);`. For paged requests, use an async generator that
+  calls itself with `yield*`, and read it with `for await`. The rule does not report a
+  `for await` loop over such a generator.
+
+- A DOM event, `CSSStyleDeclaration`, or `SVGSVGElement` parameter: `Readonly<T>` fails, but a
+  `Pick` of the members that the function uses passes, for example
+  `Pick<KeyboardEvent, "key" | "preventDefault">`,
+  `Pick<CSSStyleDeclaration, "getPropertyValue">`, or `Pick<SVGSVGElement, "getBBox">`.
+  A member of a mutable object type, such as `SVGSVGElement["width"]`, still fails. An
+  inferred callback parameter is also checked, so annotate it:
+  `target.addEventListener("keydown", (event: Pick<KeyboardEvent, "key">) => {...})`. The
+  real event is assignable to the subset.
+- A `Date`, `Blob`, `File`, `FormData`, `URLSearchParams`, `ResizeObserver`, `DOMRect`, or
+  `Event` parameter: `Readonly<T>`.
+- A fake that implements an async interface without a real await: `async` without `await`
+  fails `typescript/require-await`, a plain `Promise.resolve(x)` return fails
+  `typescript/promise-function-async`, and `async` with `return Promise.resolve(x)` fails
+  `unicorn/no-useless-promise-resolve-reject` (also in object literal methods and arrow
+  properties). Add a real await: `async find(id) { await Promise.resolve(); return rows.get(id); }`.
+  This passes for class methods, object methods, and arrow properties.
+- An explicit `undefined` argument for a `string | undefined` parameter: `verify(undefined)`
+  fails `unicorn/no-useless-undefined`. Pass a variable: `const missing: string | undefined =
+  undefined; verify(missing);` passes. Do not make the parameter optional for this: that
+  changes the API.
+- "Called exactly once": `toHaveBeenCalledOnce()` fails `vitest/prefer-called-times`, and
+  `toHaveBeenCalledTimes(1)` fails `vitest/prefer-called-once`. Use
+  `toHaveBeenCalledExactlyOnceWith(...)`, which passes both rules. For a call without
+  arguments, write `toHaveBeenCalledExactlyOnceWith()`. `expect(fn.mock.calls).toHaveLength(1)`
+  fails `vitest/prefer-to-have-been-called-times`. Both rules stay on.
 
 ## Dependency updates
 

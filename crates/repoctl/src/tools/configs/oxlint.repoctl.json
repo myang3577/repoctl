@@ -39,6 +39,9 @@
     "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     // structlint limits function length, and a describe block is one function.
     "vitest/require-top-level-describe": "off",
+    // structlint owns the function length limit for every language: 100 code lines. This rule
+    // counts every line against a second limit of 50.
+    "eslint/max-lines-per-function": "off",
     "vitest/prefer-expect-assertions": "off",
     "vitest/no-importing-vitest-globals": "off",
     "vitest/prefer-importing-vitest-globals": "error",
@@ -115,7 +118,8 @@
               "HTMLTableElement",
               "AbortSignal",
               "RequestInit",
-              "Response"
+              "Response",
+              "Uint8Array"
             ]
           },
           {
@@ -198,7 +202,7 @@
     },
     {
       // Tool config files must use a default export.
-      "files": ["*.config.ts"],
+      "files": ["*.config.{ts,mts,cts,js,mjs,cjs}"],
       "rules": { "import/no-default-export": "off" }
     }
   ]
