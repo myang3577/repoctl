@@ -3,13 +3,18 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::error::{Fatal, Result};
-use crate::exceptions::{FILE, Rule};
+use crate::exceptions::{Allow, FILE, Rule};
 
 /// Adds the `rules` entries to the embedded JSON config of a tool. Each key is
 /// `<object>.<name>`, and the object must be in the embedded text as a line `"<object>": {`.
 /// The entries go as new lines after that line, so the comments stay. A key can be set one
 /// time, because a value such as an oxlint rule setting is an array that must not be joined.
-pub(super) fn render(tool: &str, content: &str, rules: &[&Rule]) -> Result<String> {
+pub(super) fn render(
+    tool: &str,
+    content: &str,
+    rules: &[&Rule],
+    allows: &[&Allow],
+) -> Result<String> {
     let invalid = |reason: String| {
         Fatal::one(format!(
             "{FILE}: the entries for {tool} do not fit in the generated config of repoctl: \
@@ -62,7 +67,7 @@ pub(super) fn render(tool: &str, content: &str, rules: &[&Rule]) -> Result<Strin
         *count += 1;
         entries.insert(name.to_owned(), value);
     }
-    add_overrides(tool, &global, &scoped, &mut lines, &mut expected)?;
+    add_overrides(tool, &global, &scoped, allows, &mut lines, &mut expected)?;
     let text = lines.join("\n") + "\n";
     if parses_to(&text, &expected) {
         Ok(text)
@@ -77,16 +82,19 @@ pub(super) fn parses_to(text: &str, expected: &Value) -> bool {
 }
 
 /// Adds one entry to `overrides` for each rule that has `files`, after the entries of the
-/// embedded config, because the last matching override wins. The `overrides` array must
-/// have its closing `]` on a line of its own, with the indent of the `"overrides": [` line.
+/// embedded config, because the last matching override wins. The `allow` entries follow, one
+/// override for each rule with the files in file order, so that they win over the rules. The
+/// `overrides` array must have its closing `]` on a line of its own, with the indent of the
+/// `"overrides": [` line.
 fn add_overrides(
     tool: &str,
     global: &[&Rule],
     rules: &[&Rule],
+    allows: &[&Allow],
     lines: &mut Vec<String>,
     expected: &mut Value,
 ) -> Result<()> {
-    if rules.is_empty() {
+    if rules.is_empty() && allows.is_empty() {
         return Ok(());
     }
     let invalid = |reason: String| {
@@ -145,6 +153,21 @@ fn add_overrides(
             value = combine(name, &base, &value).map_err(invalid)?;
         }
         let entry = serde_json::json!({ "files": rule.files, "rules": { name: value } });
+        new_lines.push(format!("{}{entry},", " ".repeat(indent + 2)));
+        overrides.push(entry);
+    }
+    let mut turned_off: Vec<&str> = Vec::new();
+    for allow in allows {
+        if turned_off.contains(&allow.rule.as_str()) {
+            continue;
+        }
+        turned_off.push(&allow.rule);
+        let globs: Vec<String> = allows
+            .iter()
+            .filter(|other| other.rule == allow.rule)
+            .map(|other| other.glob())
+            .collect();
+        let entry = serde_json::json!({ "files": globs, "rules": { allow.rule.as_str(): "off" } });
         new_lines.push(format!("{}{entry},", " ".repeat(indent + 2)));
         overrides.push(entry);
     }
@@ -214,7 +237,7 @@ pub(super) fn setting(rule: &str, value: &Value) -> std::result::Result<Vec<Valu
 }
 
 /// Parses JSON that has comments only in whole lines.
-pub(super) fn parse(text: &str) -> serde_json::Result<Value> {
+pub(crate) fn parse(text: &str) -> serde_json::Result<Value> {
     let plain: Vec<&str> = text
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))

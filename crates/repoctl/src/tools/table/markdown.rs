@@ -8,6 +8,7 @@ pub(super) const NODE: Package = Package {
 
 pub(super) const OXFMT: Tool = Tool {
     name: "oxfmt",
+    allow: None,
     source: Source::Managed {
         package: "aqua:oxc-project/oxc/oxfmt",
         version: "0.78.0",
@@ -44,6 +45,7 @@ pub(super) const OXFMT: Tool = Tool {
 
 pub(super) const MARKDOWNLINT: Tool = Tool {
     name: "markdownlint-cli2",
+    allow: None,
     source: Source::Managed {
         package: "npm:markdownlint-cli2",
         version: "0.24.0",

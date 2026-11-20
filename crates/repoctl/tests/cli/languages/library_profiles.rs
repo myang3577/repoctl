@@ -73,7 +73,7 @@ fn install(directory: &Path) -> TestResult {
 
 /// The output of `repoctl check` for a project with `files` that depends on `dependencies`. They
 /// are peer dependencies, because `repoctl fix` removes an unused dependency.
-fn run(
+pub(super) fn run(
     files: &[(&str, &str)],
     dependencies: &[&str],
 ) -> Result<String, Box<dyn std::error::Error>> {

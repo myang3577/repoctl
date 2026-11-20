@@ -103,8 +103,6 @@ fn an_invalid_glob_is_an_error() {
 fn a_skip_removes_a_path_for_one_tool_only() -> Result<()> {
     let tools = [PYTHON, TOML];
     let exceptions = Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
         skips: vec![
             Skip {
                 tool: "python".to_owned(),
@@ -115,7 +113,7 @@ fn a_skip_removes_a_path_for_one_tool_only() -> Result<()> {
                 path: "one.py".to_owned(),
             },
         ],
-        rules: Vec::new(),
+        ..Exceptions::default()
     };
     let files = paths(&["raw/a.py", "raw/sub/b.py", "one.py", "two.py", "raw/c.toml"]);
     let selections = select_with(&tools, &files, &files, Path::new("."), &exceptions)?;

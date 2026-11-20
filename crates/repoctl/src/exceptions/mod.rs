@@ -25,11 +25,40 @@ pub(crate) struct Skip {
 
 impl Skip {
     fn covers(&self, file: &Path) -> bool {
-        let path = Path::new(&self.path);
+        covers(&self.path, file)
+    }
+}
+
+/// Whether `path` names `file`: a directory when it ends with `/`, a file otherwise.
+fn covers(path: &str, file: &Path) -> bool {
+    let named = Path::new(path);
+    if path.ends_with('/') {
+        file.starts_with(named)
+    } else {
+        file == named
+    }
+}
+
+/// One rule that is off for a path. The tool must support it (`Tool::allow`).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Allow {
+    pub(crate) tool: String,
+    pub(crate) rule: String,
+    /// Relative to the root. A trailing `/` means a directory.
+    pub(crate) path: String,
+}
+
+impl Allow {
+    fn covers(&self, file: &Path) -> bool {
+        covers(&self.path, file)
+    }
+
+    /// The glob of the path for a generated config: `dir/**` for a directory.
+    pub(crate) fn glob(&self) -> String {
         if self.path.ends_with('/') {
-            file.starts_with(path)
+            format!("{}**", self.path)
         } else {
-            file == path
+            self.path.clone()
         }
     }
 }
@@ -51,6 +80,7 @@ pub(crate) struct Rule {
 pub(crate) struct Exceptions {
     pub(crate) skips: Vec<Skip>,
     pub(crate) rules: Vec<Rule>,
+    pub(crate) allows: Vec<Allow>,
     /// Words that typos accepts.
     pub(crate) words: Vec<String>,
     /// SPDX ids of licenses that cargo-deny accepts.
@@ -70,6 +100,13 @@ impl Exceptions {
         self.rules
             .iter()
             .filter(move |rule| tools.contains(&rule.tool.as_str()))
+    }
+
+    /// The `allow` entries of the named tools, in file order.
+    pub(crate) fn allows_of<'a>(&'a self, tools: &'a [&str]) -> impl Iterator<Item = &'a Allow> {
+        self.allows
+            .iter()
+            .filter(move |allow| tools.contains(&allow.tool.as_str()))
     }
 }
 

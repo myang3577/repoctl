@@ -3,6 +3,7 @@ use crate::tools::{BuiltIn, CONFIG, Config, ConfigPass, Extension, Scope, Source
 
 pub(super) const OSV_SCANNER: Tool = Tool {
     name: "osv-scanner",
+    allow: None,
     source: Source::Managed {
         package: "osv-scanner",
         version: "2.7.1",
@@ -37,6 +38,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
 
 pub(super) const STRUCTLINT: Tool = Tool {
     name: "structlint",
+    allow: None,
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[
         "**/*.rs", "**/*.py", "**/*.pyi", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts",
@@ -59,6 +61,7 @@ pub(super) const STRUCTLINT: Tool = Tool {
 
 pub(super) const TYPOS: Tool = Tool {
     name: "typos",
+    allow: None,
     source: Source::Managed {
         package: "typos",
         version: "1.52.2",
@@ -106,6 +109,7 @@ pub(super) const TYPOS: Tool = Tool {
 
 pub(super) const GITLEAKS: Tool = Tool {
     name: "gitleaks",
+    allow: None,
     source: Source::Managed {
         package: "gitleaks",
         version: "8.30.1",
@@ -143,6 +147,7 @@ pub(super) const GITLEAKS: Tool = Tool {
 
 pub(super) const JSCPD: Tool = Tool {
     name: "jscpd",
+    allow: None,
     source: Source::Managed {
         package: "npm:jscpd",
         version: "5.4.3",
@@ -173,6 +178,7 @@ pub(super) const JSCPD: Tool = Tool {
 
 pub(super) const LYCHEE: Tool = Tool {
     name: "lychee",
+    allow: None,
     source: Source::Managed {
         package: "lychee",
         version: "0.24.2",

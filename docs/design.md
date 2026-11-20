@@ -889,6 +889,7 @@ status 2. The message has the file, the entry, and the problem.
 | `skip`     | Paths that one tool does not get       | `data/snapshots/` for typos, because it is raw third-party data |
 | `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident`                               |
 | `rules`    | Stricter rules for one tool            | Clippy `disallowed-types` for `HashMap`, for replay             |
+| `allow`    | One rule off for listed paths          | `eslint/no-console` for the one log sink file, for oxlint       |
 
 ```toml
 [[words]]
@@ -899,6 +900,12 @@ reason = "Item name"
 tool = "typos"
 path = "data/snapshots/"
 reason = "Raw third-party data must stay unchanged"
+
+[[allow]]
+tool = "oxlint"
+rule = "eslint/no-console"
+path = "src/server/observability/server-logger.ts"
+reason = "The log sink. Vercel reads the log level from the console method."
 ```
 
 Rules for each kind:
@@ -928,6 +935,24 @@ Rules for each kind:
   below their header; other tables go at the end. Original keys cannot be replaced.
   The Clippy keys are `disallowed-types`, `disallowed-methods`, and
   `disallowed-macros`.
+- **`allow`:** one rule is off for the listed paths, in the generated config of one tool. It
+  is for a file where a rule fires on correct code by design, such as the one log sink that
+  must call `console`. It is narrower than `skip`, which removes the whole file from the
+  tool, and than `rules`, which can only make a tool stricter. A suppression comment in the
+  source stays forbidden. The keys are `tool`, `rule`, `path`, and `reason`, all strings.
+  `path` follows `skip`: relative to the root, a trailing `/` means a directory, and a
+  directory without `/` gets the same hint. A tool supports `allow` only when its table
+  entry has an `allow` field that says how to turn one rule off for some files. Today that is
+  oxlint only: an entry of `overrides` with `files` (the path, or `path/**` for a directory)
+  and `rules` with the rule set to `"off"`. repoctl adds it after the embedded overrides and
+  after the `rules` overrides, so it wins, and the drift check covers it. Entries for the
+  same rule are one override with the files in file order. Any other tool stops repoctl with
+  exit status 2, and the message names the tools that support `allow`. These cases also
+  stop repoctl with exit status 2: an unknown tool, a path that matches no file, the same
+  tool, rule, and path two times, and a rule that the generated config does not turn on.
+  For oxlint, a rule is on when its entry in `rules` is not `off`. A rule with no entry is
+  on when its plugin is in `plugins` and a category other than `restriction` is `error`; repoctl has
+  no list of the category of each rule, so this check is not exact.
 - **JSON configs:** the embedded config of oxlint is JSON with whole-line `//` comments. The
   keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
   entry as a line after the line of the object, so the comments stay, and it compares the
@@ -956,8 +981,8 @@ Rules for each kind:
   branch, or tag specifiers even for a registered repository.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
-The file cannot turn off a rule for the full project, and it cannot change a
-structlint limit. Generated code uses `.gitattributes`.
+The file cannot turn off a rule for the full project (`allow` is for listed paths), and it
+cannot change a structlint limit. Generated code uses `.gitattributes`.
 
 Settings that are the same in each project are in repoctl, not in the exception file.
 For example, ruff allows `assert` in test files in each project.

@@ -3,6 +3,7 @@ use crate::tools::{CONFIG, Config, ConfigPass, Scope, Source, Tool};
 
 pub(super) const BIOME: Tool = Tool {
     name: "biome",
+    allow: None,
     source: Source::Managed {
         package: "npm:@biomejs/biome",
         version: "2.5.15",

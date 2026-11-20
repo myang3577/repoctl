@@ -1,4 +1,4 @@
-use super::{Exceptions, FILE, Rule, Skip};
+use super::{Allow, Exceptions, FILE, Rule, Skip};
 use crate::error::{Fatal, Result};
 
 type Entry = toml::Table;
@@ -14,6 +14,7 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
     for (key, value) in &table {
         match key.as_str() {
             "skip" => exceptions.skips = collect(key, value, &mut problems, skip),
+            "allow" => exceptions.allows = collect(key, value, &mut problems, allow),
             "rules" => exceptions.rules = collect(key, value, &mut problems, rule),
             "words" => {
                 exceptions.words = collect(key, value, &mut problems, |label, entry, problems| {
@@ -78,6 +79,19 @@ fn skip(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Skip> 
     reason(label, entry, problems);
     Some(Skip {
         tool: tool?,
+        path: non_empty(label, "path", path?, problems)?,
+    })
+}
+
+fn allow(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Allow> {
+    unknown_keys(label, entry, &["tool", "rule", "path", "reason"], problems);
+    let tool = string(label, entry, "tool", problems);
+    let rule = string(label, entry, "rule", problems);
+    let path = string(label, entry, "path", problems);
+    reason(label, entry, problems);
+    Some(Allow {
+        tool: tool?,
+        rule: non_empty(label, "rule", rule?, problems)?,
         path: non_empty(label, "path", path?, problems)?,
     })
 }

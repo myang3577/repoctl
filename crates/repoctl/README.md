@@ -54,6 +54,12 @@ tool = "ruff"
 path = "data/raw/" # a trailing "/" means a directory
 reason = "Raw third-party data"
 
+[[allow]]
+tool = "oxlint"
+rule = "eslint/no-console"
+path = "src/server/observability/server-logger.ts"
+reason = "The log sink. Vercel reads the log level from the console method."
+
 [[rules]]
 tool = "ruff"
 key = "lint.flake8-tidy-imports.banned-api"
@@ -63,6 +69,9 @@ reason = "Use subprocess.run"
 
 - `skip` removes a path from the file list of one tool. A `skip` that matches no file is
   an error.
+- `allow` turns one rule off for a path of one tool, as an override in the generated config.
+  Only oxlint supports it. The path follows `skip`. The rule must be on in the generated
+  config, and the same entry two times is an error.
 - `rules` adds a supported setting to the generated config of one tool. Most keys make
   checks stricter; explicit Knip declarations and known Git sources are exceptions.
   Each tool allows only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and

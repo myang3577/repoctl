@@ -1,5 +1,6 @@
 //! The checks of each language, each through the real tool.
 
+mod allow;
 mod css;
 mod go;
 mod library_profiles;

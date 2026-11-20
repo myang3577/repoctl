@@ -1,7 +1,7 @@
 use super::render_all;
 use super::render_json::parse;
 use super::render_tests::rule_of;
-use crate::exceptions::{Exceptions, Rule};
+use crate::exceptions::{Allow, Exceptions, Rule};
 use crate::tools::TOOLS;
 use std::collections::BTreeSet;
 
@@ -261,6 +261,76 @@ fn files_for_a_key_outside_rules_is_an_error() -> TestResult {
     assert!(
         text.contains("only for a key of the object `rules`"),
         "{text}"
+    );
+    Ok(())
+}
+
+fn allow(rule: &str, path: &str) -> Allow {
+    Allow {
+        tool: "oxlint".to_owned(),
+        rule: rule.to_owned(),
+        path: path.to_owned(),
+    }
+}
+
+fn render_allows(rules: Vec<Rule>, allows: Vec<Allow>) -> Result<String, String> {
+    let exceptions = Exceptions {
+        rules,
+        allows,
+        ..Exceptions::default()
+    };
+    render_all(TOOLS, &exceptions, &BTreeSet::new())
+        .map(|rendered| rendered["oxlint"].clone())
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn an_allow_is_an_override_for_the_path_after_the_embedded_ones() -> TestResult {
+    let text = render_allows(
+        Vec::new(),
+        vec![allow(
+            "eslint/no-console",
+            "src/server/observability/server-logger.ts",
+        )],
+    )?;
+    let line = "    {\"files\":[\"src/server/observability/server-logger.ts\"],\
+                \"rules\":{\"eslint/no-console\":\"off\"}}\n  ]";
+    assert!(text.contains(line), "{text}");
+    assert!(text.contains("\"vitest/require-hook\""), "{text}");
+    Ok(())
+}
+
+#[test]
+fn allows_for_one_rule_are_one_override_in_file_order_and_follow_the_rules() -> TestResult {
+    let key = "rules.eslint/no-restricted-globals";
+    let text = render_allows(
+        vec![scoped(key, "[\"error\", \"name\"]", &["src/**"])?],
+        vec![
+            allow("eslint/no-console", "src/b.ts"),
+            allow("eslint/no-var", "lib/"),
+            allow("eslint/no-console", "src/a.ts"),
+        ],
+    )?;
+    assert!(
+        text.contains(
+            "{\"files\":[\"src/b.ts\",\"src/a.ts\"],\"rules\":{\"eslint/no-console\":\"off\"}}"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("{\"files\":[\"lib/**\"],\"rules\":{\"eslint/no-var\":\"off\"}}"));
+    let scoped_at = text.find("\"name\"]}}");
+    let console_at = text.find("\"eslint/no-console\":\"off\"");
+    assert!(scoped_at.is_some_and(|rules| console_at.is_some_and(|allow| rules < allow)));
+    assert_eq!(
+        text,
+        render_allows(
+            vec![scoped(key, "[\"error\", \"name\"]", &["src/**"])?],
+            vec![
+                allow("eslint/no-console", "src/b.ts"),
+                allow("eslint/no-var", "lib/"),
+                allow("eslint/no-console", "src/a.ts"),
+            ],
+        )?
     );
     Ok(())
 }

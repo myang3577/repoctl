@@ -1,6 +1,7 @@
 use super::markdown::NODE;
 use crate::tools::{
-    CONFIG, Config, ConfigPass, Markers, Package, ProjectCheck, Scope, Setup, Source, Tool,
+    AllowSupport, CONFIG, Config, ConfigPass, Markers, Package, ProjectCheck, Scope, Setup, Source,
+    Tool,
 };
 
 /// The latest `oxlint-tsgolint` on the day of the work. oxlint runs it for type-aware rules.
@@ -22,6 +23,7 @@ const MODULES: &[Setup] = &[Setup {
 
 pub(super) const OXLINT: Tool = Tool {
     name: "oxlint",
+    allow: Some(AllowSupport::Oxlint),
     source: Source::Managed {
         package: "oxlint",
         version: "1.93.0",
@@ -91,6 +93,7 @@ pub(super) const OXLINT: Tool = Tool {
 
 pub(super) const TSC: Tool = Tool {
     name: "tsc",
+    allow: None,
     source: Source::Project {
         toolchain: "node",
         install_hint: TSC_PIN,
@@ -136,6 +139,7 @@ pub(super) const TSC: Tool = Tool {
 
 pub(super) const KNIP: Tool = Tool {
     name: "knip",
+    allow: None,
     source: Source::Project {
         toolchain: "node",
         install_hint: KNIP_PIN,

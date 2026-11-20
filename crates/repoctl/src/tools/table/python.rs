@@ -31,6 +31,7 @@ const RUFF_OTHERS: &[&str] = &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.r
 
 pub(super) const RUFF_FORMAT: Tool = Tool {
     name: "ruff-format",
+    allow: None,
     source: Source::Managed {
         package: "ruff",
         version: "0.17.4",
@@ -54,6 +55,7 @@ pub(super) const RUFF_FORMAT: Tool = Tool {
 
 pub(super) const RUFF: Tool = Tool {
     name: "ruff",
+    allow: None,
     source: Source::Managed {
         package: "ruff",
         version: "0.17.4",
@@ -81,6 +83,7 @@ pub(super) const RUFF: Tool = Tool {
 /// ty is a 0.0.x release: its rules and its output can change between versions.
 pub(super) const TY: Tool = Tool {
     name: "ty",
+    allow: None,
     source: Source::Managed {
         package: "ty",
         version: "0.0.101",
@@ -113,6 +116,7 @@ pub(super) const TY: Tool = Tool {
 
 pub(super) const VULTURE: Tool = Tool {
     name: "vulture",
+    allow: None,
     source: Source::Managed {
         package: "pipx:vulture",
         version: "2.16",
@@ -143,6 +147,7 @@ pub(super) const VULTURE: Tool = Tool {
 /// to it for this run only.
 pub(super) const DEPTRY: Tool = Tool {
     name: "deptry",
+    allow: None,
     source: Source::Project {
         toolchain: "uv",
         install_hint: UV_PIN,
