@@ -35,3 +35,15 @@ fn a_function_over_fifty_lines_is_left_to_structlint() -> TestResult {
     let dir = settled(&[("src/lines.ts", &source)])?;
     assert_passes(&dir)
 }
+
+#[test]
+fn the_documented_rewrites_for_a_fake_and_an_explicit_undefined_pass() -> TestResult {
+    let source = "interface Row {\n  readonly id: string;\n}\n\nclass FakeDao {\n  readonly rows = new \
+                  Map<string, Row>();\n\n  async findById(id: string): Promise<Row | undefined> {\n    \
+                  await Promise.resolve();\n    return this.rows.get(id);\n  }\n}\n\nfunction \
+                  verify(cookie: string | undefined): boolean {\n  return cookie !== undefined;\n}\n\n\
+                  function verifyMissing(): boolean {\n  const missing: string | undefined = \
+                  undefined;\n  return verify(missing);\n}\n\nexport { FakeDao, verifyMissing };\n";
+    let dir = settled(&[("src/rewrites.ts", source)])?;
+    assert_passes(&dir)
+}

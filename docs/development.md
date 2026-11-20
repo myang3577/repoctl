@@ -145,6 +145,21 @@ them. Probes ran with oxlint 1.93.0 and `@types/node`.
   real event is assignable to the subset.
 - A `Date`, `Blob`, `File`, `FormData`, `URLSearchParams`, `ResizeObserver`, `DOMRect`, or
   `Event` parameter: `Readonly<T>`.
+- A fake that implements an async interface without a real await: `async` without `await`
+  fails `typescript/require-await`, a plain `Promise.resolve(x)` return fails
+  `typescript/promise-function-async`, and `async` with `return Promise.resolve(x)` fails
+  `unicorn/no-useless-promise-resolve-reject` (also in object literal methods and arrow
+  properties). Add a real await: `async find(id) { await Promise.resolve(); return rows.get(id); }`.
+  This passes for class methods, object methods, and arrow properties.
+- An explicit `undefined` argument for a `string | undefined` parameter: `verify(undefined)`
+  fails `unicorn/no-useless-undefined`. Pass a variable: `const missing: string | undefined =
+  undefined; verify(missing);` passes. Do not make the parameter optional for this: that
+  changes the API.
+- "Called exactly once": `toHaveBeenCalledOnce()` fails `vitest/prefer-called-times`, and
+  `toHaveBeenCalledTimes(1)` fails `vitest/prefer-called-once`. Use
+  `toHaveBeenCalledExactlyOnceWith(...)`, which passes both rules. For a call without
+  arguments, write `toHaveBeenCalledExactlyOnceWith()`. `expect(fn.mock.calls).toHaveLength(1)`
+  fails `vitest/prefer-to-have-been-called-times`. Both rules stay on.
 
 ## Dependency updates
 
