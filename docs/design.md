@@ -724,7 +724,7 @@ readonly rule without the entry, and `<pointLight intensity={1} position={[0, 1,
 ### Readonly framework inputs
 
 `typescript/prefer-readonly-parameter-types` remains at error level. Its shared allowlist
-contains eighteen TypeScript DOM/canvas/fetch/byte declarations and five React declarations
+contains thirteen TypeScript DOM/canvas/fetch/byte declarations and five React declarations
 (`Element`, `ForwardedRef`, `ReactElement`, `ReactNode`, and `ReactPortal`). A `forwardRef`
 component must take a `ref` parameter of the type `ForwardedRef`. Library types, such as
 AWS CDK and the TypeScript compiler API, are in library profiles.

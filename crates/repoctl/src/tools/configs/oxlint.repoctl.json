@@ -119,11 +119,6 @@
               "AbortSignal",
               "RequestInit",
               "Response",
-              "CSSStyleDeclaration",
-              "KeyboardEvent",
-              "MouseEvent",
-              "PointerEvent",
-              "SVGSVGElement",
               "Uint8Array"
             ]
           },

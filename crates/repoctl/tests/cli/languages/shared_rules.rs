@@ -16,14 +16,9 @@ fn a_tool_config_file_with_any_script_extension_may_default_export() -> TestResu
 }
 
 #[test]
-fn dom_event_and_byte_types_are_accepted_as_parameters() -> TestResult {
-    let source = "function isEnter(event: KeyboardEvent): boolean {\n  return event.key === \"Enter\";\n}\n\n\
-                  function isShift(event: MouseEvent | PointerEvent): boolean {\n  return \
-                  event.shiftKey;\n}\n\nfunction paintOf(style: CSSStyleDeclaration, svg: \
-                  SVGSVGElement): string {\n  return style.getPropertyValue(svg.id);\n}\n\nfunction \
-                  size(bytes: Uint8Array): number {\n  return bytes.length;\n}\n\nexport { isEnter, \
-                  isShift, paintOf, size };\n";
-    let dir = settled(&[("src/dom.ts", source)])?;
+fn a_byte_array_is_accepted_as_a_parameter() -> TestResult {
+    let source = "function size(bytes: Uint8Array): number {\n  return bytes.length;\n}\n\nexport { size };\n";
+    let dir = settled(&[("src/bytes.ts", source)])?;
     assert_passes(&dir)
 }
 

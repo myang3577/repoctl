@@ -54,11 +54,8 @@ The shared oxlint config supports both Node and browser code:
 The readonly-parameter rule stays at error level. It exempts:
 
 - the named native DOM and canvas handles, because DOM APIs need writable handles
-- `KeyboardEvent`, `MouseEvent`, `PointerEvent`, `CSSStyleDeclaration`, `SVGSVGElement`, and
-  `Uint8Array`: `Readonly<T>` still fails for these types, and platform APIs return them and take
-  them. A wrapper satisfies the rule for `Date`, `Blob`,
-  `File`, `FormData`, `URLSearchParams`, `ResizeObserver`, `DOMRect`, and `Event`, so write
-  `Readonly<Date>`; these types are not exempt
+- `Uint8Array`: `Readonly<Uint8Array>` and `Pick<Uint8Array, "buffer">` fail, and a readonly
+  structural type is not accepted by the platform APIs that take bytes
 - the DOM fetch types `RequestInit`, `Response`, and `AbortSignal`
 - the React types of render and `forwardRef` (`ForwardedRef`), because React owns their
   internals
@@ -137,6 +134,17 @@ them. Probes ran with oxlint 1.93.0 and `@types/node`.
   `await first(); await inOrder(rest);`. For paged requests, use an async generator that
   calls itself with `yield*`, and read it with `for await`. The rule does not report a
   `for await` loop over such a generator.
+
+- A DOM event, `CSSStyleDeclaration`, or `SVGSVGElement` parameter: `Readonly<T>` fails, but a
+  `Pick` of the members that the function uses passes, for example
+  `Pick<KeyboardEvent, "key" | "preventDefault">`,
+  `Pick<CSSStyleDeclaration, "getPropertyValue">`, or `Pick<SVGSVGElement, "getBBox">`.
+  A member of a mutable object type, such as `SVGSVGElement["width"]`, still fails. An
+  inferred callback parameter is also checked, so annotate it:
+  `target.addEventListener("keydown", (event: Pick<KeyboardEvent, "key">) => {...})`. The
+  real event is assignable to the subset.
+- A `Date`, `Blob`, `File`, `FormData`, `URLSearchParams`, `ResizeObserver`, `DOMRect`, or
+  `Event` parameter: `Readonly<T>`.
 
 ## Dependency updates
 
