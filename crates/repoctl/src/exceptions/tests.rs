@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{Exceptions, FILE, Rule, Skip, load, validate};
+use super::{Allow, Exceptions, FILE, Rule, Skip, load, validate};
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
 use crate::tools::{Markers, Scope, Tool};
 
@@ -114,27 +114,23 @@ fn an_entry_kind_must_be_an_array_of_tables() {
 
 fn skip(tool: &str, path: &str) -> Exceptions {
     Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
         skips: vec![Skip {
             tool: tool.to_owned(),
             path: path.to_owned(),
         }],
-        rules: Vec::new(),
+        ..Exceptions::default()
     }
 }
 
 fn rule(tool: &str, key: &str) -> Exceptions {
     Exceptions {
-        words: Vec::new(),
-        licenses: Vec::new(),
-        skips: Vec::new(),
         rules: vec![Rule {
             tool: tool.to_owned(),
             key: key.to_owned(),
             value: toml::Value::Boolean(true),
             files: None,
         }],
+        ..Exceptions::default()
     }
 }
 
@@ -332,4 +328,117 @@ fn files_for_a_tool_without_a_json_config_is_an_error() {
         text.contains("`files` works only for a tool with a JSON config"),
         "{text}"
     );
+}
+
+const ALLOW: &str = "[[allow]]\ntool = \"oxlint\"\nrule = \"eslint/no-console\"\npath = \"src/log.ts\"\n\
+                     reason = \"The log sink\"\n";
+
+fn allow(tool: &str, rule: &str, path: &str) -> Allow {
+    Allow {
+        tool: tool.to_owned(),
+        rule: rule.to_owned(),
+        path: path.to_owned(),
+    }
+}
+
+fn allowed(entries: Vec<Allow>, names: &[&str]) -> String {
+    let exceptions = Exceptions {
+        allows: entries,
+        ..Exceptions::default()
+    };
+    validate(&exceptions, crate::tools::TOOLS, &files(names))
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_allow_is_read() -> TestResult {
+    let parsed = loaded(ALLOW)?;
+    assert_eq!(
+        parsed.allows,
+        [allow("oxlint", "eslint/no-console", "src/log.ts")]
+    );
+    assert_eq!(parsed.allows_of(&["oxlint"]).count(), 1);
+    assert_eq!(parsed.allows_of(&["other"]).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_allow_needs_each_key_and_a_reason() {
+    let text = problem(loaded("[[allow]]\ntool = \"oxlint\"\n"));
+    assert!(
+        text.contains("[[allow]] entry 1: missing key `rule`"),
+        "{text}"
+    );
+    assert!(text.contains("missing key `path`"), "{text}");
+    assert!(text.contains("missing key `reason`"), "{text}");
+    let text = problem(loaded(&ALLOW.replace("The log sink", "  ")));
+    assert!(text.contains("`reason` must not be empty"), "{text}");
+    let text = problem(loaded(&format!("{ALLOW}extra = 1\n")));
+    assert!(
+        text.contains("[[allow]] entry 1: unknown key `extra`"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_valid_allow_has_no_problem() {
+    let entry = allow("oxlint", "eslint/no-console", "src/log.ts");
+    assert_eq!(allowed(vec![entry], &["src/log.ts"]), "");
+    let entry = allow("oxlint", "eslint/no-console", "src/");
+    assert_eq!(allowed(vec![entry], &["src/log.ts"]), "");
+    let entry = allow("oxlint", "eslint/no-var", "src/log.ts");
+    assert_eq!(allowed(vec![entry], &["src/log.ts"]), "");
+}
+
+#[test]
+fn an_allow_for_an_unknown_tool_or_a_tool_without_support_is_an_error() {
+    let text = allowed(vec![allow("nope", "a", "src/log.ts")], &["src/log.ts"]);
+    assert!(text.contains("unknown tool `nope`"), "{text}");
+    let text = allowed(vec![allow("ruff", "E501", "src/log.ts")], &["src/log.ts"]);
+    assert!(
+        text.contains("ruff does not support `allow`. Tools that support it: oxlint"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_stale_allow_is_an_error_and_a_directory_gets_a_hint() {
+    let entry = || allow("oxlint", "eslint/no-console", "gone/");
+    let text = allowed(vec![entry()], &["src/log.ts"]);
+    assert!(text.contains("no file matches"), "{text}");
+    assert!(!text.contains("trailing"), "{text}");
+    let text = allowed(
+        vec![allow("oxlint", "eslint/no-console", "src")],
+        &["src/log.ts"],
+    );
+    assert!(text.contains("A directory needs a trailing `/`"), "{text}");
+}
+
+#[test]
+fn an_allow_for_a_rule_that_is_not_on_is_an_error() {
+    let names = ["src/log.ts"];
+    let text = allowed(
+        vec![allow("oxlint", "import/no-named-export", "src/log.ts")],
+        &names,
+    );
+    assert!(
+        text.contains("the rule is off in the generated config"),
+        "{text}"
+    );
+    let text = allowed(
+        vec![allow("oxlint", "nextjs/no-img-element", "src/log.ts")],
+        &names,
+    );
+    assert!(text.contains("does not turn on"), "{text}");
+}
+
+#[test]
+fn the_same_allow_two_times_is_an_error() {
+    let entry = || allow("oxlint", "eslint/no-console", "src/log.ts");
+    let text = allowed(vec![entry(), entry()], &["src/log.ts"]);
+    assert!(text.contains("the entry is there two times"), "{text}");
+    let other = allow("oxlint", "eslint/no-console", "src/");
+    assert_eq!(allowed(vec![entry(), other], &["src/log.ts"]), "");
 }

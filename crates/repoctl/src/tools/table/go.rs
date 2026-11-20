@@ -25,6 +25,7 @@ const MODULE: Scope = Scope::Directory {
 /// The entries are the same except for the name, the command, and the fix.
 const BASE: Tool = Tool {
     name: "go",
+    allow: None,
     source: Source::Project {
         toolchain: "go",
         install_hint: GO_PIN,
@@ -50,6 +51,7 @@ const BASE: Tool = Tool {
 /// `gofmt -d` exits with 1 when a file differs. `gofmt -l` exits with 0.
 pub(super) const GOFMT: Tool = Tool {
     name: "gofmt",
+    allow: None,
     globs: GO_GLOBS,
     scope: Scope::Files,
     check: &["gofmt", "-d"],
@@ -59,6 +61,7 @@ pub(super) const GOFMT: Tool = Tool {
 
 pub(super) const GOLANGCI_LINT: Tool = Tool {
     name: "golangci-lint",
+    allow: None,
     source: Source::Managed {
         package: "golangci-lint",
         version: "2.15.0",
@@ -92,6 +95,7 @@ pub(super) const GOLANGCI_LINT: Tool = Tool {
 /// neither has no start, so deadcode does not run.
 pub(super) const DEADCODE: Tool = Tool {
     name: "deadcode",
+    allow: None,
     source: Source::Managed {
         package: "go:golang.org/x/tools/cmd/deadcode",
         version: "0.52.0",
@@ -114,12 +118,14 @@ pub(super) const DEADCODE: Tool = Tool {
 
 pub(super) const GO_VET: Tool = Tool {
     name: "go-vet",
+    allow: None,
     check: &["go", "vet", "./..."],
     ..BASE
 };
 
 pub(super) const GO_MOD_TIDY: Tool = Tool {
     name: "go-mod-tidy",
+    allow: None,
     check: &["go", "mod", "tidy", "-diff"],
     fix: Some(&["go", "mod", "tidy"]),
     ..BASE

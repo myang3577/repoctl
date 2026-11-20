@@ -34,6 +34,7 @@ use crate::tools::Tool;
 
 pub(crate) use others::check_others;
 pub(crate) use profiles::dependencies;
+pub(crate) use render_json::parse as parse_json;
 
 /// The generated content of each tool that has a config, by tool name.
 pub(crate) type Rendered = HashMap<&'static str, String>;

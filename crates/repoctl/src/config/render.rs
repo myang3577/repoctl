@@ -5,7 +5,7 @@ use toml::{Table, Value};
 
 use super::merge::merge;
 use crate::error::{Fatal, Result};
-use crate::exceptions::{Exceptions, FILE, Rule};
+use crate::exceptions::{Allow, Exceptions, FILE, Rule};
 use crate::tools::{Config, Extension, Tool};
 
 /// Returns the content of the generated file of `tool`: the embedded content, the
@@ -21,6 +21,7 @@ pub(super) fn render(
     dependencies: &BTreeSet<String>,
 ) -> Result<String> {
     let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
+    let allows: Vec<&Allow> = exceptions.allows_of(sharing).collect();
     if tool.name == "knip" {
         return super::knip::render(&rules);
     }
@@ -34,12 +35,12 @@ pub(super) fn render(
     } else {
         Cow::Borrowed(config.content)
     };
-    if rules.is_empty() && !extended {
+    if rules.is_empty() && allows.is_empty() && !extended {
         return Ok(content.into_owned());
     }
     let name = tool.name;
     if config.is_json() {
-        return super::render_json::render(name, &content, &rules);
+        return super::render_json::render(name, &content, &rules, &allows);
     }
     let mut expected: Table = config.content.parse().map_err(|error| {
         Fatal::one(format!("the embedded config of {name} is invalid: {error}"))

@@ -53,6 +53,8 @@ pub(crate) struct Tool {
     pub(crate) rule_keys: &'static [&'static str],
     /// The exception kind that adds entries to the generated config, if any.
     pub(crate) extension: Option<Extension>,
+    /// How an `allow` entry turns one rule off for some files, if the tool supports it.
+    pub(crate) allow: Option<AllowSupport>,
     /// A check of a project file that repoctl cannot generate, if any.
     pub(crate) project_check: Option<ProjectCheck>,
     /// A run that exits with 0 and prints to stdout is a failure. For a tool that reports
@@ -128,6 +130,13 @@ pub(crate) enum Extension {
     Words,
     /// `licenses` entries become allowed licenses.
     Licenses,
+}
+
+/// How the generated config of a tool turns one rule off for some files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AllowSupport {
+    /// An entry in `overrides` of the oxlint config: `{"files": [...], "rules": {rule: "off"}}`.
+    Oxlint,
 }
 
 /// A check of a project file for the settings of repoctl.

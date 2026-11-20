@@ -8,6 +8,7 @@ const RUST_PIN: &str = "Pin Rust in mise.toml with the components that repoctl n
 
 pub(super) const RUSTFMT: Tool = Tool {
     name: "rustfmt",
+    allow: None,
     source: Source::Project {
         toolchain: "rust",
         install_hint: RUST_PIN,
@@ -36,6 +37,7 @@ pub(super) const RUSTFMT: Tool = Tool {
 
 pub(super) const CLIPPY: Tool = Tool {
     name: "clippy",
+    allow: None,
     source: Source::Project {
         toolchain: "rust",
         install_hint: RUST_PIN,
@@ -86,6 +88,7 @@ pub(super) const CLIPPY: Tool = Tool {
 
 pub(super) const CARGO_MACHETE: Tool = Tool {
     name: "cargo-machete",
+    allow: None,
     source: Source::Managed {
         package: "github:bnjbvr/cargo-machete",
         version: "0.9.2",
@@ -114,6 +117,7 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
 
 pub(super) const CARGO_DENY: Tool = Tool {
     name: "cargo-deny",
+    allow: None,
     source: Source::Managed {
         package: "cargo-deny",
         version: "0.20.2",

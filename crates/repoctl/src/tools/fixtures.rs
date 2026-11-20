@@ -5,6 +5,7 @@ use super::{BuiltIn, Condition, Config, ConfigPass, Layout, Scope, Source, Tool}
 /// A tool that runs in process, with no globs, no commands, and no config.
 pub(crate) const BASE: Tool = Tool {
     name: "demo",
+    allow: None,
     source: Source::BuiltIn(BuiltIn::Structlint),
     globs: &[],
     setup: &[],
