@@ -44,7 +44,9 @@ pub(crate) fn dependencies(root: &Path, files: &[PathBuf]) -> BTreeSet<String> {
 /// Merges the profiles of the packages in `dependencies` into the embedded oxlint config.
 /// The profiles apply in file order. For a rule, the severity is replaced, a list in the
 /// options is appended to the list of the same name, and any other option is replaced. A rule
-/// that the embedded config does not have goes at the start of `rules`. The comments stay.
+/// that the embedded config does not have goes at the start of `rules`. The `overrides` of a
+/// profile go after the embedded ones, so they win for the files that they name. The comments
+/// stay.
 pub(super) fn apply(content: &str, dependencies: &BTreeSet<String>) -> Result<String> {
     let profiles = parse(PROFILES)
         .map_err(|error| Fatal::one(format!("the oxlint profiles are invalid: {error}")))?;
@@ -66,7 +68,9 @@ pub(super) fn apply(content: &str, dependencies: &BTreeSet<String>) -> Result<St
         Fatal::one(format!("the embedded config of oxlint is invalid: {error}"))
     })?;
     let touched = merge(&mut expected, &selected).map_err(invalid)?;
+    let overrides = add_overrides(&mut expected, &selected).map_err(invalid)?;
     let text = edit(content, &expected, &touched).map_err(invalid)?;
+    let text = insert_overrides(&text, &overrides).map_err(invalid)?;
     if parses_to(&text, &expected) {
         Ok(text)
     } else {
@@ -106,6 +110,65 @@ fn merge<'a>(
         }
     }
     Ok(touched)
+}
+
+/// Appends the `overrides` entries of the profiles to the `overrides` of `expected`. Returns
+/// the new entries.
+fn add_overrides(
+    expected: &mut Value,
+    profiles: &[&Value],
+) -> std::result::Result<Vec<Value>, String> {
+    let added: Vec<Value> = profiles
+        .iter()
+        .filter_map(|profile| profile.get("overrides").and_then(Value::as_array))
+        .flatten()
+        .cloned()
+        .collect();
+    if added.is_empty() {
+        return Ok(added);
+    }
+    expected
+        .get_mut("overrides")
+        .and_then(Value::as_array_mut)
+        .ok_or("the config has no array `overrides`")?
+        .extend(added.iter().cloned());
+    Ok(added)
+}
+
+/// Writes the new `overrides` entries before the closing `]` of the array. The array must
+/// have its closing `]` on a line of its own, with the indent of the `"overrides": [` line.
+fn insert_overrides(text: &str, entries: &[Value]) -> std::result::Result<String, String> {
+    if entries.is_empty() {
+        return Ok(text.to_owned());
+    }
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let start = lines
+        .iter()
+        .position(|line| line.trim() == "\"overrides\": [")
+        .ok_or("the text has no line for `overrides`")?;
+    let indent = indent_of(&lines[start]);
+    let end = (start + 1..lines.len())
+        .find(|&at| lines[at].trim() == "]" && indent_of(&lines[at]) == indent)
+        .ok_or("the text has no closing line for `overrides`")?;
+    let last = (start + 1..end)
+        .rev()
+        .find(|&at| !lines[at].trim_start().starts_with("//"))
+        .ok_or("`overrides` has no entry")?;
+    lines[last].push(',');
+    let pad = " ".repeat(indent + 2);
+    let mut new_lines: Vec<String> = Vec::new();
+    for entry in entries {
+        let pretty = serde_json::to_string_pretty(entry).map_err(|error| error.to_string())?;
+        new_lines.extend(pretty.lines().map(|line| format!("{pad}{line}")));
+        if let Some(last_line) = new_lines.last_mut() {
+            last_line.push(',');
+        }
+    }
+    if let Some(last_line) = new_lines.last_mut() {
+        last_line.pop();
+    }
+    lines.splice(end..end, new_lines);
+    Ok(lines.join("\n") + "\n")
 }
 
 /// Writes the merged rules into the text. A changed rule replaces its lines. A new rule goes
