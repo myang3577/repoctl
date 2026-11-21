@@ -602,6 +602,24 @@ repoctl owns the settings of each tool. A project cannot weaken them.
 - **rustfmt:** the generated `rustfmt.toml` sets `edition = "2024"` and
   `style_edition = "2024"` for each project, because rustfmt reads a file that it gets
   directly as edition 2015. A project on an older edition gets the 2024 parse and style.
+- **ruff:** with a config file in a parent directory, ruff does not read the
+  `pyproject.toml` of a project. It then uses its default Python version, and it sorts the
+  packages of the project as third-party imports. For tft-ai, with `requires-python =
+  ">=3.15"` in `python/`, this gave 230 false findings of TC004 and F821 and 86 of I001. Thus
+  the generated `ruff.toml` gets `src` and the Python version from each `pyproject.toml` in
+  the file list:
+  - `src`: the directory of the file and its `src` directory. For a root project this is
+    `[".", "src"]`, the default of ruff.
+  - The version: the lowest `major.minor` of the specifiers of `requires-python` that give
+    a lower bound (`==`, `===`, `~=`, `>`, and `>=`), when ruff knows it as a
+    `target-version`. This is the rule of ruff. `<3.13` and `>=3` give no version.
+  - One version for all projects is `target-version`. With different versions, the version
+    of the root project is `target-version`, and each other project gets an entry of
+    `per-file-target-version` for `<directory>/**`. A project with the version that its
+    files already have gets no entry. ruff 0.17.4 has no order for two globs of
+    `per-file-target-version` that match one file, so a project with an entry cannot contain
+    a project with a different version: repoctl stops with exit status 2.
+  - With no `pyproject.toml`, the file is the embedded content.
 - **typos:** both check and fix pass `--force-exclude`. Without it, explicit file paths
   bypass the tool's binary exclusions, and `--write-changes` can corrupt binary assets.
   repoctl passes `--isolated` with `--config`. Without it, typos still reads a
@@ -890,6 +908,7 @@ status 2. The message has the file, the entry, and the problem.
 | `licenses` | Extra licenses that cargo-deny accepts | `Unicode-3.0` for `unicode-ident`                               |
 | `rules`    | Stricter rules for one tool            | Clippy `disallowed-types` for `HashMap`, for replay             |
 | `allow`    | One rule off for listed paths          | `eslint/no-console` for the one log sink file, for oxlint       |
+| `allow`    | One rule off for one package           | `DEP002` for `tensorboard`, which `torch` imports, for deptry   |
 
 ```toml
 [[words]]
@@ -953,6 +972,17 @@ Rules for each kind:
   For oxlint, a rule is on when its entry in `rules` is not `off`. A rule with no entry is
   on when its plugin is in `plugins` and a category other than `restriction` is `error`; repoctl has
   no list of the category of each rule, so this check is not exact.
+- **`allow` for deptry:** one rule is off for one package of one project. It is for a
+  package that deptry cannot see, such as a dependency that another package imports at run
+  time. The entry has one more key, `package`. `path` is the `pyproject.toml` of the project,
+  and `rule` is one of `DEP001` to `DEP005`. deptry reads settings only from the
+  `[tool.deptry]` table of the `pyproject.toml`, which repoctl forbids, so the entry is an
+  argument of the deptry run in the directory of that file: `--per-rule-ignores` with a
+  mapping such as `DEP002=tensorboard|numpy,DEP001=yaml`. Thus `package` is one name with no
+  `,`, `|`, `=`, or space. These cases stop repoctl with exit status 2: a rule that is not a
+  deptry rule, a `path` that is not a `pyproject.toml` in the file list, no `package`, the
+  same entry two times, and `package` in an entry of another tool. repoctl does not check
+  that the project declares or imports the package.
 - **JSON configs:** the embedded config of oxlint is JSON with whole-line `//` comments. The
   keys are `<object>.<name>`, such as `rules.eslint/no-restricted-imports`. repoctl adds each
   entry as a line after the line of the object, so the comments stay, and it compares the
@@ -1155,10 +1185,10 @@ each Rust advisory is reported one time.
 | jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                                                                                                                        |
 | biome                      | Managed (`npm:@biomejs/biome`), with the runtime `node`. `Files` scope, `--config-path` for the generated `biome.json`                                                                                                                                                                                 |
 | markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
-| ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first                                                                                                                                                                                      |
+| ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first. The file has the `src` paths and the Python version of each `pyproject.toml`                                                                                                        |
 | ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                                                                                                                          |
 | vulture                    | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                                                                                                                                                                                                 |
-| deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`                                                                                                                                                                       |
+| deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`. An `allow` entry is an argument of the run                                                                                                                           |
 | oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                                                                                                                       |
 | tsc, knip                  | Project, with the setup path `node_modules`. tsc is a `Directory` tool with `tsconfig.json` markers, knip with `PackageRoot`                                                                                                                                                                           |
 | gofmt, go-vet, go-mod-tidy | Project (toolchain `go`). gofmt is a `Files` tool. The other two are `Directory` tools with `go.mod` markers. The checks are `gofmt -d`, `go vet ./...`, and `go mod tidy -diff`                                                                                                                       |

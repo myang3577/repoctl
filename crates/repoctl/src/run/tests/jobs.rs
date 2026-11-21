@@ -368,7 +368,7 @@ fn layout_arguments_follow_the_command_and_come_before_the_optional_paths() -> T
     let dir = tempfile::tempdir()?;
     std::fs::create_dir_all(dir.path().join("src"))?;
     let selection = Selection {
-        arguments: vec![&["-test", "./..."]],
+        arguments: vec![vec!["-test".to_owned(), "./...".to_owned()]],
         ..directories(&WITH_SRC, &[""])
     };
     let selections = [selection];

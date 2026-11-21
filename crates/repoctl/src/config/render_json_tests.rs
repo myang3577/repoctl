@@ -16,7 +16,7 @@ fn render(rules: Vec<Rule>) -> Result<String, String> {
         rules,
         ..Exceptions::default()
     };
-    match render_all(TOOLS, &exceptions, &BTreeSet::new()) {
+    match render_all(TOOLS, &exceptions, &BTreeSet::new(), &[]) {
         Ok(rendered) => Ok(rendered["oxlint"].clone()),
         Err(error) => Err(error.to_string()),
     }
@@ -270,6 +270,7 @@ fn allow(rule: &str, path: &str) -> Allow {
         tool: "oxlint".to_owned(),
         rule: rule.to_owned(),
         path: path.to_owned(),
+        package: None,
     }
 }
 
@@ -279,7 +280,7 @@ fn render_allows(rules: Vec<Rule>, allows: Vec<Allow>) -> Result<String, String>
         allows,
         ..Exceptions::default()
     };
-    render_all(TOOLS, &exceptions, &BTreeSet::new())
+    render_all(TOOLS, &exceptions, &BTreeSet::new(), &[])
         .map(|rendered| rendered["oxlint"].clone())
         .map_err(|error| error.to_string())
 }

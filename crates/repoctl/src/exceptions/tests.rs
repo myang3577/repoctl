@@ -338,6 +338,7 @@ fn allow(tool: &str, rule: &str, path: &str) -> Allow {
         tool: tool.to_owned(),
         rule: rule.to_owned(),
         path: path.to_owned(),
+        package: None,
     }
 }
 

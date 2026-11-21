@@ -3,6 +3,7 @@ use toml::Table;
 
 use super::{check_drift, render_all};
 use crate::exceptions::{Exceptions, Rule};
+use crate::python::Project;
 use crate::select::Selection;
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
 use crate::tools::{Config, TOOLS, Tool};
@@ -56,7 +57,7 @@ fn render_for(tool: Tool, rules: Vec<Rule>) -> Result<String, String> {
         ..Exceptions::default()
     };
     let mut rendered =
-        render_all(&[tool], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
+        render_all(&[tool], &exceptions, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
     rendered
         .remove("demo")
         .ok_or_else(|| "no content".to_owned())
@@ -201,7 +202,8 @@ fn drift_compares_with_the_content_that_has_the_rules() -> TestResult {
         rules: vec![rule("extra.banned", "[\"a\"]")?],
         ..Exceptions::default()
     };
-    let rendered = render_all(&[TOOL], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
+    let rendered =
+        render_all(&[TOOL], &exceptions, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
     std::fs::write(dir.path().join("demo.toml"), EMBEDDED)?;
     let selections = [Selection {
         tool: &TOOL,
@@ -236,7 +238,7 @@ fn each_allowed_key_of_the_table_fits_in_its_config() -> TestResult {
                 ..Exceptions::default()
             };
             let rendered =
-                render_all(TOOLS, &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
+                render_all(TOOLS, &exceptions, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
             let text = &rendered[tool.name];
             let json = tool.config.as_ref().is_some_and(Config::is_json);
             if json {
@@ -261,7 +263,81 @@ fn the_rendered_content_has_lf_line_endings() -> TestResult {
         rules: vec![rule("extra.banned", "[1]")?],
         ..Exceptions::default()
     };
-    let rendered = render_all(&[tool], &exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
+    let rendered =
+        render_all(&[tool], &exceptions, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
     assert!(!rendered["demo"].contains('\r'));
+    Ok(())
+}
+
+fn python(directory: &str, minor: u64) -> Project {
+    Project {
+        directory: directory.to_owned(),
+        minor: Some(minor),
+    }
+}
+
+#[test]
+fn ruff_gets_the_paths_and_the_version_of_a_python_project() -> TestResult {
+    let none = Exceptions::default();
+    let projects = [python("python", 15)];
+    let rendered =
+        render_all(TOOLS, &none, &BTreeSet::new(), &projects).map_err(|e| e.to_string())?;
+    let plain = render_all(TOOLS, &none, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
+    let text = &rendered["ruff"];
+    assert_eq!(&rendered["ruff-format"], text);
+    assert!(
+        text.contains(
+            "line-length = 100\n\
+             # From each pyproject.toml: its directory, its `src` directory, and the lowest \
+             Python of\n\
+             # `requires-python`. ruff reads them only from a pyproject.toml next to this file.\n\
+             src = [\"python\", \"python/src\"]\n\
+             target-version = \"py315\"\n\
+             \n\
+             [lint]\n"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("per-file-target-version"), "{text}");
+    for tool in TOOLS.iter().filter(|tool| tool.config.is_some()) {
+        let ruff = matches!(tool.name, "ruff" | "ruff-format");
+        assert_eq!(
+            rendered[tool.name] != plain[tool.name],
+            ruff,
+            "{}",
+            tool.name
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn ruff_gets_a_table_for_python_projects_with_different_versions() -> TestResult {
+    let exceptions = Exceptions {
+        rules: vec![rule_of(
+            "ruff",
+            "lint.flake8-tidy-imports.banned-api",
+            "{ \"os.system\" = { msg = \"Use subprocess.run\" } }",
+        )?],
+        ..Exceptions::default()
+    };
+    let projects = [python("a", 12), python("b", 15)];
+    let rendered =
+        render_all(TOOLS, &exceptions, &BTreeSet::new(), &projects).map_err(|e| e.to_string())?;
+    let text = &rendered["ruff"];
+    assert!(
+        text.contains("src = [\"a\", \"a/src\", \"b\", \"b/src\"]\n\n[lint]\n"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("\n[per-file-target-version]\n\"a/**\" = \"py312\"\n\"b/**\" = \"py315\"\n"),
+        "{text}"
+    );
+    let parsed: Table = text.parse()?;
+    assert!(!parsed.contains_key("target-version"), "{text}");
+    assert!(
+        parsed["lint"]["flake8-tidy-imports"]["banned-api"].is_table(),
+        "{text}"
+    );
     Ok(())
 }

@@ -207,14 +207,20 @@ fn deptry_reports_an_unused_and_a_missing_dependency() -> TestResult {
         out.contains("DEP002 'idna' defined as a dependency but not used"),
         "{out}"
     );
+    missing_import_report(dir.path())?;
+    Ok(())
+}
+
+/// The report after `a.py` imports a package that the project does not declare.
+fn missing_import_report(root: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let source = format!("{CLEAN}\n\nimport requests\n");
-    write(dir.path(), &[("a.py", &source)])?;
-    let (_, out) = check(dir.path())?;
+    write(root, &[("a.py", &source)])?;
+    let (_, out) = check(root)?;
     assert!(
         out.contains("DEP001 'requests' imported but missing"),
         "{out}"
     );
-    Ok(())
+    Ok(out)
 }
 
 #[test]
@@ -246,5 +252,59 @@ fn deptry_passes_on_a_src_layout_and_leaves_no_tracked_change() -> TestResult {
         "{}",
         text(&status.stdout)
     );
+    Ok(())
+}
+
+const ALLOW_IDNA: &str = "[[allow]]\ntool = \"deptry\"\nrule = \"DEP002\"\npath = \
+                          \"pyproject.toml\"\npackage = \"idna\"\nreason = \"A plugin loads it\"\n";
+
+#[test]
+fn an_allow_turns_one_deptry_rule_off_for_one_package() -> TestResult {
+    let dir = project("dependencies = [\"idna>=3\"]", CLEAN)?;
+    write(dir.path(), &[("repoctl.toml", ALLOW_IDNA)])?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("deptry: passed\n"), "{out}");
+    let out = missing_import_report(dir.path())?;
+    assert!(!out.contains("DEP002"), "{out}");
+    Ok(())
+}
+
+/// The annotation needs no import at run time from Python 3.14. For a lower version, ruff
+/// reports TC004.
+const TYPE_ONLY_IMPORT: &str = "\"\"\"A module.\"\"\"\n\nfrom typing import TYPE_CHECKING\n\nimport \
+                                idna\n\nif TYPE_CHECKING:\n    from pathlib import Path\n\n__all__ \
+                                = [\"name\"]\n\n\ndef name(path: Path) -> str:\n    \
+                                \"\"\"Return the name.\"\"\"\n    return \
+                                idna.decode(path.name)\n";
+/// `demo` is the package of the project, so its import is in a block after `idna`. With no
+/// `src` setting, ruff sorts the two imports into one block.
+const FIRST_PARTY_IMPORT: &str = "\"\"\"Tests of demo.\"\"\"\n\nimport idna\n\nfrom demo import \
+                                  name\n\n__all__ = [\"idna\", \"name\"]\n";
+
+#[test]
+fn ruff_gets_the_version_and_the_paths_of_a_project_in_a_directory() -> TestResult {
+    let pyproject = format!(
+        "{}\n[build-system]\nrequires = [\"uv_build>=0.9\"]\nbuild-backend = \"uv_build\"\n",
+        PYPROJECT
+            .replace(">=3.12", ">=3.14")
+            .replace("dependencies = []", "dependencies = [\"idna>=3\"]")
+    );
+    let dir = repository(&[
+        (".gitignore", GITIGNORE),
+        ("mise.toml", MISE),
+        ("python/pyproject.toml", &pyproject),
+        ("python/src/demo/__init__.py", TYPE_ONLY_IMPORT),
+        ("python/tests/test_demo.py", FIRST_PARTY_IMPORT),
+    ])?;
+    uv(&dir.path().join("python"), &["sync"])?;
+    fixed(dir.path())?;
+    let config = fs::read_to_string(dir.path().join("ruff.toml"))?;
+    assert!(
+        config.contains("src = [\"python\", \"python/src\"]\ntarget-version = \"py314\"\n"),
+        "{config}"
+    );
+    let tests = fs::read_to_string(dir.path().join("python/tests/test_demo.py"))?;
+    assert_eq!(tests, FIRST_PARTY_IMPORT);
     Ok(())
 }

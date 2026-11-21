@@ -23,6 +23,7 @@ fn rendered(tool: &Tool) -> Rendered {
         std::slice::from_ref(tool),
         &Exceptions::default(),
         &BTreeSet::new(),
+        &[],
     )
     .unwrap_or_default()
 }
@@ -265,7 +266,7 @@ fn a_generated_file_in_each_directory_of_a_directory_tool_is_not_another_file() 
     };
     let selections = vec![Selection {
         directories: paths(&["", "sub"]),
-        arguments: vec![&[]; 2],
+        arguments: vec![Vec::new(); 2],
         ..selection(&tool).remove(0)
     }];
     let dir = tempfile::tempdir()?;
