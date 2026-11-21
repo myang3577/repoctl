@@ -66,6 +66,9 @@ fn skip_problem(skip: &Skip, tools: &[Tool], files: &[PathBuf]) -> Option<String
     Some(format!("{shown}: no file matches. Remove the entry.{hint}"))
 }
 
+/// The rules of deptry. Each one names a package.
+const DEPTRY_RULES: &[&str] = &["DEP001", "DEP002", "DEP003", "DEP004", "DEP005"];
+
 /// The problems of one `allow` entry. `earlier` holds the entries before it.
 fn allow_problems(
     allow: &Allow,
@@ -73,9 +76,13 @@ fn allow_problems(
     tools: &[Tool],
     files: &[PathBuf],
 ) -> Vec<String> {
+    let package = allow.package.as_deref().map(|name| format!(" {name}"));
     let shown = format!(
-        "{FILE}: [[allow]] {} {} {}",
-        allow.tool, allow.rule, allow.path
+        "{FILE}: [[allow]] {} {} {}{}",
+        allow.tool,
+        allow.rule,
+        allow.path,
+        package.unwrap_or_default()
     );
     let Some(tool) = tools.iter().find(|tool| tool.name == allow.tool) else {
         return vec![format!("{shown}: unknown tool `{}`", allow.tool)];
@@ -101,26 +108,56 @@ fn allow_problems(
         };
         problems.push(format!("{shown}: no file matches. Remove the entry.{hint}"));
     }
-    if let Some(problem) = tool
-        .config
-        .as_ref()
-        .and_then(|config| rule_off_problem(support, config.content, &allow.rule))
-    {
-        problems.push(format!("{shown}: {problem}"));
-    }
-    if earlier.iter().any(|other| {
-        other.tool == allow.tool && other.rule == allow.rule && other.path == allow.path
-    }) {
+    let of_tool = match support {
+        AllowSupport::Oxlint => oxlint_problems(tool, allow),
+        AllowSupport::Deptry => deptry_problems(allow),
+    };
+    problems.extend(of_tool.iter().map(|problem| format!("{shown}: {problem}")));
+    if earlier.contains(allow) {
         problems.push(format!("{shown}: the entry is there two times"));
     }
     problems
 }
 
-/// Why `rule` is not on in the embedded config, or None when it is on.
-fn rule_off_problem(support: AllowSupport, content: &str, rule: &str) -> Option<String> {
-    match support {
-        AllowSupport::Oxlint => oxlint_rule_problem(content, rule),
+/// An oxlint entry names a rule that is on, and no package.
+fn oxlint_problems(tool: &Tool, allow: &Allow) -> Vec<String> {
+    let mut problems = Vec::new();
+    if allow.package.is_some() {
+        problems.push("`package` is for deptry only. Remove the key.".to_owned());
     }
+    let config = tool.config.as_ref();
+    problems.extend(config.and_then(|config| oxlint_rule_problem(config.content, &allow.rule)));
+    problems
+}
+
+/// A deptry entry names a rule of deptry, the `pyproject.toml` of one project, and one
+/// package. deptry gets the package as an argument, where `,`, `|`, and `=` are separators.
+fn deptry_problems(allow: &Allow) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !DEPTRY_RULES.contains(&allow.rule.as_str()) {
+        problems.push(format!(
+            "unknown rule. The rules of deptry: {}",
+            DEPTRY_RULES.join(", ")
+        ));
+    }
+    let manifest = std::path::Path::new(&allow.path);
+    if allow.path.ends_with('/')
+        || manifest
+            .file_name()
+            .is_none_or(|name| name != "pyproject.toml")
+    {
+        problems.push("`path` must be the `pyproject.toml` of the project".to_owned());
+    }
+    match &allow.package {
+        None => {
+            problems.push("missing key `package`: the package that the rule ignores".to_owned());
+        }
+        Some(name) if name.contains([',', '|', '=']) || name.contains(char::is_whitespace) => {
+            problems.push("`package` must be one package name".to_owned());
+        }
+        Some(_) => {}
+    }
+    problems
 }
 
 /// An oxlint rule is on when its entry in `rules` is not `off`. A rule without an entry is on

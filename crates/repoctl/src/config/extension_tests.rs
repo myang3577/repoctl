@@ -9,7 +9,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn render(tool: &str, exceptions: &Exceptions) -> Result<String, String> {
     let mut rendered =
-        render_all(TOOLS, exceptions, &BTreeSet::new()).map_err(|e| e.to_string())?;
+        render_all(TOOLS, exceptions, &BTreeSet::new(), &[]).map_err(|e| e.to_string())?;
     rendered.remove(tool).ok_or_else(|| "no content".to_owned())
 }
 

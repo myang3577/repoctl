@@ -107,7 +107,7 @@ The settings are strict and the same for all projects. A project can add a
 `repoctl.toml` in its root. Each entry needs a `reason`:
 
 - `[[skip]]` removes a path from one tool.
-- `[[allow]]` turns one rule off for listed paths, for oxlint.
+- `[[allow]]` turns one rule off for listed paths, for oxlint, or for one package, for deptry.
 - `[[rules]]` adds a stricter setting, such as an import boundary for a set of paths.
 - `[[words]]` adds a word that typos accepts.
 - `[[licenses]]` adds a license that cargo-deny accepts.

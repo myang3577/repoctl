@@ -15,7 +15,7 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 
 use crate::error::{Fatal, Result};
 use crate::exceptions::Exceptions;
-use crate::tools::{Scope, Tool};
+use crate::tools::{AllowSupport, Scope, Tool};
 
 /// A tool with the files that selected it.
 pub(crate) struct Selection<'a> {
@@ -28,10 +28,10 @@ pub(crate) struct Selection<'a> {
     /// The directories of a `Directory` tool, relative to the root. The root is the
     /// empty path. Empty for other tools.
     pub(crate) directories: Vec<PathBuf>,
-    /// The arguments that follow the check command in each directory, from the layout rules
-    /// of the tool. It has one entry for each of `directories`, and it is empty for other
-    /// tools.
-    pub(crate) arguments: Vec<&'static [&'static str]>,
+    /// The arguments that follow the check command in each directory: the ones of the layout
+    /// rules of the tool, then the ones of the `allow` entries of the directory. It has one
+    /// entry for each of `directories`, and it is empty for other tools.
+    pub(crate) arguments: Vec<Vec<String>>,
 }
 
 impl Selection<'_> {
@@ -62,7 +62,7 @@ impl<'a> Selection<'a> {
             files: Vec::new(),
             matched: Vec::new(),
             directories: directories.iter().map(PathBuf::from).collect(),
-            arguments: directories.iter().map(|_| &[] as &[&str]).collect(),
+            arguments: directories.iter().map(|_| Vec::new()).collect(),
         }
     }
 }
@@ -116,7 +116,12 @@ pub(crate) fn select<'a>(
             Scope::Whole => (selected, matched) = matching(all),
             Scope::Directory { markers } => {
                 let found = markers::directories(markers, all, root)?;
-                (directories, arguments) = with_layouts(tool, &found, &selected, all, root)?;
+                let owned = Owned {
+                    found: &found,
+                    selected: &selected,
+                    all,
+                };
+                (directories, arguments) = with_arguments(tool, &owned, root, exceptions)?;
                 selected.retain(|file| directories.contains(&owner(&found, file)));
             }
         }
@@ -133,27 +138,43 @@ pub(crate) fn select<'a>(
     Ok(selections)
 }
 
+/// The file lists that give the directories of a `Directory` tool.
+struct Owned<'a> {
+    /// The marker directories of the tool.
+    found: &'a [PathBuf],
+    /// The listed files of the tool.
+    selected: &'a [PathBuf],
+    /// The full file list.
+    all: &'a [PathBuf],
+}
+
 /// The marker directories that own a selected file and that a layout rule of the tool accepts,
-/// each with its arguments. A layout is a property of the module, so it uses all files.
-fn with_layouts(
+/// each with its arguments: the ones of the layout rule, then the ones of the `allow` entries
+/// of the directory. A layout is a property of the module, so it uses all files.
+fn with_arguments(
     tool: &Tool,
-    found: &[PathBuf],
-    selected: &[PathBuf],
-    all: &[PathBuf],
+    owned: &Owned<'_>,
     root: &Path,
-) -> Result<(Vec<PathBuf>, Vec<&'static [&'static str]>)> {
+    exceptions: &Exceptions,
+) -> Result<(Vec<PathBuf>, Vec<Vec<String>>)> {
     let mut directories = Vec::new();
     let mut arguments = Vec::new();
-    for directory in owners(found, selected) {
-        let owned: Vec<&Path> = all
+    for directory in owners(owned.found, owned.selected) {
+        let files: Vec<&Path> = owned
+            .all
             .iter()
-            .filter(|file| owner(found, file) == directory)
+            .filter(|file| owner(owned.found, file) == directory)
             .map(PathBuf::as_path)
             .collect();
-        if let Some(chosen) = layouts::choose(tool.layouts, &directory, &owned, root)? {
-            directories.push(directory);
-            arguments.push(chosen);
+        let Some(layout) = layouts::choose(tool.layouts, &directory, &files, root)? else {
+            continue;
+        };
+        let mut chosen: Vec<String> = layout.iter().map(|&argument| argument.to_owned()).collect();
+        if tool.allow == Some(AllowSupport::Deptry) {
+            chosen.extend(exceptions.package_arguments(tool.name, &directory));
         }
+        directories.push(directory);
+        arguments.push(chosen);
     }
     Ok((directories, arguments))
 }

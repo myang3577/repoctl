@@ -53,7 +53,8 @@ pub(crate) struct Tool {
     pub(crate) rule_keys: &'static [&'static str],
     /// The exception kind that adds entries to the generated config, if any.
     pub(crate) extension: Option<Extension>,
-    /// How an `allow` entry turns one rule off for some files, if the tool supports it.
+    /// How an `allow` entry turns one rule off for some files or for one package, if the tool
+    /// supports it.
     pub(crate) allow: Option<AllowSupport>,
     /// A check of a project file that repoctl cannot generate, if any.
     pub(crate) project_check: Option<ProjectCheck>,
@@ -137,6 +138,9 @@ pub(crate) enum Extension {
 pub(crate) enum AllowSupport {
     /// An entry in `overrides` of the oxlint config: `{"files": [...], "rules": {rule: "off"}}`.
     Oxlint,
+    /// An argument of the deptry run of one project: `--per-rule-ignores` with the rule and
+    /// the package of the entry. deptry has no config file outside `pyproject.toml`.
+    Deptry,
 }
 
 /// A check of a project file for the settings of repoctl.

@@ -69,9 +69,23 @@ reason = "Use subprocess.run"
 
 - `skip` removes a path from the file list of one tool. A `skip` that matches no file is
   an error.
-- `allow` turns one rule off for a path of one tool, as an override in the generated config.
-  Only oxlint supports it. The path follows `skip`. The rule must be on in the generated
-  config, and the same entry two times is an error.
+- `allow` turns one rule off for a path of one tool. oxlint and deptry support it. For
+  oxlint it is an override in the generated config. The path follows `skip`. The rule must be
+  on in the generated config, and the same entry two times is an error.
+- `allow` for deptry turns one rule off for one package of one project. `path` is the
+  `pyproject.toml` of the project, `rule` is a deptry rule (`DEP001` to `DEP005`), and
+  `package` is one package name. Use it for a package that deptry cannot see, such as a
+  dependency that another package imports at run time:
+
+  ```toml
+  [[allow]]
+  tool = "deptry"
+  rule = "DEP002"
+  path = "python/pyproject.toml"
+  package = "tensorboard"
+  reason = "torch.utils.tensorboard imports it at run time."
+  ```
+
 - `rules` adds a supported setting to the generated config of one tool. Most keys make
   checks stricter; explicit Knip declarations and known Git sources are exceptions.
   Each tool allows only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and
@@ -241,6 +255,22 @@ A tool with settings gets them from a file that repoctl generates, such as `ruff
 `repoctl fix` writes the file. `repoctl check` fails when the file is missing or
 different, and when another config file of the tool exists, such as a `ruff.toml` in a
 subdirectory. Commit the generated files.
+
+The generated `ruff.toml` is in the repository root, and ruff reads `requires-python` and
+the `src` layout only from a `pyproject.toml` next to its config file. Thus repoctl writes
+these values from each `pyproject.toml` of the repository:
+
+- `src` has the directory of each `pyproject.toml` and its `src` directory, so that ruff
+  sorts the imports of the project packages as first-party imports.
+- `target-version` is the lowest Python version of `requires-python`, as ruff finds it.
+  When the projects have different versions, the root project gives `target-version`, and
+  each other project gets its version in `per-file-target-version` for the files below its
+  directory. A project inside a project with a different version stops repoctl with exit
+  status 2, because ruff has no order for two globs that match one file.
+
+A `pyproject.toml` with no `requires-python`, or with no lower bound in it, gives no
+version. Run `repoctl fix` after a change of a `requires-python` or of the set of
+`pyproject.toml` files.
 
 ## Output and exit status
 

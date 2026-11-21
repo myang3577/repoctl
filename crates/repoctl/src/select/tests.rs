@@ -6,7 +6,7 @@ use crate::tools::{Config, ConfigPass, Markers, Scope, TOOLS, Tool};
 
 use super::select as select_with;
 use crate::error::Result;
-use crate::exceptions::{Exceptions, Skip};
+use crate::exceptions::{Allow, Exceptions, Skip};
 
 type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -345,5 +345,38 @@ fn with_staged_the_layout_comes_from_all_files_of_the_module() -> TestResult {
     let selections = select_with(&tools, &staged, &all, dir.path(), &none)?;
     assert_eq!(selections[0].arguments, [&["-test", "./..."][..]]);
     assert_eq!(selections[0].files, staged);
+    Ok(())
+}
+
+#[test]
+fn deptry_gets_the_packages_of_the_allow_entries_of_each_project() -> TestResult {
+    let allow = |path: &str, package: &str| Allow {
+        tool: "deptry".to_owned(),
+        rule: "DEP002".to_owned(),
+        path: path.to_owned(),
+        package: Some(package.to_owned()),
+    };
+    let exceptions = Exceptions {
+        allows: vec![allow("python/pyproject.toml", "tensorboard")],
+        ..Exceptions::default()
+    };
+    let all = paths(&[
+        "python/pyproject.toml",
+        "python/a.py",
+        "tools/pyproject.toml",
+        "tools/b.py",
+    ]);
+    let selections = select_with(TOOLS, &all, &all, Path::new("."), &exceptions)?;
+    let deptry = selections.iter().find(|found| found.tool.name == "deptry");
+    let (directories, arguments) = deptry
+        .map(|found| (found.directories.clone(), found.arguments.clone()))
+        .unwrap_or_default();
+    assert_eq!(directories, paths(&["python", "tools"]));
+    assert_eq!(
+        arguments,
+        [vec!["--per-rule-ignores", "DEP002=tensorboard"], Vec::new()]
+    );
+    let ty = selections.iter().find(|found| found.tool.name == "ty");
+    assert!(ty.is_some_and(|found| found.arguments.iter().all(Vec::is_empty)));
     Ok(())
 }

@@ -186,7 +186,8 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
                     .filter(|path| working.join(path).is_dir())
                     .map(PathBuf::from)
                     .collect();
-                jobs.push(job(shown, process(working, arguments, &extra)));
+                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+                jobs.push(job(shown, process(working, &arguments, &extra)));
             }
         }
     }

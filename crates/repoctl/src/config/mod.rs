@@ -29,6 +29,7 @@ use std::path::Path;
 
 use crate::error::{Fatal, Result};
 use crate::exceptions::Exceptions;
+use crate::python::Project;
 use crate::select::Selection;
 use crate::tools::Tool;
 
@@ -40,13 +41,15 @@ pub(crate) use render_json::parse as parse_json;
 pub(crate) type Rendered = HashMap<&'static str, String>;
 
 /// Builds the generated content of each tool that has a config: the embedded content
-/// the library profiles of `dependencies`, and the `rules` entries of the exception file, with
-/// LF line endings. Tools that share a config path get the same content, with the rules of all
-/// of them. The generated oxlint config depends on the dependency set of the project.
+/// the library profiles of `dependencies`, the ruff settings of the `python` projects, and
+/// the `rules` entries of the exception file, with LF line endings. Tools that share a config
+/// path get the same content, with the rules of all of them. The generated oxlint config
+/// depends on the dependency set of the project.
 pub(crate) fn render_all(
     tools: &[Tool],
     exceptions: &Exceptions,
     dependencies: &BTreeSet<String>,
+    python: &[Project],
 ) -> Result<Rendered> {
     let mut rendered = Rendered::new();
     for tool in tools {
@@ -64,6 +67,7 @@ pub(crate) fn render_all(
                 &sharing,
                 exceptions,
                 dependencies,
+                python,
             )?),
         );
     }

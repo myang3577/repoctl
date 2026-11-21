@@ -84,15 +84,25 @@ fn skip(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Skip> 
 }
 
 fn allow(label: &str, entry: &Entry, problems: &mut Vec<String>) -> Option<Allow> {
-    unknown_keys(label, entry, &["tool", "rule", "path", "reason"], problems);
+    let keys = ["tool", "rule", "path", "package", "reason"];
+    unknown_keys(label, entry, &keys, problems);
     let tool = string(label, entry, "tool", problems);
     let rule = string(label, entry, "rule", problems);
     let path = string(label, entry, "path", problems);
+    // The key is optional. With the key, a wrong value is a problem.
+    let package = entry.contains_key("package").then(|| {
+        string(label, entry, "package", problems)
+            .and_then(|text| non_empty(label, "package", text, problems))
+    });
     reason(label, entry, problems);
     Some(Allow {
         tool: tool?,
         rule: non_empty(label, "rule", rule?, problems)?,
         path: non_empty(label, "path", path?, problems)?,
+        package: match package {
+            Some(found) => Some(found?),
+            None => None,
+        },
     })
 }
 

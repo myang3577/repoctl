@@ -21,8 +21,9 @@ flowchart TD
 3. Do not edit generated config files. `repoctl fix` overwrites them. Put project
    exceptions in `repoctl.toml`, each with a reason. For one rule in one file, use
    `[[allow]]` (`tool`, `rule`, `path`, `reason`; today for oxlint). It is the narrow
-   alternative to `[[skip]]`, which drops the whole file from a tool. Suppression comments
-   stay forbidden.
+   alternative to `[[skip]]`, which drops the whole file from a tool. For a package that
+   deptry reports and that the project needs, use `[[allow]]` with `package`. Suppression
+   comments stay forbidden.
 4. Do not run generators that change binary assets.
 5. Do not decide these items yourself. Record each one with `file:line` and the reason,
    continue with the other work, and give all open items to the owner before PR 4:

@@ -6,25 +6,36 @@ use toml::{Table, Value};
 use super::merge::merge;
 use crate::error::{Fatal, Result};
 use crate::exceptions::{Allow, Exceptions, FILE, Rule};
+use crate::python::{self, Project, Settings};
 use crate::tools::{Config, Extension, Tool};
 
+const PYTHON_COMMENT: &str = "# From each pyproject.toml: its directory, its `src` directory, \
+                              and the lowest Python of\n# `requires-python`. ruff reads them \
+                              only from a pyproject.toml next to this file.\n";
+
 /// Returns the content of the generated file of `tool`: the embedded content, the
-/// entries of the extension kind of the tool, and the merged rules. The comments of the
-/// embedded content stay. New top-level keys go before the first table. Keys of existing
-/// tables go below their header; new tables go at the end. `sharing` names the tools whose
-/// rules use this file.
+/// entries of the extension kind of the tool, the merged rules, and for ruff the settings of
+/// the `python` projects. The comments of the embedded content stay. New top-level keys go
+/// before the first table. Keys of existing tables go below their header; new tables go at
+/// the end. `sharing` names the tools whose rules use this file.
 pub(super) fn render(
     tool: &Tool,
     config: &Config,
     sharing: &[&str],
     exceptions: &Exceptions,
     dependencies: &BTreeSet<String>,
+    python: &[Project],
 ) -> Result<String> {
     let rules: Vec<&Rule> = exceptions.rules_of(sharing).collect();
     let allows: Vec<&Allow> = exceptions.allows_of(sharing).collect();
     if tool.name == "knip" {
         return super::knip::render(&rules);
     }
+    let project = if matches!(tool.name, "ruff" | "ruff-format") {
+        python::settings(python)?
+    } else {
+        Settings::default()
+    };
     let extended = match tool.extension {
         Some(Extension::Words) => !exceptions.words.is_empty(),
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),
@@ -35,7 +46,7 @@ pub(super) fn render(
     } else {
         Cow::Borrowed(config.content)
     };
-    if rules.is_empty() && allows.is_empty() && !extended {
+    if rules.is_empty() && allows.is_empty() && !extended && project.is_empty() {
         return Ok(content.into_owned());
     }
     let name = tool.name;
@@ -54,6 +65,7 @@ pub(super) fn render(
         None => {}
     }
     add_rules(&mut text, &mut expected, &rules, name)?;
+    add_python(&mut text, &mut expected, &project);
     // The text must be valid TOML and hold the embedded content and the new keys only.
     match text.parse::<Table>() {
         Ok(parsed) if parsed == expected => Ok(text),
@@ -174,6 +186,39 @@ fn add_rules(text: &mut String, expected: &mut Table, rules: &[&Rule], tool: &st
         add_table(text, parent, &lines);
     }
     Ok(())
+}
+
+/// The ruff settings of the Python projects. The keys go below the last top-level key, and
+/// the versions of single projects go in a new table at the end.
+fn add_python(text: &mut String, expected: &mut Table, settings: &Settings) {
+    if settings.is_empty() {
+        return;
+    }
+    let mut keys = Table::new();
+    if !settings.src.is_empty() {
+        let src = settings.src.iter().cloned().map(Value::String).collect();
+        keys.insert("src".to_owned(), Value::Array(src));
+    }
+    if let Some(target) = &settings.target {
+        keys.insert("target-version".to_owned(), Value::String(target.clone()));
+    }
+    let mut lines = PYTHON_COMMENT.to_owned();
+    for (key, value) in &keys {
+        lines.extend([key, " = ", &value.to_string(), "\n"]);
+    }
+    let head = text[..first_table(text)].trim_end_matches('\n').len();
+    let at = if head == 0 { 0 } else { head + 1 };
+    text.insert_str(at, &lines);
+    expected.extend(keys);
+    if settings.per_file.is_empty() {
+        return;
+    }
+    let mut versions = Table::new();
+    for (glob, version) in &settings.per_file {
+        versions.insert(glob.clone(), Value::String(version.clone()));
+    }
+    text.extend(["\n[per-file-target-version]\n", &versions.to_string()]);
+    expected.insert("per-file-target-version".to_owned(), Value::Table(versions));
 }
 
 fn add_table(text: &mut String, parent: &str, lines: &str) {

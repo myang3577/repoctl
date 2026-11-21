@@ -1,4 +1,6 @@
-use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Setup, Source, Tool};
+use crate::tools::{
+    AllowSupport, CONFIG, Config, ConfigPass, Markers, Package, Scope, Setup, Source, Tool,
+};
 
 const GLOBS: &[&str] = &["**/*.py", "**/*.pyi"];
 
@@ -147,7 +149,7 @@ pub(super) const VULTURE: Tool = Tool {
 /// to it for this run only.
 pub(super) const DEPTRY: Tool = Tool {
     name: "deptry",
-    allow: None,
+    allow: Some(AllowSupport::Deptry),
     source: Source::Project {
         toolchain: "uv",
         install_hint: UV_PIN,

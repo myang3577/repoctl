@@ -4,6 +4,8 @@ mod parse;
 mod validate;
 
 #[cfg(test)]
+mod package_tests;
+#[cfg(test)]
 mod tests;
 
 use std::fs;
@@ -44,8 +46,11 @@ fn covers(path: &str, file: &Path) -> bool {
 pub(crate) struct Allow {
     pub(crate) tool: String,
     pub(crate) rule: String,
-    /// Relative to the root. A trailing `/` means a directory.
+    /// Relative to the root. A trailing `/` means a directory. For a tool with `package`,
+    /// the `pyproject.toml` of the project.
     pub(crate) path: String,
+    /// The one package that the rule ignores, for a tool whose rules name packages.
+    pub(crate) package: Option<String>,
 }
 
 impl Allow {
@@ -107,6 +112,31 @@ impl Exceptions {
         self.allows
             .iter()
             .filter(move |allow| tools.contains(&allow.tool.as_str()))
+    }
+
+    /// The deptry arguments for the project in `directory`: the packages of the `allow`
+    /// entries of its `pyproject.toml`, as one mapping such as `DEP002=a|b,DEP001=c`. Empty
+    /// with no entry.
+    pub(crate) fn package_arguments(&self, tool: &str, directory: &Path) -> Vec<String> {
+        let manifest = directory.join("pyproject.toml");
+        let mut rules: Vec<(&str, Vec<&str>)> = Vec::new();
+        for allow in self.allows.iter().filter(|allow| allow.tool == tool) {
+            let (Some(package), true) = (&allow.package, Path::new(&allow.path) == manifest) else {
+                continue;
+            };
+            match rules.iter_mut().find(|(rule, _)| *rule == allow.rule) {
+                Some((_, packages)) => packages.push(package),
+                None => rules.push((&allow.rule, vec![package])),
+            }
+        }
+        if rules.is_empty() {
+            return Vec::new();
+        }
+        let mapping: Vec<String> = rules
+            .iter()
+            .map(|(rule, packages)| format!("{rule}={}", packages.join("|")))
+            .collect();
+        vec!["--per-rule-ignores".to_owned(), mapping.join(",")]
     }
 }
 

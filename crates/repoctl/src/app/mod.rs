@@ -14,7 +14,7 @@ use crate::exceptions::{self, Exceptions};
 use crate::report::{Output, Reporter, Status};
 use crate::select::{Selection, select};
 use crate::tools::{Coverage, ProjectCheck, Scope, Source, TOOLS, Tool, detected};
-use crate::{config, files, hook, lints, run, tsconfig};
+use crate::{config, files, hook, lints, python, run, tsconfig};
 
 /// Runs the command in `args` and returns the exit status. Output goes to `out`.
 pub(crate) fn run(args: &[String], out: &mut impl Output) -> Result<ExitCode> {
@@ -73,8 +73,8 @@ fn list_all(tools: &[Tool], out: &mut impl Write) -> Result<()> {
 struct Inputs {
     files: Vec<PathBuf>,
     exceptions: Exceptions,
-    /// The generated content of each tool. It depends on the exceptions and on the
-    /// dependencies of the project, for the library profiles.
+    /// The generated content of each tool. It depends on the exceptions, on the
+    /// dependencies of the project, for the library profiles, and on its Python projects.
     rendered: Rendered,
 }
 
@@ -84,7 +84,8 @@ impl Inputs {
         let exceptions = exceptions::load(root)?;
         exceptions::validate(&exceptions, tools, &files)?;
         let dependencies = config::dependencies(root, &files);
-        let rendered = config::render_all(tools, &exceptions, &dependencies)?;
+        let python = python::projects(root, &files);
+        let rendered = config::render_all(tools, &exceptions, &dependencies, &python)?;
         Ok(Self {
             files,
             exceptions,
