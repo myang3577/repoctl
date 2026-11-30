@@ -1,5 +1,5 @@
 use super::markdown::NODE;
-use crate::tools::{CONFIG, Config, ConfigPass, Scope, Source, Tool};
+use crate::tools::{CONFIG, Config, ConfigPass, LOCK_FILES, Scope, Source, Tool};
 
 pub(super) const BIOME: Tool = Tool {
     name: "biome",
@@ -9,13 +9,14 @@ pub(super) const BIOME: Tool = Tool {
         version: "2.5.15",
         runtime: &[NODE],
     },
-    globs: &["**/*.css"],
+    globs: &["**/*.css", "**/*.json", "**/*.jsonc"],
+    excludes: LOCK_FILES,
     scope: Scope::Files,
     prefix: "",
     check: &["biome", "check", "--error-on-warnings", CONFIG],
     fix: Some(&["biome", "check", "--write", "--error-on-warnings", CONFIG]),
     config: Some(Config {
-        content: include_str!("../configs/biome.json"),
+        content: include_str!("../configs/biome.repoctl.json"),
         path: "biome.json",
         pass: ConfigPass::Flag("--config-path"),
     }),

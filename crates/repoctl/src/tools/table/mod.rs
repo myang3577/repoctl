@@ -3,10 +3,13 @@
 mod css;
 mod general;
 mod go;
+mod html;
 mod markdown;
 mod python;
 mod rust;
+mod toml;
 mod typescript;
+mod yaml;
 
 use super::Tool;
 
@@ -29,6 +32,11 @@ pub(crate) const TOOLS: &[Tool] = &[
     go::GO_MOD_TIDY,
     typescript::KNIP,
     markdown::MARKDOWNLINT,
+    yaml::YAMLLINT,
+    yaml::ACTIONLINT,
+    yaml::ZIZMOR,
+    toml::TOMBI,
+    html::HTML_VALIDATE,
     python::RUFF,
     python::TY,
     python::VULTURE,

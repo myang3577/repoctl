@@ -89,6 +89,45 @@ fn a_generated_file_is_not_given_to_a_selected_tool() {
 }
 
 #[test]
+fn the_generated_file_of_a_directory_tool_is_not_matched_in_any_directory() {
+    const IN_DIRECTORY: Tool = Tool {
+        name: "in-directory",
+        scope: Scope::Directory {
+            markers: Markers::FileName("marker"),
+        },
+        config: Some(Config {
+            content: "",
+            path: "tool.toml",
+            pass: ConfigPass::Flag("--config"),
+        }),
+        ..BASE
+    };
+    let tools = [IN_DIRECTORY, TOML];
+    let selections = select(&tools, &paths(&["app/tool.toml", "app/x.toml"])).unwrap_or_default();
+    assert_eq!(selections.len(), 1);
+    assert_eq!(selections[0].files, paths(&["app/x.toml"]));
+}
+
+#[test]
+fn an_excluded_file_does_not_select_its_tool_and_is_not_given_to_it() {
+    const YAML: Tool = Tool {
+        name: "yaml",
+        source: MANAGED_SOURCE,
+        globs: &["**/*.yaml"],
+        excludes: &["**/pnpm-lock.yaml"],
+        ..BASE
+    };
+    let tools = [YAML];
+    assert!(
+        select(&tools, &paths(&["pnpm-lock.yaml"]))
+            .unwrap_or_default()
+            .is_empty()
+    );
+    let selections = select(&tools, &paths(&["a/pnpm-lock.yaml", "a.yaml"])).unwrap_or_default();
+    assert_eq!(selections[0].files, paths(&["a.yaml"]));
+}
+
+#[test]
 fn an_invalid_glob_is_an_error() {
     let tool = Tool {
         globs: &["[a"],

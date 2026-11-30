@@ -49,6 +49,23 @@ date, 2 if repoctl cannot run.
 | Dependency audit    | cargo-deny    | osv-scanner               | osv-scanner | osv-scanner             | -                 | -     |
 | Structure           | structlint    | structlint                | structlint  | structlint              | -                 | -     |
 
+| Check               | JSON        | YAML        | GitHub Actions     | TOML  | HTML          |
+| ------------------- | ----------- | ----------- | ------------------ | ----- | ------------- |
+| Format              | oxfmt       | oxfmt       | oxfmt              | oxfmt | oxfmt         |
+| Lint                | biome       | yamllint    | actionlint, zizmor | tombi | html-validate |
+| Type check          | not covered | not covered | actionlint         | tombi | -             |
+| Dead code           | -           | -           | -                  | -     | -             |
+| Unused dependencies | -           | -           | -                  | -     | -             |
+| Dependency audit    | -           | -           | not covered        | -     | -             |
+| Structure           | -           | -           | -                  | -     | -             |
+
+GitHub Actions are the workflow files in `.github/workflows/`, which are also YAML. tombi
+checks each TOML file against its schema, such as the schema of `Cargo.toml`. "Not covered"
+means that the check applies but has no tool yet: no widely used tool finds the schema of a
+JSON or YAML file with pinned schema versions, and zizmor runs offline, so it does not look
+up known vulnerable actions. The lock files `package-lock.json`, `npm-shrinkwrap.json`, and
+`pnpm-lock.yaml` are not formatted or linted. osv-scanner reads them.
+
 For Rust, cargo-deny also checks licenses, banned crates, and crate sources. The oxlint
 config includes the `react`, `jsx-a11y`, and `react-perf` plugins.
 

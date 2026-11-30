@@ -16,6 +16,7 @@ pub(super) const RUSTFMT: Tool = Tool {
         pinned: &[],
     },
     globs: &["**/*.rs"],
+    excludes: &[],
     scope: Scope::Files,
     prefix: "",
     check: &["rustfmt", "--check", "--color", "never", CONFIG],
@@ -45,6 +46,7 @@ pub(super) const CLIPPY: Tool = Tool {
         pinned: &[],
     },
     globs: &["**/*.rs", "**/Cargo.toml", "**/Cargo.lock"],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::CargoRoot,
     },
@@ -95,6 +97,7 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
         runtime: &[],
     },
     globs: &["**/Cargo.toml"],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::CargoRoot,
     },
@@ -124,6 +127,7 @@ pub(super) const CARGO_DENY: Tool = Tool {
         runtime: &[],
     },
     globs: &["**/Cargo.toml", "**/Cargo.lock"],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::CargoRoot,
     },

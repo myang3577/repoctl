@@ -195,12 +195,17 @@ Run `repoctl fix` and commit `knip.jsonc` after adding or removing repository fi
 | cargo-machete     | mise, pinned version                         | Each Cargo root                                                                            |
 | cargo-deny        | mise, pinned version                         | Each Cargo root. Advisories, yanked crates, licenses, bans, and sources. Needs the network |
 | osv-scanner       | mise, pinned version                         | Lock files except `Cargo.lock`, and `go.mod`, one run. Needs the network                   |
-| oxfmt             | mise, pinned version                         | Markdown, TypeScript, and JavaScript                                                       |
+| oxfmt             | mise, pinned version                         | Markdown, TypeScript, JavaScript, JSON, YAML, TOML, and HTML. Not lock files               |
 | oxlint            | mise, pinned version, with Node and tsgolint | TypeScript and JavaScript. Type-aware rules                                                |
 | tsc               | The Node pin of the project                  | Each directory with a `tsconfig.json`                                                      |
 | knip              | The Node pin of the project                  | Each Node package root                                                                     |
 | markdownlint-cli2 | mise, pinned version, with Node              | Markdown                                                                                   |
-| biome             | mise, pinned version, with Node              | CSS. Format and lint. Tailwind directives parse                                            |
+| yamllint          | mise, pinned version, with uv                | YAML. The rules for the layout are off, because oxfmt owns it                              |
+| actionlint        | mise, pinned version, with ShellCheck        | GitHub Actions workflows. ShellCheck checks the `run` scripts                              |
+| zizmor            | mise, pinned version                         | GitHub Actions workflows, `action.yml`, and `dependabot.yml`. Offline, pedantic persona    |
+| tombi             | mise, pinned version                         | TOML. Schema checks. Downloads SchemaStore schemas, cached for 24 hours                    |
+| html-validate     | mise, pinned version, with Node              | HTML. The `recommended` and `prettier` presets                                             |
+| biome             | mise, pinned version, with Node              | CSS: format and lint. Tailwind directives parse. JSON: lint only                           |
 | structlint        | Built in                                     | Rust, Go, Python, JavaScript, and TypeScript source                                        |
 | ruff format, ruff | mise, pinned version                         | Python. Both use one `ruff.toml`                                                           |
 | ty                | mise, pinned version                         | Each directory with a `pyproject.toml`                                                     |
@@ -224,9 +229,23 @@ ty needs `.venv` and deptry needs `uv.lock` in their directory. Without them, re
 with exit status 2 and prints the step. deptry runs as `uv run --locked --with deptry==<version>`,
 so it syncs `.venv` and can build the project. ty is a 0.0.x release.
 
-biome checks `.css` files only. The generated `biome.json` turns off the other languages
-of Biome, because oxfmt and oxlint own them. It parses Tailwind directives, such as `@theme`
-and `@apply`. `repoctl fix` applies safe Biome fixes only.
+biome checks `.css`, `.json`, and `.jsonc` files. For JSON it only lints, because oxfmt
+formats JSON. The generated `biome.json` turns off the other languages of Biome, because oxfmt
+and oxlint own them. It parses Tailwind directives, such as `@theme` and `@apply`.
+`repoctl fix` applies safe Biome fixes only. A comment in a `.json` file is an error, except
+in the files that Biome knows as JSONC, such as `tsconfig.json` and `.vscode/settings.json`.
+
+oxfmt does not add a trailing comma in a `.jsonc` file, because some JSONC readers reject it.
+
+zizmor runs with `--offline`, `--no-ignores`, and the generated `zizmor.yml`, so the result is
+the same on each machine and a `# zizmor: ignore` comment has no effect. Its audits that need
+the GitHub API, such as the audit of known vulnerable actions, do not run. The generated config
+turns off the `self-repository` audit: it asks for `uses: $/...`, which actionlint rejects.
+actionlint does not run pyflakes, so the result does not depend on the tools on `PATH`.
+
+tombi checks a TOML file against its schema. The schemas of `Cargo.toml` and `pyproject.toml`
+are built in. For other files, such as `mise.toml`, tombi downloads the SchemaStore catalog
+and caches it for 24 hours, so the first check needs the network.
 
 deadcode reports dead code with exit status 0, so repoctl fails the run when deadcode prints
 anything. repoctl chooses the command for each module: `deadcode ./...` when a non-test `.go`

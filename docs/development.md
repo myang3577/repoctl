@@ -180,9 +180,10 @@ by hand. To find each latest release, run
 
 ## Release
 
-After `ci` passes for a push to `main`, `.github/workflows/release.yml` builds and publishes
-the next patch release. A failed CI run does not release. Release jobs run one at a time,
-with up to 100 pending runs, so two pushes do not get the same version.
+For a push to `main`, `.github/workflows/release.yml` calls the `ci` workflow, then builds and
+publishes the next patch release. A failed CI run does not release. Release runs go one at a
+time, so two pushes do not get the same version. GitHub keeps one pending run: a newer push
+replaces a pending run, and its release contains the changes of both pushes.
 
 Each release contains macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
 (x86-64) binaries, with SHA-256 checksums. Archives are `tar.gz` on Unix and `zip` on

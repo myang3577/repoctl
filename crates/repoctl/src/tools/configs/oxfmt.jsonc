@@ -1,4 +1,6 @@
 // repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
 {
-  "printWidth": 100
+  "printWidth": 100,
+  // Some JSONC readers reject a trailing comma, and JSON has none.
+  "overrides": [{ "files": ["*.jsonc"], "options": { "trailingComma": "none" } }]
 }

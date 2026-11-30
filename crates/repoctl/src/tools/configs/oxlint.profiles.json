@@ -38,9 +38,7 @@
             {
               "from": "package",
               "package": "constructs",
-              "name": [
-                "Construct"
-              ]
+              "name": ["Construct"]
             }
           ]
         }
@@ -148,9 +146,7 @@
       "eslint/id-length": [
         "error",
         {
-          "exceptions": [
-            "m"
-          ]
+          "exceptions": ["m"]
         }
       ]
     }
@@ -162,9 +158,7 @@
       "eslint/id-length": [
         "error",
         {
-          "exceptions": [
-            "m"
-          ]
+          "exceptions": ["m"]
         }
       ],
       "typescript/prefer-readonly-parameter-types": [
@@ -174,16 +168,12 @@
             {
               "from": "package",
               "package": "motion-dom",
-              "name": [
-                "PanInfo"
-              ]
+              "name": ["PanInfo"]
             },
             {
               "from": "package",
               "package": "react",
-              "name": [
-                "PointerEvent"
-              ]
+              "name": ["PointerEvent"]
             }
           ]
         }
@@ -201,9 +191,7 @@
             {
               "from": "package",
               "package": "three",
-              "name": [
-                "AnimationAction"
-              ]
+              "name": ["AnimationAction"]
             }
           ]
         }
@@ -217,11 +205,7 @@
       "react/no-unknown-property": [
         "error",
         {
-          "ignore": [
-            "intensity",
-            "position",
-            "object"
-          ]
+          "ignore": ["intensity", "position", "object"]
         }
       ]
     }
@@ -237,10 +221,7 @@
             {
               "from": "package",
               "package": "next",
-              "name": [
-                "NextRequest",
-                "NextResponse"
-              ]
+              "name": ["NextRequest", "NextResponse"]
             }
           ]
         }
@@ -256,9 +237,7 @@
         }
       },
       {
-        "files": [
-          "**/app/**/{page,layout}.{ts,tsx,js,jsx}"
-        ],
+        "files": ["**/app/**/{page,layout}.{ts,tsx,js,jsx}"],
         "rules": {
           "react/only-export-components": [
             "error",
@@ -300,9 +279,7 @@
       "import/no-unassigned-import": [
         "error",
         {
-          "allow": [
-            "server-only"
-          ]
+          "allow": ["server-only"]
         }
       ]
     }
@@ -314,9 +291,7 @@
       "import/no-unassigned-import": [
         "error",
         {
-          "allow": [
-            "client-only"
-          ]
+          "allow": ["client-only"]
         }
       ]
     }
@@ -370,9 +345,7 @@
             {
               "from": "package",
               "package": "wxt",
-              "name": [
-                "ContentScriptContext"
-              ]
+              "name": ["ContentScriptContext"]
             }
           ]
         }
@@ -380,10 +353,7 @@
     },
     "overrides": [
       {
-        "files": [
-          "{,src/}entrypoints/*.{ts,js}",
-          "{,src/}entrypoints/*/index.{ts,js}"
-        ],
+        "files": ["{,src/}entrypoints/*.{ts,js}", "{,src/}entrypoints/*/index.{ts,js}"],
         "rules": {
           "import/no-default-export": "off"
         }

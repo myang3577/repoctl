@@ -4,6 +4,7 @@
 mod all_files;
 mod basic;
 mod common;
+mod data_files;
 mod hook;
 mod knip;
 mod languages;
