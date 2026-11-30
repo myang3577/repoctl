@@ -358,5 +358,36 @@
         }
       }
     ]
+  },
+  {
+    "package": "wxt",
+    "reason": "WXT requires `export default defineBackground(...)`, `defineContentScript(...)`, or `defineUnlistedScript(...)` in each entrypoint file.",
+    "rules": {
+      "typescript/prefer-readonly-parameter-types": [
+        "error",
+        {
+          "allow": [
+            {
+              "from": "package",
+              "package": "wxt",
+              "name": [
+                "ContentScriptContext"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "overrides": [
+      {
+        "files": [
+          "{,src/}entrypoints/*.{ts,js}",
+          "{,src/}entrypoints/*/index.{ts,js}"
+        ],
+        "rules": {
+          "import/no-default-export": "off"
+        }
+      }
+    ]
   }
 ]

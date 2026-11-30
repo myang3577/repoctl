@@ -13,10 +13,10 @@ const MANIFEST: &str = r#"{
   "name": "packages", "version": "1.0.0", "private": true, "type": "module",
   "dependencies": {
     "next": "16.4.2", "react": "19.3.1", "react-dom": "19.3.1", "drizzle-orm": "0.45.4",
-    "motion": "14.4.0", "server-only": "0.0.1", "client-only": "0.0.1"
+    "motion": "14.4.0", "server-only": "0.0.1", "client-only": "0.0.1", "wxt": "0.21.4"
   },
   "devDependencies": {
-    "typescript": "7.0.2", "knip": "6.45.1", "@types/react": "19.3.0", "@types/node": "24.19.2"
+    "typescript": "7.0.2", "knip": "6.45.1", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", "@types/node": "24.19.2"
   }
 }
 "#;
@@ -27,6 +27,7 @@ const VERSIONS: &[(&str, &str)] = &[
     ("motion", "14.4.0"),
     ("server-only", "0.0.1"),
     ("client-only", "0.0.1"),
+    ("wxt", "0.21.4"),
 ];
 const TSCONFIG: &str = r#"{
   "compilerOptions": {
@@ -265,6 +266,83 @@ fn motion_allows_its_drag_info_type_as_a_parameter() -> TestResult {
     probe(
         &[("src/pan.ts", source)],
         &["motion"],
+        &[],
+        "Parameter should be a readonly type",
+    )
+}
+
+const BACKGROUND: &str = "import { defineBackground } from \"wxt/utils/define-background\";\n\nexport \
+                          default defineBackground(() => {\n  globalThis.console.info(\"ready\");\n});\n";
+
+#[test]
+fn wxt_allows_default_exports_in_entrypoint_files() -> TestResult {
+    probe(
+        &[
+            ("src/entrypoints/background.ts", BACKGROUND),
+            ("src/entrypoints/overlay/index.ts", BACKGROUND),
+            ("entrypoints/unlisted.js", BACKGROUND),
+        ],
+        &["wxt"],
+        &[],
+        "Prefer named exports",
+    )
+}
+
+#[test]
+fn wxt_keeps_the_default_export_rule_for_other_files() -> TestResult {
+    let files = [
+        ("src/lib/background.ts", BACKGROUND),
+        ("src/entrypoints/lib/helper.ts", BACKGROUND),
+        ("src/entrypoints/popup.tsx", BACKGROUND),
+        ("src/entrypoints/background.ts", BACKGROUND),
+    ];
+    let out = run(&files, &["wxt"])?;
+    assert!(
+        out.contains("src/lib/background.ts:3:8: Prefer named exports"),
+        "{out}"
+    );
+    assert!(
+        out.contains("src/entrypoints/lib/helper.ts:3:8: Prefer named exports"),
+        "{out}"
+    );
+    assert!(
+        out.contains("src/entrypoints/popup.tsx:3:8: Prefer named exports"),
+        "{out}"
+    );
+    assert!(!out.contains("src/entrypoints/background.ts:"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn wxt_allows_a_content_script_entrypoint_that_renders_react_from_another_file() -> TestResult {
+    let overlay = "import { createRoot } from \"react-dom/client\";\n\nexport function mount(host: \
+                   HTMLElement): void {\n  createRoot(host).render(<p>Hello</p>);\n}\n";
+    let content = "import { defineContentScript } from \"wxt/utils/define-content-script\";\n\nimport { \
+                   mount } from \"../lib/overlay\";\n\nexport default defineContentScript({\n  \
+                   matches: [\"https://example.com/*\"],\n  main() {\n    const host = \
+                   document.createElement(\"div\");\n    document.body.append(host);\n    \
+                   mount(host);\n  },\n});\n";
+    probe(
+        &[
+            ("src/entrypoints/content.ts", content),
+            ("src/lib/overlay.tsx", overlay),
+        ],
+        &["wxt", "react"],
+        &["react"],
+        "Prefer named exports",
+    )
+}
+
+#[test]
+fn wxt_allows_the_content_script_context_as_a_parameter() -> TestResult {
+    let source = "import type { ContentScriptContext } from \"wxt/utils/content-script-context\";\nimport { \
+                  createShadowRootUi } from \"wxt/utils/content-script-ui/shadow-root\";\n\nasync \
+                  function mount(ctx: ContentScriptContext): Promise<void> {\n  await \
+                  createShadowRootUi(ctx, {\n    name: \"overlay\",\n    position: \"inline\",\n    \
+                  onMount: () => \"mounted\",\n  });\n}\n\nexport { mount };\n";
+    probe(
+        &[("src/ui.ts", source)],
+        &["wxt"],
         &[],
         "Parameter should be a readonly type",
     )
