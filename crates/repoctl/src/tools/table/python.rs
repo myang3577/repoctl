@@ -1,15 +1,9 @@
+use super::shared::UV;
 use crate::tools::{
     AllowSupport, CONFIG, Config, ConfigPass, Markers, Package, Scope, Setup, Source, Tool,
 };
 
 const GLOBS: &[&str] = &["**/*.py", "**/*.pyi"];
-
-/// The latest uv on the day of the work. The `pipx:` backend of mise needs uv to install a
-/// tool.
-pub(super) const UV: Package = Package {
-    name: "uv",
-    version: "0.13.7",
-};
 
 /// The version of deptry. A macro holds it in one place, because `concat!` takes a
 /// literal and both the command and the package list need it.

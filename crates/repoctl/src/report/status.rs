@@ -45,14 +45,24 @@ impl<'a, W: Output> Status<'a, W> {
     }
 
     /// Clears the status line.
-    pub(crate) fn finish(self) -> io::Result<()> {
-        if let Some(error) = self.error {
+    pub(crate) fn finish(mut self) -> io::Result<()> {
+        self.live = false;
+        if let Some(error) = self.error.take() {
             return Err(error);
         }
-        if self.live {
+        if self.out.is_terminal() {
             self.out.write_all(CLEAR_LINE.as_bytes())?;
             self.out.flush()?;
         }
         Ok(())
+    }
+}
+
+impl<W: Output> Drop for Status<'_, W> {
+    fn drop(&mut self) {
+        if self.live && self.error.is_none() {
+            let _ = self.out.write_all(CLEAR_LINE.as_bytes());
+            let _ = self.out.flush();
+        }
     }
 }

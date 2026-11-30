@@ -89,20 +89,22 @@ fn counts(view: &View<'_>) -> String {
     let passed = count(|state| matches!(state, State::Passed(_)));
     let failed =
         count(|state| matches!(state, State::Failed(_))) + usize::from(view.repoctl_failed);
-    if let Some(time) = view.finished_in {
-        return format!(
+    let line = if let Some(time) = view.finished_in {
+        format!(
             "  {passed} passed, {failed} failed in {:.1}s",
             time.as_secs_f64()
-        );
-    }
-    let mut parts = vec![format!("{passed} passed"), format!("{failed} failed")];
-    for (number, word) in [
-        (count(|state| matches!(state, State::Running(_))), "running"),
-        (count(|state| matches!(state, State::Waiting)), "waiting"),
-    ] {
-        if number > 0 {
-            parts.push(format!("{number} {word}"));
+        )
+    } else {
+        let mut parts = vec![format!("{passed} passed"), format!("{failed} failed")];
+        for (number, word) in [
+            (count(|state| matches!(state, State::Running(_))), "running"),
+            (count(|state| matches!(state, State::Waiting)), "waiting"),
+        ] {
+            if number > 0 {
+                parts.push(format!("{number} {word}"));
+            }
         }
-    }
-    format!("  {}", parts.join(", "))
+        format!("  {}", parts.join(", "))
+    };
+    line.chars().take(view.width).collect()
 }

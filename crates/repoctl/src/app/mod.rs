@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::{BTreeSet, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -11,6 +12,7 @@ use crate::cli::{self, Command};
 use crate::config::Rendered;
 use crate::error::Result;
 use crate::exceptions::{self, Exceptions};
+use crate::files::Commits;
 use crate::report::{Output, Reporter, Status};
 use crate::select::{Selection, select};
 use crate::tools::{Coverage, ProjectCheck, Scope, Source, TOOLS, Tool, detected};
@@ -73,9 +75,6 @@ fn list_all(tools: &[Tool], out: &mut impl Write) -> Result<()> {
 struct Inputs {
     files: Vec<PathBuf>,
     exceptions: Exceptions,
-    /// The generated content of each tool. It depends on the exceptions, on the
-    /// dependencies of the project, for the library profiles, and on its Python projects.
-    rendered: Rendered,
 }
 
 impl Inputs {
@@ -83,15 +82,47 @@ impl Inputs {
         let files = files::discover(root)?;
         let exceptions = exceptions::load(root)?;
         exceptions::validate(&exceptions, tools, &files)?;
-        let dependencies = config::dependencies(root, &files);
-        let python = python::projects(root, &files);
-        let rendered = config::render_all(tools, &exceptions, &dependencies, &python)?;
-        Ok(Self {
-            files,
-            exceptions,
-            rendered,
-        })
+        Ok(Self { files, exceptions })
     }
+}
+
+/// Renders the configs needed for `selections` and any tool referenced by `exceptions`.
+fn render_configs(
+    tools: &[Tool],
+    selections: &[Selection<'_>],
+    root: &Path,
+    files: &[PathBuf],
+    exceptions: &Exceptions,
+) -> Result<Rendered> {
+    let mut needed: HashSet<&'static str> = selections
+        .iter()
+        .map(|selection| selection.tool.name)
+        .collect();
+    for tool in tools {
+        let referenced = exceptions.rules.iter().any(|rule| rule.tool == tool.name)
+            || exceptions
+                .allows
+                .iter()
+                .any(|allow| allow.tool == tool.name)
+            || (tool.extension == Some(crate::tools::Extension::Words)
+                && !exceptions.words.is_empty())
+            || (tool.extension == Some(crate::tools::Extension::Licenses)
+                && !exceptions.licenses.is_empty());
+        if referenced {
+            needed.insert(tool.name);
+        }
+    }
+    let dependencies = if needed.contains("oxlint") {
+        config::dependencies(root, files)
+    } else {
+        BTreeSet::new()
+    };
+    let python = if needed.contains("ruff") || needed.contains("ruff-format") {
+        python::projects(root, files)
+    } else {
+        Vec::new()
+    };
+    config::render_selected(tools, Some(&needed), exceptions, &dependencies, &python)
 }
 
 fn list_selected(
@@ -145,11 +176,17 @@ fn list_selected(
 /// next commit. The drift check, the check for other config files, and `all_files` of
 /// structlint use the full list, because they check the state of the repository.
 fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Result<bool> {
-    let Inputs {
-        files,
-        exceptions,
-        rendered,
-    } = Inputs::load(tools, root)?;
+    check_inner(tools, root, staged, None, out)
+}
+
+fn check_inner(
+    tools: &[Tool],
+    root: &Path,
+    staged: bool,
+    prepared: Option<&HashSet<&'static str>>,
+    out: &mut impl Output,
+) -> Result<bool> {
+    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
     let staged_files = if staged {
         Some(files::staged(root)?)
     } else {
@@ -159,6 +196,7 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Re
     if all_selections.is_empty() {
         return Ok(false);
     }
+    let rendered = render_configs(tools, &all_selections, root, &files, &exceptions)?;
     let mut problems = config::check_drift(root, &all_selections, &rendered, &files);
     problems.extend(config::check_others(root, &all_selections, &files));
     let staged_selections;
@@ -168,19 +206,9 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Re
     } else {
         &all_selections
     };
-    run::prepare(selections, root)?;
-    for selection in selections {
-        match selection.tool.project_check {
-            Some(ProjectCheck::CargoLints) => problems.extend(lints::check(root, selection)?),
-            Some(ProjectCheck::TsConfig) => problems.extend(tsconfig::check(root, selection)?),
-            None => {}
-        }
-    }
-    let scan = if staged {
-        run::Scan::Staged
-    } else {
-        run::Scan::Full(files::commits(root)?)
-    };
+    prepare_if_needed(selections, root, prepared)?;
+    problems.extend(run_project_checks(root, selections)?);
+    let scan = build_scan(staged, selections, root)?;
     let jobs = run::jobs(
         selections,
         run::Mode::Check,
@@ -198,20 +226,66 @@ fn check(tools: &[Tool], root: &Path, staged: bool, out: &mut impl Output) -> Re
     Ok(reporter.finish(&results)?)
 }
 
-/// Writes the generated files, runs the fix command of each selected tool one at a
-/// time, and then runs `check`. Returns true when the check failed. The output of the
-/// fix commands is not printed: the check prints what remains.
+fn prepare_if_needed(
+    selections: &[Selection<'_>],
+    root: &Path,
+    prepared: Option<&HashSet<&'static str>>,
+) -> Result<()> {
+    match prepared {
+        Some(done) if selections.iter().all(|s| done.contains(s.tool.name)) => Ok(()),
+        _ => run::prepare(selections, root),
+    }
+}
+
+fn build_scan(staged: bool, selections: &[Selection<'_>], root: &Path) -> Result<run::Scan> {
+    if staged {
+        return Ok(run::Scan::Staged);
+    }
+    let needs_history = selections
+        .iter()
+        .any(|selection| matches!(selection.tool.scope, Scope::Repository));
+    let commits = if needs_history {
+        files::commits(root)?
+    } else {
+        Commits::Empty
+    };
+    Ok(run::Scan::Full(commits))
+}
+
+fn run_project_checks(root: &Path, selections: &[Selection<'_>]) -> Result<Vec<String>> {
+    let checks: Vec<&Selection<'_>> = selections
+        .iter()
+        .filter(|selection| selection.tool.project_check.is_some())
+        .collect();
+    let per_tool = run::map(&checks, run::threads(), |selection| {
+        match selection.tool.project_check {
+            Some(ProjectCheck::CargoLints) => lints::check(root, selection),
+            Some(ProjectCheck::TsConfig) => tsconfig::check(root, selection),
+            None => Ok(Vec::new()),
+        }
+    });
+    let mut problems = Vec::new();
+    for result in per_tool {
+        problems.extend(result?);
+    }
+    Ok(problems)
+}
+
+/// Writes the generated files, runs the fix command of each selected tool (in parallel
+/// across non-overlapping tools), and then runs `check`. Returns true when the check
+/// failed. The output of the fix commands is not printed: the check prints what remains.
 fn fix(tools: &[Tool], root: &Path, out: &mut impl Output) -> Result<bool> {
-    let Inputs {
-        files,
-        exceptions,
-        rendered,
-    } = Inputs::load(tools, root)?;
+    let Inputs { files, exceptions } = Inputs::load(tools, root)?;
     let selections = select(tools, &files, &files, root, &exceptions)?;
+    if selections.is_empty() {
+        return Ok(false);
+    }
+    let rendered = render_configs(tools, &selections, root, &files, &exceptions)?;
     run::prepare(&selections, root)?;
     config::write(root, &selections, &rendered, &files)?;
     fix_selected(&selections, root, &files, out)?;
-    check(tools, root, false, out)
+    let prepared: HashSet<&'static str> = selections.iter().map(|s| s.tool.name).collect();
+    check_inner(tools, root, false, Some(&prepared), out)
 }
 
 fn fix_selected(
@@ -223,13 +297,115 @@ fn fix_selected(
     let mut status = Status::new(out, selections);
     // No tool with a `Repository` scope can fix, so this scan is not used.
     let scan = run::Scan::Staged;
-    let jobs = run::jobs(selections, run::Mode::Fix, root, files, run::limit(), &scan)?;
-    run::execute(jobs, 1, |event| status.event(event))?;
-    // Lint fixes can change layout after the first formatter pass.
-    let mut formatting = run::jobs(selections, run::Mode::Fix, root, files, run::limit(), &scan)?;
-    formatting.retain(|job| crate::tools::formatter(selections[job.selection].tool.name));
-    run::execute(formatting, 1, |event| status.event(event))?;
+    let fixers: Vec<usize> = selections
+        .iter()
+        .enumerate()
+        .filter(|(_, selection)| selection.tool.fix.is_some())
+        .map(|(index, _)| index)
+        .collect();
+    run_fix_waves(&fixers, selections, root, files, &scan, &mut status)?;
+    let has_non_formatter = fixers
+        .iter()
+        .any(|&index| !formats_selected(&selections[index]));
+    if has_non_formatter {
+        // Lint fixes can change layout after the first formatter pass.
+        let formatters: Vec<usize> = fixers
+            .into_iter()
+            .filter(|&index| formats_selected(&selections[index]))
+            .collect();
+        run_fix_waves(&formatters, selections, root, files, &scan, &mut status)?;
+    }
     Ok(status.finish()?)
+}
+
+/// Whether `selection` runs a formatter on at least one of its selected files.
+/// Biome formats CSS only (its JSON formatter is disabled), so JSON-only runs need no
+/// second formatting pass.
+fn formats_selected(selection: &Selection<'_>) -> bool {
+    let name = selection.tool.name;
+    if name == "biome" {
+        return selection
+            .files
+            .iter()
+            .any(|file| file.extension().is_some_and(|ext| ext == "css"));
+    }
+    crate::tools::formatter(name)
+}
+
+/// Groups fixer selections into waves whose file sets do not overlap, then runs each wave
+/// in parallel while preserving table order for any overlapping tools.
+fn run_fix_waves(
+    indices: &[usize],
+    selections: &[Selection<'_>],
+    root: &Path,
+    files: &[PathBuf],
+    scan: &run::Scan,
+    status: &mut Status<'_, impl Output>,
+) -> Result<()> {
+    let mut waves: Vec<Vec<usize>> = Vec::new();
+    for &index in indices {
+        let overlaps = waves.last().is_some_and(|wave| {
+            wave.iter()
+                .any(|&other| selections_overlap(&selections[other], &selections[index]))
+        });
+        if overlaps || waves.is_empty() {
+            waves.push(vec![index]);
+        } else if let Some(wave) = waves.last_mut() {
+            wave.push(index);
+        }
+    }
+    let limit = run::limit();
+    for wave in waves {
+        let mut jobs = Vec::new();
+        for index in wave {
+            let mut single = run::jobs(
+                &selections[index..=index],
+                run::Mode::Fix,
+                root,
+                files,
+                limit,
+                scan,
+            )?;
+            for job in &mut single {
+                job.selection = index;
+            }
+            jobs.extend(single);
+        }
+        run::execute(jobs, run::threads(), |event| status.event(event))?;
+    }
+    Ok(())
+}
+
+fn selections_overlap(left: &Selection<'_>, right: &Selection<'_>) -> bool {
+    match (&left.tool.scope, &right.tool.scope) {
+        (Scope::Files, Scope::Files) => {
+            let set: HashSet<&Path> = left.files.iter().map(PathBuf::as_path).collect();
+            right.files.iter().any(|file| set.contains(file.as_path()))
+        }
+        (Scope::Files, Scope::Directory { .. }) => files_in_dirs(&left.files, &right.directories),
+        (Scope::Directory { .. }, Scope::Files) => files_in_dirs(&right.files, &left.directories),
+        (Scope::Directory { .. }, Scope::Directory { .. }) => {
+            dirs_overlap(&left.directories, &right.directories)
+        }
+        _ => true,
+    }
+}
+
+fn files_in_dirs(files: &[PathBuf], directories: &[PathBuf]) -> bool {
+    directories
+        .iter()
+        .any(|dir| dir.as_os_str().is_empty() || files.iter().any(|file| file.starts_with(dir)))
+}
+
+fn dirs_overlap(left: &[PathBuf], right: &[PathBuf]) -> bool {
+    left.iter().any(|a| {
+        right.iter().any(|b| {
+            a.as_os_str().is_empty()
+                || b.as_os_str().is_empty()
+                || a.starts_with(b)
+                || b.starts_with(a)
+        })
+    })
 }
 
 const fn exit_code(failed: bool) -> ExitCode {

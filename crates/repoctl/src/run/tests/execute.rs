@@ -9,6 +9,7 @@ fn git(index: usize, arguments: &[&str]) -> Job<'static> {
     argv.extend(arguments.iter().map(OsString::from));
     Job {
         selection: index,
+        priority: 0,
         detail: format!("job {index}"),
         work: Work::Process {
             argv,
@@ -61,6 +62,7 @@ fn results_keep_the_order_of_the_jobs() {
 fn a_program_that_does_not_start_is_an_error_of_repoctl() {
     let job = Job {
         selection: 0,
+        priority: 0,
         detail: String::new(),
         work: Work::Process {
             argv: vec![OsString::from("repoctl-no-such-program")],
@@ -77,6 +79,7 @@ fn a_program_that_does_not_start_is_an_error_of_repoctl() {
 fn an_empty_command_is_an_error() {
     let job = Job {
         selection: 0,
+        priority: 0,
         detail: String::new(),
         work: Work::Process {
             argv: Vec::new(),
@@ -95,6 +98,7 @@ fn a_signal_is_a_failure() {
     drop(results);
     let job = Job {
         selection: 0,
+        priority: 0,
         detail: String::new(),
         work: Work::Process {
             argv: ["sh", "-c", "kill -9 $$"].map(OsString::from).to_vec(),

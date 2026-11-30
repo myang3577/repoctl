@@ -198,3 +198,34 @@ fn a_tool_is_installed_in_one_command_with_its_runtime_packages() {
         ["install", "uv@0.13.7", "pipx:vulture@2.16"]
     );
 }
+
+#[test]
+fn parse_installed_extracts_only_installed_versions() {
+    let json = r#"{
+        "ruff": [
+            {"version": "0.17.4", "installed": true},
+            {"version": "0.16.0", "installed": false}
+        ],
+        "bad": "ignored"
+    }"#;
+    let found = crate::run::mise::parse_installed(json);
+    assert!(found.contains(&("ruff".to_owned(), "0.17.4".to_owned())));
+    assert!(!found.contains(&("ruff".to_owned(), "0.16.0".to_owned())));
+    assert!(crate::run::mise::parse_installed("not json").is_empty());
+}
+
+#[test]
+fn hoisted_workspace_setup_path_in_parent_passes() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    std::fs::create_dir_all(dir.path().join("node_modules"))?;
+    std::fs::create_dir_all(dir.path().join("packages/app"))?;
+    let tool = Tool {
+        scope: crate::tools::Scope::Directory {
+            markers: crate::tools::Markers::FileName("tsconfig.json"),
+        },
+        ..NEEDS_MODULES
+    };
+    let selection = Selection::in_directories(&tool, &["packages/app"]);
+    assert!(prepare(&[selection], dir.path()).is_ok());
+    Ok(())
+}

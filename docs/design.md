@@ -67,10 +67,10 @@ One run has these steps:
 
 The repository is a Cargo workspace with two crates.
 
-| Crate                                          | Kind               | Purpose                                                       |
-| ---------------------------------------------- | ------------------ | ------------------------------------------------------------- |
-| [`structlint`](../crates/structlint/README.md) | Library and binary | Structure limits for Rust, Python, JavaScript, and TypeScript |
-| `repoctl`                                      | Binary             | The runner. It uses structlint as a library                   |
+| Crate                                          | Kind               | Purpose                                                           |
+| ---------------------------------------------- | ------------------ | ----------------------------------------------------------------- |
+| [`structlint`](../crates/structlint/README.md) | Library and binary | Structure limits for Rust, Go, Python, JavaScript, and TypeScript |
+| `repoctl`                                      | Binary             | The runner. It uses structlint as a library                       |
 
 The `repoctl` crate has these modules:
 
@@ -1225,27 +1225,19 @@ Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity chec
 before it is added. Each repository has `* text=auto eol=lf` in its root `.gitattributes`
 (see [Risks](#risks), item 8).
 
-| Category            | Rust          | Python      | TypeScript, JavaScript | Go                      | Markdown          | CSS            |
-| ------------------- | ------------- | ----------- | ---------------------- | ----------------------- | ----------------- | -------------- |
-| Format              | rustfmt       | ruff format | oxfmt                  | gofmt                   | oxfmt             | biome          |
-| Lint                | Clippy        | ruff        | oxlint                 | golangci-lint           | markdownlint-cli2 | biome          |
-| Type check          | Clippy        | ty          | tsc                    | go-vet                  | Not applicable    | Not applicable |
-| Dead code           | Clippy        | vulture     | knip                   | golangci-lint, deadcode | Not applicable    | Not applicable |
-| Unused dependencies | cargo-machete | deptry      | knip                   | go-mod-tidy             | Not applicable    | Not applicable |
-| Dependency audit    | cargo-deny    | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    | Not applicable |
-| Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    | Not applicable |
-
-The data and markup languages came later:
-
-| Category            | JSON           | YAML           | GitHub Actions     | TOML           | HTML           |
-| ------------------- | -------------- | -------------- | ------------------ | -------------- | -------------- |
-| Format              | oxfmt          | oxfmt          | oxfmt              | oxfmt          | oxfmt          |
-| Lint                | biome          | yamllint       | actionlint, zizmor | tombi          | html-validate  |
-| Type check          | Not covered    | Not covered    | actionlint         | tombi          | Not applicable |
-| Dead code           | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
-| Unused dependencies | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
-| Dependency audit    | Not applicable | Not applicable | Not covered        | Not applicable | Not applicable |
-| Structure           | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
+| Language               | Format      | Lint               | Type check     | Dead code               | Unused dependencies | Dependency audit | Structure      |
+| ---------------------- | ----------- | ------------------ | -------------- | ----------------------- | ------------------- | ---------------- | -------------- |
+| Rust                   | rustfmt     | Clippy             | Clippy         | Clippy                  | cargo-machete       | cargo-deny       | structlint     |
+| Python                 | ruff format | ruff               | ty             | vulture                 | deptry              | osv-scanner      | structlint     |
+| TypeScript, JavaScript | oxfmt       | oxlint             | tsc            | knip                    | knip                | osv-scanner      | structlint     |
+| Go                     | gofmt       | golangci-lint      | go-vet         | golangci-lint, deadcode | go-mod-tidy         | osv-scanner      | structlint     |
+| Markdown               | oxfmt       | markdownlint-cli2  | Not applicable | Not applicable          | Not applicable      | Not applicable   | Not applicable |
+| CSS                    | biome       | biome              | Not applicable | Not applicable          | Not applicable      | Not applicable   | Not applicable |
+| JSON                   | oxfmt       | biome              | Not covered    | Not applicable          | Not applicable      | Not applicable   | Not applicable |
+| YAML                   | oxfmt       | yamllint           | Not covered    | Not applicable          | Not applicable      | Not applicable   | Not applicable |
+| GitHub Actions         | oxfmt       | actionlint, zizmor | actionlint     | Not applicable          | Not applicable      | Not covered      | Not applicable |
+| TOML                   | oxfmt       | tombi              | tombi          | Not applicable          | Not applicable      | Not applicable   | Not applicable |
+| HTML                   | oxfmt       | html-validate      | Not applicable | Not applicable          | Not applicable      | Not applicable   | Not applicable |
 
 The maturity check of 2026-11-29 used the GitHub stars and the weekly downloads: yamllint
 (3.5k stars, 6M PyPI downloads), actionlint (4.4k), ShellCheck (40k), zizmor (7.2k, 2.9M PyPI

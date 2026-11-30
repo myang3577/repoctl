@@ -40,8 +40,9 @@ pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
     )?;
     let mut files = Vec::new();
     for name in nul_separated(&listed)? {
-        // `ls-files` also lists tracked files that are deleted from the working tree.
-        if root.join(name).is_file() {
+        // `ls-files` also lists tracked files that are deleted from the working tree,
+        // and submodules/symlinks must not be treated as regular files.
+        if is_regular_file(&root.join(name)) {
             files.push(PathBuf::from(name));
         }
     }
@@ -52,7 +53,14 @@ pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+fn is_regular_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+}
+
 fn generated_or_vendored(root: &Path, files: &[PathBuf]) -> Result<HashSet<PathBuf>> {
+    if files.is_empty() {
+        return Ok(HashSet::new());
+    }
     let mut input = Vec::new();
     for file in files {
         input.extend_from_slice(file.to_string_lossy().as_bytes());

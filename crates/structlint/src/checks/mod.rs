@@ -7,7 +7,7 @@ mod functions;
 
 use std::path::Path;
 
-use tree_sitter::Node;
+use tree_sitter::{Node, TreeCursor};
 
 use crate::diagnostic::{Diagnostic, Rule};
 use crate::limits::Limits;
@@ -21,7 +21,10 @@ pub(crate) fn check_file(
     limits: &Limits,
     out: &mut Vec<Diagnostic>,
 ) {
-    if let Some(error) = first_error(source.tree.root_node()) {
+    let root = source.tree.root_node();
+    if root.has_error()
+        && let Some(error) = first_error(&mut root.walk())
+    {
         out.push(Diagnostic {
             path: path.to_path_buf(),
             line: Some(error.start_position().row + 1),
@@ -35,14 +38,25 @@ pub(crate) fn check_file(
     functions::check(path, source, limits, out);
 }
 
-fn first_error(node: Node<'_>) -> Option<Node<'_>> {
+fn first_error<'t>(cursor: &mut TreeCursor<'t>) -> Option<Node<'t>> {
+    let node = cursor.node();
     if !node.has_error() {
         return None;
     }
     if node.is_error() || node.is_missing() {
         return Some(node);
     }
-    let mut cursor = node.walk();
-    let children: Vec<Node<'_>> = node.children(&mut cursor).collect();
-    children.into_iter().find_map(first_error).or(Some(node))
+    if cursor.goto_first_child() {
+        loop {
+            if let Some(found) = first_error(cursor) {
+                cursor.goto_parent();
+                return Some(found);
+            }
+            if !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+        cursor.goto_parent();
+    }
+    Some(node)
 }

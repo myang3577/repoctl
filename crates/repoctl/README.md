@@ -12,7 +12,7 @@ that match the files, and runs them with fixed versions and fixed settings. See 
 | `repoctl check --staged` | The same, with the files of the next commit only                                                                             |
 | `repoctl fix`            | Writes the generated config files, runs the `fix` command of each selected tool, then runs `check`                           |
 | `repoctl tools`          | Lists the selected tools, their versions, and the files that selected them, then the tool of each category for each language |
-| `repoctl tools --all`    | Lists each tool of the table, one line for each tool                                                                         |
+| `repoctl tools --all`    | Lists each tool of the table and its pinned runtime and package versions                                                     |
 | `repoctl hook install`   | Writes the pre-commit hook, which runs `repoctl check --staged`                                                              |
 
 Run repoctl in a Git repository. It uses the tracked files and the untracked files that

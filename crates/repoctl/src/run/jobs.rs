@@ -67,6 +67,7 @@ fn built_in_job<'a>(
 ) -> Job<'a> {
     Job {
         selection: index,
+        priority: 1,
         detail: format!("{} files", selection.files.len()),
         work: Work::BuiltIn {
             tool,
@@ -125,8 +126,10 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
         };
         (argv, directory, env)
     };
+    let priority = job_priority(&tool.scope);
     let job = |detail: String, (argv, directory, env)| Job {
         selection: command.selection,
+        priority,
         detail,
         work: Work::Process {
             argv,
@@ -192,6 +195,14 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
         }
     }
     Ok(jobs)
+}
+
+const fn job_priority(scope: &Scope) -> u8 {
+    match scope {
+        Scope::Directory { .. } => 3,
+        Scope::Whole | Scope::Repository => 2,
+        Scope::Files => 0,
+    }
 }
 
 /// The runs of a `Repository` tool: a detail and the arguments after the check command. The

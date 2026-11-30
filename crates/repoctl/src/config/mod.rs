@@ -25,6 +25,7 @@ mod tests;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use crate::error::{Fatal, Result};
@@ -40,38 +41,53 @@ pub(crate) use render_json::parse as parse_json;
 /// The generated content of each tool that has a config, by tool name.
 pub(crate) type Rendered = HashMap<&'static str, String>;
 
-/// Builds the generated content of each tool that has a config: the embedded content
-/// the library profiles of `dependencies`, the ruff settings of the `python` projects, and
-/// the `rules` entries of the exception file, with LF line endings. Tools that share a config
-/// path get the same content, with the rules of all of them. The generated oxlint config
-/// depends on the dependency set of the project.
+/// Builds the generated content of each tool in `tools` that has a config and is included
+/// in `selected` (or all tools if `selected` is `None`), with LF line endings.
+pub(crate) fn render_selected(
+    tools: &[Tool],
+    selected: Option<&HashSet<&'static str>>,
+    exceptions: &Exceptions,
+    dependencies: &BTreeSet<String>,
+    python: &[Project],
+) -> Result<Rendered> {
+    let mut rendered = Rendered::new();
+    let mut by_path: HashMap<&'static str, String> = HashMap::new();
+    for tool in tools {
+        if selected.is_some_and(|names| !names.contains(tool.name)) {
+            continue;
+        }
+        let Some(config) = &tool.config else { continue };
+        if let Some(existing) = by_path.get(config.path) {
+            rendered.insert(tool.name, existing.clone());
+            continue;
+        }
+        let sharing: Vec<&str> = tools
+            .iter()
+            .filter(|other| other.config.as_ref().is_some_and(|c| c.path == config.path))
+            .map(|other| other.name)
+            .collect();
+        let text = lf(&render::render(
+            tool,
+            config,
+            &sharing,
+            exceptions,
+            dependencies,
+            python,
+        )?);
+        by_path.insert(config.path, text.clone());
+        rendered.insert(tool.name, text);
+    }
+    Ok(rendered)
+}
+
+#[cfg(test)]
 pub(crate) fn render_all(
     tools: &[Tool],
     exceptions: &Exceptions,
     dependencies: &BTreeSet<String>,
     python: &[Project],
 ) -> Result<Rendered> {
-    let mut rendered = Rendered::new();
-    for tool in tools {
-        let Some(config) = &tool.config else { continue };
-        let sharing: Vec<&str> = tools
-            .iter()
-            .filter(|other| other.config.as_ref().is_some_and(|c| c.path == config.path))
-            .map(|other| other.name)
-            .collect();
-        rendered.insert(
-            tool.name,
-            lf(&render::render(
-                tool,
-                config,
-                &sharing,
-                exceptions,
-                dependencies,
-                python,
-            )?),
-        );
-    }
-    Ok(rendered)
+    render_selected(tools, None, exceptions, dependencies, python)
 }
 
 /// Returns one problem for each generated file that is missing or that differs from
@@ -103,9 +119,10 @@ pub(crate) fn check_drift(
                 Ok(_) => problems.push(format!(
                     "{shown} differs from the generated file of {name}. Run `repoctl fix`."
                 )),
-                Err(_) => problems.push(format!(
+                Err(error) if error.kind() == ErrorKind::NotFound => problems.push(format!(
                     "{shown} is missing. It is the generated file of {name}. Run `repoctl fix`."
                 )),
+                Err(error) => problems.push(format!("cannot read {shown}: {error}")),
             }
         }
     }
@@ -143,15 +160,18 @@ fn content<'a>(
     let base = &rendered[name];
     if name == "knip" {
         let directory = path.parent().unwrap_or_else(|| Path::new(""));
-        let generated: Vec<std::path::PathBuf> = files
+        let config_names: HashSet<&std::ffi::OsStr> = crate::tools::TOOLS
             .iter()
+            .filter_map(|tool| tool.config.as_ref())
+            .filter_map(|config| Path::new(config.path).file_name())
+            .collect();
+        let generated: HashSet<&Path> = files
+            .iter()
+            .map(std::path::PathBuf::as_path)
             .filter(|file| {
-                crate::tools::TOOLS
-                    .iter()
-                    .filter_map(|tool| tool.config.as_ref())
-                    .any(|config| file.file_name() == Path::new(config.path).file_name())
+                file.file_name()
+                    .is_some_and(|name| config_names.contains(name))
             })
-            .cloned()
             .collect();
         return knip::scope(base, directory, files, &generated).map(Cow::Owned);
     }

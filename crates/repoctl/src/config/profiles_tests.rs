@@ -116,11 +116,11 @@ fn the_order_of_the_dependency_set_does_not_change_the_result() -> TestResult {
 }
 
 #[test]
-fn two_profiles_append_to_the_id_length_exceptions() -> TestResult {
+fn two_profiles_deduplicate_the_id_length_exceptions() -> TestResult {
     let text = apply(embedded(), &with(&["framer-motion", "motion"]))?;
     assert_eq!(
         rules_of(&text)?["eslint/id-length"][1]["exceptions"],
-        serde_json::json!(["x", "y", "m", "m"])
+        serde_json::json!(["x", "y", "m"])
     );
     Ok(())
 }

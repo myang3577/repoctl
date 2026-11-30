@@ -9,6 +9,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::error::{Fatal, Result};
+use crate::run;
 use crate::select::Selection;
 
 /// The compiler options that repoctl requires.
@@ -25,23 +26,22 @@ pub(crate) fn check(root: &Path, selection: &Selection<'_>) -> Result<Vec<String
 fn check_with(
     root: &Path,
     selection: &Selection<'_>,
-    show: impl Fn(&Path) -> std::result::Result<Vec<u8>, String>,
+    show: impl Fn(&Path) -> std::result::Result<Vec<u8>, String> + Sync,
 ) -> Result<Vec<String>> {
     let required: Value = serde_json::from_str(REQUIRED)
         .map_err(|error| Fatal::one(format!("the embedded tsconfig is invalid: {error}")))?;
-    let mut problems = Vec::new();
-    for directory in &selection.directories {
+    let per_dir = run::map(&selection.directories, run::threads(), |directory| {
         let shown = directory.join("tsconfig.json").display().to_string();
         let actual = show(&root.join(directory)).and_then(|stdout| {
             serde_json::from_slice::<Value>(&stdout)
                 .map_err(|error| format!("cannot read the output of `tsc --showConfig`: {error}"))
         });
         match actual {
-            Ok(actual) => problems.extend(compare(&shown, &required, &actual)),
-            Err(problem) => problems.push(format!("{shown}: {problem}")),
+            Ok(actual) => compare(&shown, &required, &actual),
+            Err(problem) => vec![format!("{shown}: {problem}")],
         }
-    }
-    Ok(problems)
+    });
+    Ok(per_dir.into_iter().flatten().collect())
 }
 
 fn compare(shown: &str, required: &Value, actual: &Value) -> Vec<String> {

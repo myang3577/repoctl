@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::diagnostic::{Diagnostic, Rule};
@@ -29,25 +28,29 @@ pub(super) fn check(path: &Path, source: &Source<'_>, limits: &Limits, out: &mut
             }
         }
     }
-    let rows: BTreeSet<usize> = source
-        .comments
-        .iter()
-        .flat_map(|comment| comment.start_row..=comment.end_row)
-        .collect();
-    for row in rows {
-        let line = source.lines.get(row).copied().unwrap_or_default();
-        let width = line.chars().count();
-        if width > limits.comment_width && !ends_with_url(line, limits.comment_width) {
-            out.push(Diagnostic {
-                path: path.to_path_buf(),
-                line: Some(row + 1),
-                rule: Rule::CommentWidth,
-                message: format!(
-                    "line with a comment has {width} characters (limit {})",
-                    limits.comment_width
-                ),
-            });
+    check_widths(path, source, limits, out);
+}
+
+fn check_widths(path: &Path, source: &Source<'_>, limits: &Limits, out: &mut Vec<Diagnostic>) {
+    let mut next_row = 0;
+    for comment in &source.comments {
+        let start = comment.start_row.max(next_row);
+        for row in start..=comment.end_row {
+            let line = source.lines.get(row).copied().unwrap_or_default();
+            let width = line.chars().count();
+            if width > limits.comment_width && !ends_with_url(line, limits.comment_width) {
+                out.push(Diagnostic {
+                    path: path.to_path_buf(),
+                    line: Some(row + 1),
+                    rule: Rule::CommentWidth,
+                    message: format!(
+                        "line with a comment has {width} characters (limit {})",
+                        limits.comment_width
+                    ),
+                });
+            }
         }
+        next_row = next_row.max(comment.end_row + 1);
     }
 }
 

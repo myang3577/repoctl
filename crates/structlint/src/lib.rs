@@ -1,21 +1,33 @@
-//! Opinionated structure checks for Rust, Python, JavaScript, and TypeScript source files.
+//! Opinionated structure checks for Rust, Go, Python, JavaScript, and TypeScript source files.
 //!
 //! The limits are fixed. There is no configuration and no way to suppress a result.
 
+#[cfg(feature = "walk")]
 mod attributes;
 mod checks;
 mod diagnostic;
+#[cfg(feature = "walk")]
 mod discover;
 mod error;
 mod lang;
 mod limits;
 mod source;
 
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+use tree_sitter::Parser;
 
 pub use diagnostic::{Diagnostic, Rule};
 pub use error::Error;
 pub use source::FunctionMeasure;
+
+/// All file extensions checked by `structlint`.
+pub const EXTENSIONS: &[&str] = lang::EXTENSIONS;
 
 use lang::Language;
 use limits::LIMITS;
@@ -26,15 +38,14 @@ use source::Source;
 /// # Errors
 ///
 /// Returns an error when a path cannot be walked or a file cannot be read or parsed.
+#[cfg(feature = "walk")]
 pub fn check_paths(roots: &[PathBuf]) -> Result<Vec<Diagnostic>, Error> {
     let files = discover::source_files(roots)?;
-    let mut diagnostics = Vec::new();
-    check_each(
-        files
-            .iter()
-            .map(|(path, language)| (path.as_path(), path.as_path(), *language)),
-        &mut diagnostics,
-    )?;
+    let items: Vec<(&Path, &Path, Language)> = files
+        .iter()
+        .map(|(path, language)| (path.as_path(), path.as_path(), *language))
+        .collect();
+    let mut diagnostics = check_each(&items)?;
     let paths: Vec<&Path> = files.iter().map(|(path, _)| path.as_path()).collect();
     checks::directory_size::check(roots, &paths, &LIMITS, &mut diagnostics);
     diagnostics.sort();
@@ -55,17 +66,15 @@ pub fn check_files(
     files: &[PathBuf],
     all_files: &[PathBuf],
 ) -> Result<Vec<Diagnostic>, Error> {
-    let mut diagnostics = Vec::new();
     let full_paths: Vec<(PathBuf, &Path, Language)> = files
         .iter()
         .filter_map(|path| Some((root.join(path), path.as_path(), Language::from_path(path)?)))
         .collect();
-    check_each(
-        full_paths
-            .iter()
-            .map(|(full, path, language)| (full.as_path(), *path, *language)),
-        &mut diagnostics,
-    )?;
+    let items: Vec<(&Path, &Path, Language)> = full_paths
+        .iter()
+        .map(|(full, path, language)| (full.as_path(), *path, *language))
+        .collect();
+    let mut diagnostics = check_each(&items)?;
     let changed: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let supported: Vec<&Path> = all_files
         .iter()
@@ -77,20 +86,79 @@ pub fn check_files(
     Ok(diagnostics)
 }
 
-/// Reads, parses, and checks each `(path to read, path to show, language)` entry.
-fn check_each<'a>(
-    files: impl IntoIterator<Item = (&'a Path, &'a Path, Language)>,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Result<(), Error> {
-    for (read, shown, language) in files {
+/// Formats diagnostics followed by deduplicated `help:` lines for each triggered rule.
+#[must_use]
+pub fn format_diagnostics(diagnostics: &[Diagnostic]) -> String {
+    let mut out = String::new();
+    for diagnostic in diagnostics {
+        let _ = writeln!(out, "{diagnostic}");
+    }
+    let rules: BTreeSet<Rule> = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.rule)
+        .collect();
+    for rule in rules {
+        let _ = writeln!(out, "help: {rule}: {}", rule.help());
+    }
+    out
+}
+
+/// Formats diagnostics, `help:` lines, and the `structlint: N problems` summary line.
+#[must_use]
+pub fn format_report(diagnostics: &[Diagnostic]) -> String {
+    if diagnostics.is_empty() {
+        return String::new();
+    }
+    let mut out = format_diagnostics(diagnostics);
+    let _ = writeln!(out, "structlint: {} problems", diagnostics.len());
+    out
+}
+
+/// Reads, parses, and checks each `(path to read, path to show, language)` entry in parallel,
+/// reusing one tree-sitter parser per worker thread.
+fn check_each(items: &[(&Path, &Path, Language)]) -> Result<Vec<Diagnostic>, Error> {
+    if items.len() <= 1 {
+        return check_worker(items, &AtomicUsize::new(0));
+    }
+    let threads = thread::available_parallelism()
+        .map_or(1, NonZero::get)
+        .min(items.len());
+    let next = AtomicUsize::new(0);
+    let chunks: Vec<Result<Vec<Diagnostic>, Error>> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| scope.spawn(|| check_worker(items, &next)))
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .collect()
+    });
+    let mut diagnostics = Vec::new();
+    for chunk in chunks {
+        diagnostics.extend(chunk?);
+    }
+    Ok(diagnostics)
+}
+
+fn check_worker(
+    items: &[(&Path, &Path, Language)],
+    next: &AtomicUsize,
+) -> Result<Vec<Diagnostic>, Error> {
+    let mut parser = Parser::new();
+    let mut current = None;
+    let mut diagnostics = Vec::new();
+    loop {
+        let index = next.fetch_add(1, Ordering::Relaxed);
+        let Some(&(read, shown, language)) = items.get(index) else {
+            return Ok(diagnostics);
+        };
         let text = std::fs::read_to_string(read).map_err(|source| Error::Read {
             path: read.to_path_buf(),
             source,
         })?;
-        let source = Source::parse(&text, language)?;
-        checks::check_file(shown, &source, &LIMITS, diagnostics);
+        let source = Source::parse_with(&mut parser, &mut current, &text, language)?;
+        checks::check_file(shown, &source, &LIMITS, &mut diagnostics);
     }
-    Ok(())
 }
 
 /// Checks the text of one file. The extension of `path` selects the language.

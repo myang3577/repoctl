@@ -1,4 +1,4 @@
-use tree_sitter::{Node, Parser, Tree};
+use tree_sitter::{Node, Parser, Tree, TreeCursor};
 
 use crate::checks::complexity;
 use crate::error::Error;
@@ -37,24 +37,38 @@ pub(crate) struct Source<'a> {
 impl<'a> Source<'a> {
     pub(crate) fn parse(text: &'a str, language: Language) -> Result<Self, Error> {
         let mut parser = Parser::new();
-        parser
-            .set_language(&language.grammar())
-            .map_err(Error::Grammar)?;
-        let tree = parse_tolerant(&mut parser, text)?;
+        let mut current = None;
+        Self::parse_with(&mut parser, &mut current, text, language)
+    }
+
+    pub(crate) fn parse_with(
+        parser: &mut Parser,
+        current: &mut Option<Language>,
+        text: &'a str,
+        language: Language,
+    ) -> Result<Self, Error> {
+        if *current != Some(language) {
+            parser
+                .set_language(&language.grammar())
+                .map_err(Error::Grammar)?;
+            *current = Some(language);
+        }
+        let tree = parse_tolerant(parser, text, language)?;
         let syntax = language.syntax();
         let mut comment_nodes = Vec::new();
-        collect_comments(tree.root_node(), syntax, &mut comment_nodes);
+        collect_comments(&mut tree.root_node().walk(), syntax, &mut comment_nodes);
         let mut docstring_nodes = Vec::new();
         (syntax.docstrings)(tree.root_node(), &mut docstring_nodes);
-        let mut mask = vec![false; text.len()];
-        let mut comments = Vec::new();
+        let mut ranges = Vec::with_capacity(comment_nodes.len() + docstring_nodes.len());
+        let mut comments = Vec::with_capacity(comment_nodes.len() + docstring_nodes.len());
         for (node, doc) in comment_nodes
             .iter()
             .map(|node| (*node, is_doc(*node, text, syntax)))
             .chain(docstring_nodes.iter().map(|node| (*node, true)))
         {
-            if let Some(range) = mask.get_mut(node.byte_range()) {
-                range.fill(true);
+            let range = node.byte_range();
+            if range.start < range.end {
+                ranges.push((range.start, range.end));
             }
             if is_directive(node, text, syntax) {
                 continue;
@@ -67,7 +81,7 @@ impl<'a> Source<'a> {
             });
         }
         comments.sort_by_key(|comment| (comment.start_row, comment.end_row));
-        let code_rows = code_rows(text, &mask);
+        let code_rows = code_rows(text, &mut ranges);
         Ok(Self {
             text,
             syntax,
@@ -89,7 +103,8 @@ impl<'a> Source<'a> {
     /// Returns functions that are not inside another function.
     pub(crate) fn outermost_functions(&self) -> Vec<Node<'_>> {
         let mut found = Vec::new();
-        collect_functions(self.tree.root_node(), self, &mut found);
+        let mut cursor = self.tree.root_node().walk();
+        collect_functions(&mut cursor, self, &mut found);
         found
     }
 
@@ -142,26 +157,47 @@ pub(crate) fn rows(node: Node<'_>) -> (usize, usize) {
     (start.row, end_row)
 }
 
-fn collect_comments<'t>(node: Node<'t>, syntax: &Syntax, found: &mut Vec<Node<'t>>) {
+fn collect_comments<'t>(cursor: &mut TreeCursor<'t>, syntax: &Syntax, found: &mut Vec<Node<'t>>) {
+    let node = cursor.node();
     if syntax.comments.contains(&node.kind()) {
         found.push(node);
         return;
     }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        collect_comments(child, syntax, found);
+    if !cursor.goto_first_child() {
+        return;
     }
+    loop {
+        collect_comments(cursor, syntax, found);
+        if !cursor.goto_next_sibling() {
+            break;
+        }
+    }
+    cursor.goto_parent();
 }
 
-fn collect_functions<'t>(node: Node<'t>, source: &Source<'_>, found: &mut Vec<Node<'t>>) {
-    if source.syntax.functions.contains(&node.kind()) && !is_suite(node, source) {
+fn collect_functions<'t>(
+    cursor: &mut TreeCursor<'t>,
+    source: &Source<'_>,
+    found: &mut Vec<Node<'t>>,
+) {
+    let node = cursor.node();
+    if node.is_named() && source.syntax.functions.contains(&node.kind()) && !is_suite(node, source)
+    {
         found.push(node);
         return;
     }
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
-        collect_functions(child, source, found);
+    if !cursor.goto_first_child() {
+        return;
     }
+    loop {
+        if cursor.node().is_named() {
+            collect_functions(cursor, source, found);
+        }
+        if !cursor.goto_next_sibling() {
+            break;
+        }
+    }
+    cursor.goto_parent();
 }
 
 /// Returns whether `function` is the callback of a test suite call. A suite only
@@ -242,40 +278,74 @@ fn documents_adjacent(comment: Node<'_>, syntax: &Syntax) -> bool {
 }
 
 /// Marks each row that has a character outside comments and docstrings.
-fn code_rows(text: &str, mask: &[bool]) -> Vec<bool> {
+fn code_rows(text: &str, ranges: &mut [(usize, usize)]) -> Vec<bool> {
+    ranges.sort_unstable_by_key(|&(start, end)| (start, end));
+    let mut cursor = 0;
     let mut offset = 0;
     let mut result = Vec::new();
     for line in text.split_inclusive('\n') {
-        let has_code = line.char_indices().any(|(index, character)| {
-            !character.is_whitespace() && !mask.get(offset + index).copied().unwrap_or(false)
-        });
+        let line_end = offset + line.len();
+        while cursor < ranges.len() && ranges[cursor].1 <= offset {
+            cursor += 1;
+        }
+        let has_code = line_has_code(line, offset, &ranges[cursor..], line_end);
         result.push(has_code);
-        offset += line.len();
+        offset = line_end;
     }
     result
+}
+
+fn line_has_code(line: &str, offset: usize, ranges: &[(usize, usize)], line_end: usize) -> bool {
+    let mut idx = 0;
+    for (local, character) in line.char_indices() {
+        if character.is_whitespace() {
+            continue;
+        }
+        let pos = offset + local;
+        while idx < ranges.len() && ranges[idx].1 <= pos {
+            idx += 1;
+        }
+        if idx < ranges.len() && ranges[idx].0 <= pos && pos < ranges[idx].1 {
+            if ranges[idx].1 >= line_end {
+                return false;
+            }
+            continue;
+        }
+        return true;
+    }
+    false
 }
 
 /// The JSX grammar accepts `&` in an attribute string only as a character reference,
 /// but TypeScript and JavaScript read a bare `&`, such as in a URL query, as text.
 /// Parse again with each such `&` masked; the mask keeps every byte offset.
-fn parse_tolerant(parser: &mut Parser, text: &str) -> Result<Tree, Error> {
+fn parse_tolerant(parser: &mut Parser, text: &str, language: Language) -> Result<Tree, Error> {
+    let tree = parser.parse(text.as_bytes(), None).ok_or(Error::Parse)?;
+    if !matches!(language, Language::JavaScript | Language::Tsx) || !tree.root_node().has_error() {
+        return Ok(tree);
+    }
+    let mut bare = Vec::new();
+    collect_bare_ampersands(&mut tree.root_node().walk(), text.as_bytes(), &mut bare);
+    if bare.is_empty() {
+        return Ok(tree);
+    }
     let mut bytes = text.as_bytes().to_vec();
     loop {
-        let tree = parser.parse(&bytes, None).ok_or(Error::Parse)?;
-        let mut bare = Vec::new();
-        collect_bare_ampersands(tree.root_node(), &bytes, &mut bare);
-        if bare.is_empty() {
-            return Ok(tree);
-        }
-        for offset in bare {
+        for offset in bare.drain(..) {
             if let Some(byte) = bytes.get_mut(offset) {
                 *byte = b'_';
             }
         }
+        let tree = parser.parse(&bytes, None).ok_or(Error::Parse)?;
+        collect_bare_ampersands(&mut tree.root_node().walk(), &bytes, &mut bare);
+        if bare.is_empty() {
+            return Ok(tree);
+        }
     }
 }
 
-fn collect_bare_ampersands(node: Node<'_>, bytes: &[u8], out: &mut Vec<usize>) {
+fn collect_bare_ampersands(cursor: &mut TreeCursor<'_>, bytes: &[u8], out: &mut Vec<usize>) {
+    let node = cursor.node();
     if !node.has_error() {
         return;
     }
@@ -290,8 +360,14 @@ fn collect_bare_ampersands(node: Node<'_>, bytes: &[u8], out: &mut Vec<usize>) {
         out.push(start);
         return;
     }
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        collect_bare_ampersands(child, bytes, out);
+    if !cursor.goto_first_child() {
+        return;
     }
+    loop {
+        collect_bare_ampersands(cursor, bytes, out);
+        if !cursor.goto_next_sibling() {
+            break;
+        }
+    }
+    cursor.goto_parent();
 }

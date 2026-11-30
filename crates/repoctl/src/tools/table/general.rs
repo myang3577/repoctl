@@ -1,4 +1,4 @@
-use super::markdown::NODE;
+use super::shared::NODE;
 use crate::tools::{BuiltIn, CONFIG, Config, ConfigPass, Extension, Scope, Source, Tool};
 
 pub(super) const OSV_SCANNER: Tool = Tool {
@@ -13,6 +13,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
     globs: &[
         "**/uv.lock",
         "**/package-lock.json",
+        "**/npm-shrinkwrap.json",
         "**/pnpm-lock.yaml",
         "**/bun.lock",
         "**/go.mod",

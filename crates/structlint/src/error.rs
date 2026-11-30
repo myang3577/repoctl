@@ -6,6 +6,7 @@ use std::path::PathBuf;
 #[derive(Debug)]
 pub enum Error {
     /// A path could not be walked.
+    #[cfg(feature = "walk")]
     Walk(ignore::Error),
     /// A file could not be read as UTF-8 text.
     Read {
@@ -25,6 +26,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            #[cfg(feature = "walk")]
             Self::Walk(error) => write!(f, "cannot walk path: {error}"),
             Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
             Self::UnsupportedLanguage(path) => {
@@ -39,6 +41,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
+            #[cfg(feature = "walk")]
             Self::Walk(error) => Some(error),
             Self::Read { source, .. } => Some(source),
             Self::UnsupportedLanguage(_) | Self::Parse => None,

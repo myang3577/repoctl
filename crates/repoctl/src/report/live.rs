@@ -115,7 +115,12 @@ impl<'a> Live<'a> {
         if self.drawn > 0 {
             write!(text, "\x1b[{}A\r\x1b[J", self.drawn)?;
         }
-        text.extend_from_slice(blocks);
+        if !blocks.is_empty() {
+            text.extend_from_slice(blocks);
+            if self.color {
+                text.extend_from_slice(b"\x1b[0m");
+            }
+        }
         let lines = render(&self.view(finished_in));
         for line in &lines {
             writeln!(text, "{line}")?;

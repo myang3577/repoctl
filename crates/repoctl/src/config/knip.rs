@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ pub(super) fn scope(
     base: &str,
     directory: &Path,
     files: &[PathBuf],
-    generated: &[PathBuf],
+    generated: &HashSet<&Path>,
 ) -> Result<String> {
     let mut config = super::render_json::parse(base)
         .map_err(|error| Fatal::one(format!("cannot read generated knip config: {error}")))?;
@@ -51,15 +51,18 @@ pub(super) fn scope(
         .filter_map(|path| path.parent())
         .filter(|path| path.starts_with(directory))
         .collect();
+    // Group owned source/compiled files once in O(F * P) instead of scanning all files per package.
+    let mut owned: BTreeMap<&Path, Vec<String>> = BTreeMap::new();
+    for file in files.iter().filter(|file| source(file) || compiled(file)) {
+        if let Some(package) = owner(file, &packages)
+            && let Ok(relative) = file.strip_prefix(package)
+        {
+            owned.entry(package).or_default().push(pattern(relative));
+        }
+    }
     let mut workspaces = BTreeMap::new();
     for package in &packages {
-        let project: Vec<String> = files
-            .iter()
-            .filter(|file| source(file) || compiled(file))
-            .filter(|file| owner(file, &packages) == Some(*package))
-            .filter_map(|file| file.strip_prefix(package).ok())
-            .map(pattern)
-            .collect();
+        let project = owned.remove(package).unwrap_or_default();
         let mut workspace = json!({ "project": project });
         add_entries(&mut workspace, entries.as_ref(), package, &packages);
         let relative = package.strip_prefix(directory).unwrap_or(package);
@@ -79,7 +82,7 @@ pub(super) fn scope(
     config["workspaces"] = json!(workspaces);
     let allowed = files
         .iter()
-        .filter(|file| !generated.contains(file))
+        .filter(|file| !generated.contains(file.as_path()))
         .filter_map(|file| file.strip_prefix(directory).ok())
         .map(|file| format!("!{}", pattern(file)));
     config["ignore"] = json!(

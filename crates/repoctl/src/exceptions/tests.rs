@@ -443,3 +443,45 @@ fn the_same_allow_two_times_is_an_error() {
     let other = allow("oxlint", "eslint/no-console", "src/");
     assert_eq!(allowed(vec![entry(), other], &["src/log.ts"]), "");
 }
+
+#[test]
+fn duplicate_skip_and_knip_rule_files_are_errors() {
+    let skip = Skip {
+        tool: "ruff".to_owned(),
+        path: "a.py".to_owned(),
+    };
+    let exceptions = Exceptions {
+        skips: vec![
+            Skip {
+                tool: skip.tool.clone(),
+                path: skip.path.clone(),
+            },
+            skip,
+        ],
+        ..Exceptions::default()
+    };
+    let text = validate(&exceptions, crate::tools::TOOLS, &[PathBuf::from("a.py")])
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default();
+    assert!(text.contains("the entry is there two times"), "{text}");
+
+    let knip_with_files = Exceptions {
+        rules: vec![Rule {
+            tool: "knip".to_owned(),
+            key: "ignoreBinaries".to_owned(),
+            value: toml::Value::Array(vec![toml::Value::String("task".to_owned())]),
+            files: Some(vec!["src/**".to_owned()]),
+        }],
+        ..Exceptions::default()
+    };
+    let text = validate(
+        &knip_with_files,
+        crate::tools::TOOLS,
+        &[PathBuf::from("src/a.ts")],
+    )
+    .err()
+    .map(|fatal| fatal.to_string())
+    .unwrap_or_default();
+    assert!(text.contains("`files` works only"), "{text}");
+}

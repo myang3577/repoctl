@@ -280,4 +280,37 @@ fn color_wraps_a_line_and_the_width_cuts_it() {
     view.color = false;
     view.width = 6;
     assert_eq!(render(&view)[0], "  ✗ a ");
+    assert_eq!(render(&view).last().map(String::as_str), Some("  0 pa"));
+}
+
+#[test]
+fn status_shows_active_tool_and_clears_on_finish_or_drop() -> io::Result<()> {
+    let list = selections();
+    let mut out = Terminal(Vec::new());
+    let mut status = super::Status::new(&mut out, &list);
+    status.event(Event::Started { selection: 0 });
+    status.event(Event::Tick);
+    status.event(Event::Started { selection: 1 });
+    status.finish()?;
+    let text = String::from_utf8_lossy(&out.0);
+    assert!(text.contains("fixing: first"), "{text}");
+    assert!(text.contains("fixing: second"), "{text}");
+    assert!(text.ends_with("\r\x1b[2K"), "{text}");
+
+    let mut dropped = Terminal(Vec::new());
+    {
+        let mut status = super::Status::new(&mut dropped, &list);
+        status.event(Event::Started { selection: 0 });
+    }
+    assert!(
+        String::from_utf8_lossy(&dropped.0).ends_with("\r\x1b[2K"),
+        "dropping Status should clear the line"
+    );
+
+    let mut plain = Vec::new();
+    let mut status = super::Status::new(&mut plain, &list);
+    status.event(Event::Started { selection: 0 });
+    status.finish()?;
+    assert_eq!(plain, Vec::<u8>::new());
+    Ok(())
 }

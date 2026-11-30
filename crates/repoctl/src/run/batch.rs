@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-/// The most characters on a Windows command line is 32,767. Other platforms allow
-/// more, but one limit for all of them keeps the batches the same.
+/// Command-line length budget: Windows allows 32,767 characters; Unix uses 256 KiB minus
+/// the environment size.
 #[cfg(windows)]
 const LIMIT: usize = 32_000;
 #[cfg(not(windows))]

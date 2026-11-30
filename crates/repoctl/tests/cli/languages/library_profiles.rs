@@ -3,11 +3,10 @@
 //! The tests need the network for one shared package install.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 
-use super::typescript::{CLEAN, project_files};
-use crate::common::{TestResult, check, repoctl, repository, write};
+use super::typescript::{CLEAN, install as npm_install, project_files};
+use crate::common::{TestResult, check, link_dir, repoctl, repository, write};
 
 const MANIFEST: &str = r#"{
   "name": "packages", "version": "1.0.0", "private": true, "type": "module",
@@ -63,13 +62,7 @@ fn install(directory: &Path) -> TestResult {
             ("mise.toml", "[tools]\nnode = \"26.13.1\"\n"),
         ],
     )?;
-    let status = Command::new("mise")
-        .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
-        .current_dir(directory)
-        .env("MISE_TRUSTED_CONFIG_PATHS", directory)
-        .status()?;
-    assert!(status.success(), "npm install");
-    Ok(())
+    npm_install(directory)
 }
 
 /// The output of `repoctl check` for a project with `files` that depends on `dependencies`. They
@@ -93,9 +86,9 @@ pub(super) fn run(
     all.retain(|(name, _)| *name != "src/index.ts" || files.iter().all(|(own, _)| own != name));
     all.extend_from_slice(files);
     let dir = repository(&all)?;
-    std::os::unix::fs::symlink(
-        packages()?.join("node_modules"),
-        dir.path().join("node_modules"),
+    link_dir(
+        &packages()?.join("node_modules"),
+        &dir.path().join("node_modules"),
     )?;
     // The tools can fail on the fixture. The fix writes the config before it runs them.
     repoctl(dir.path(), &["fix"])?;

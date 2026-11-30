@@ -39,52 +39,47 @@ date, 2 if repoctl cannot run.
 
 ## Languages and tools
 
-| Check               | Rust          | TypeScript and JavaScript | Python      | Go                      | Markdown          | CSS   |
-| ------------------- | ------------- | ------------------------- | ----------- | ----------------------- | ----------------- | ----- |
-| Format              | rustfmt       | oxfmt                     | ruff format | gofmt                   | oxfmt             | biome |
-| Lint                | Clippy        | oxlint (type-aware)       | ruff        | golangci-lint           | markdownlint-cli2 | biome |
-| Type check          | Clippy        | tsc                       | ty          | go vet                  | -                 | -     |
-| Dead code           | Clippy        | knip                      | vulture     | golangci-lint, deadcode | -                 | -     |
-| Unused dependencies | cargo-machete | knip                      | deptry      | go mod tidy             | -                 | -     |
-| Dependency audit    | cargo-deny    | osv-scanner               | osv-scanner | osv-scanner             | -                 | -     |
-| Structure           | structlint    | structlint                | structlint  | structlint              | -                 | -     |
-
-| Check               | JSON        | YAML        | GitHub Actions     | TOML  | HTML          |
-| ------------------- | ----------- | ----------- | ------------------ | ----- | ------------- |
-| Format              | oxfmt       | oxfmt       | oxfmt              | oxfmt | oxfmt         |
-| Lint                | biome       | yamllint    | actionlint, zizmor | tombi | html-validate |
-| Type check          | not covered | not covered | actionlint         | tombi | -             |
-| Dead code           | -           | -           | -                  | -     | -             |
-| Unused dependencies | -           | -           | -                  | -     | -             |
-| Dependency audit    | -           | -           | not covered        | -     | -             |
-| Structure           | -           | -           | -                  | -     | -             |
+| Language                  | Format      | Lint                | Type check  | Dead code               | Unused dependencies | Dependency audit | Structure  |
+| ------------------------- | ----------- | ------------------- | ----------- | ----------------------- | ------------------- | ---------------- | ---------- |
+| Rust                      | rustfmt     | Clippy              | Clippy      | Clippy                  | cargo-machete       | cargo-deny       | structlint |
+| TypeScript and JavaScript | oxfmt       | oxlint (type-aware) | tsc         | knip                    | knip                | osv-scanner      | structlint |
+| Python                    | ruff format | ruff                | ty          | vulture                 | deptry              | osv-scanner      | structlint |
+| Go                        | gofmt       | golangci-lint       | go vet      | golangci-lint, deadcode | go mod tidy         | osv-scanner      | structlint |
+| Markdown                  | oxfmt       | markdownlint-cli2   | -           | -                       | -                   | -                | -          |
+| CSS                       | biome       | biome               | -           | -                       | -                   | -                | -          |
+| JSON                      | oxfmt       | biome               | not covered | -                       | -                   | -                | -          |
+| YAML                      | oxfmt       | yamllint            | not covered | -                       | -                   | -                | -          |
+| GitHub Actions            | oxfmt       | actionlint, zizmor  | actionlint  | -                       | -                   | not covered      | -          |
+| TOML                      | oxfmt       | tombi               | tombi       | -                       | -                   | -                | -          |
+| HTML                      | oxfmt       | html-validate       | -           | -                       | -                   | -                | -          |
 
 GitHub Actions are the workflow files in `.github/workflows/`, which are also YAML. tombi
 checks each TOML file against its schema, such as the schema of `Cargo.toml`. "Not covered"
 means that the check applies but has no tool yet: no widely used tool finds the schema of a
 JSON or YAML file with pinned schema versions, and zizmor runs offline, so it does not look
 up known vulnerable actions. The lock files `package-lock.json`, `npm-shrinkwrap.json`, and
-`pnpm-lock.yaml` are not formatted or linted. osv-scanner reads them.
+`pnpm-lock.yaml` are not formatted or linted. osv-scanner reads them (along with `uv.lock`,
+`bun.lock`, and `go.mod`).
 
 For Rust, cargo-deny also checks licenses, banned crates, and crate sources. The oxlint
 config includes the `react`, `jsx-a11y`, and `react-perf` plugins.
 
-These tools check all files:
+Cross-language tools:
 
-| Tool     | Check          |
-| -------- | -------------- |
-| typos    | Spelling       |
-| gitleaks | Secrets        |
-| jscpd    | Duplicate code |
-| lychee   | Links          |
+| Tool     | Check          | Scope                                  |
+| -------- | -------------- | -------------------------------------- |
+| typos    | Spelling       | All files                              |
+| gitleaks | Secrets        | Git staged, unstaged, and branch diff  |
+| jscpd    | Duplicate code | Source files (Rust, TS/JS, Python, Go) |
+| lychee   | Links          | Markdown files                         |
 
 [structlint](crates/structlint/README.md) is built into repoctl. Its limits are fixed:
 500 code lines per file, 100 code lines per function, cognitive complexity 15, and 15
 entries per directory. It also limits the length and the width of comment blocks.
 
-The project toolchain supplies rustfmt, Clippy, tsc, knip, gofmt, go vet, and go mod
-tidy, and the project pins them in `mise.toml`. repoctl installs the other tools with
-mise. To see the versions, run `repoctl tools --all`.
+The project toolchain supplies rustfmt, Clippy, tsc, knip, deptry (via `uv`), gofmt,
+go vet, and go mod tidy, and the project pins them in `mise.toml`. repoctl installs the
+other tools with mise. To see the versions, run `repoctl tools --all`.
 
 ## Install
 

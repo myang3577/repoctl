@@ -19,7 +19,14 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args = Vec::new();
+    for arg in std::env::args_os().skip(1) {
+        let Ok(text) = arg.into_string() else {
+            let _ = writeln!(io::stderr(), "repoctl: an argument is not valid UTF-8");
+            return ExitCode::from(2);
+        };
+        args.push(text);
+    }
     let mut stdout = io::stdout().lock();
     match app::run(&args, &mut stdout) {
         Ok(code) => code,

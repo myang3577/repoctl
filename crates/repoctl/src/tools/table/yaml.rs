@@ -1,4 +1,4 @@
-use super::python::UV;
+use super::shared::UV;
 use crate::tools::{
     CONFIG, Config, ConfigPass, LOCK_FILES, Package, Scope, Source, Tool, WORKFLOWS,
 };

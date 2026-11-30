@@ -1,16 +1,13 @@
 //! The `structlint` command-line interface.
 
-use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use structlint::Rule;
-
 const USAGE: &str = "\
 Usage: structlint [PATH]...
 
-Checks Rust, Python, JavaScript, and TypeScript files under each PATH. The default
+Checks Rust, Go, Python, JavaScript, and TypeScript files under each PATH. The default
 PATH is the current directory. Files that Git ignores are skipped.
 
 Exit status: 0 if no problems, 1 if problems, 2 on error.";
@@ -49,19 +46,10 @@ fn run(args: &[String]) -> Result<ExitCode, Box<dyn std::error::Error>> {
         args.iter().map(PathBuf::from).collect()
     };
     let diagnostics = structlint::check_paths(&roots)?;
-    for diagnostic in &diagnostics {
-        writeln!(stdout, "{diagnostic}")?;
-    }
     if diagnostics.is_empty() {
         return Ok(ExitCode::SUCCESS);
     }
-    let rules: BTreeSet<Rule> = diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.rule)
-        .collect();
-    for rule in rules {
-        writeln!(stdout, "help: {rule}: {}", rule.help())?;
-    }
+    stdout.write_all(structlint::format_diagnostics(&diagnostics).as_bytes())?;
     writeln!(io::stderr(), "structlint: {} problems", diagnostics.len())?;
     Ok(ExitCode::FAILURE)
 }

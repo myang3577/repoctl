@@ -1,6 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use serde_json::Value;
 
 use super::pin::{self, Check};
 use super::{pool, setup};
@@ -11,36 +13,14 @@ use crate::tools::{Scope, Source};
 const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See \
                             https://mise.jdx.dev/getting-started.html";
 
-/// Checks that mise starts, installs each `Managed` tool of the selections with its
-/// runtime packages, checks the setup paths, and checks the pin and the version of each
-/// `Project` tool. The setup paths and the pins are one step, because a version command
-/// can need a setup path. All problems of one step are reported together.
+/// Checks that mise starts, checks setup paths and `Project` pins, installs any missing
+/// `Managed` tools with their runtime packages, and verifies `Project` tool versions.
 ///
-/// `mise x` cannot tell a failed install from a failed tool, and it runs a tool of the same
-/// name from `PATH` for a package that does not exist. Thus the install is a separate step.
+/// Checking `mise ls --installed --json` once avoids spawning per-tool `mise install`
+/// processes on warm caches. Uninstalled or nonexistent packages still go through
+/// `mise install`, which fails with exit status 2.
 pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
-    // Each tool with its runtime packages.
-    let mut packages: BTreeMap<Spec<'_>, Vec<Spec<'_>>> = BTreeMap::new();
-    let mut runtimes: BTreeSet<Spec<'_>> = BTreeSet::new();
-    let mut projects = false;
-    for selection in selections {
-        match &selection.tool.source {
-            Source::Managed {
-                package,
-                version,
-                runtime,
-            } => {
-                let needed: Vec<Spec<'_>> = runtime
-                    .iter()
-                    .map(|package| (package.name, package.version))
-                    .collect();
-                runtimes.extend(needed.iter().copied());
-                packages.insert((*package, *version), needed);
-            }
-            Source::Project { .. } => projects = true,
-            Source::BuiltIn(_) => {}
-        }
-    }
+    let (packages, runtimes, projects) = collect_sources(selections);
     let missing = setup::problems(selections, root);
     if packages.is_empty() && !projects {
         return if missing.is_empty() {
@@ -49,26 +29,122 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
             Err(Fatal(missing))
         };
     }
-    ensure_available("mise")?;
-    // The runtime packages come first, so that parallel installs do not race. Then each
-    // tool is installed with its runtime packages in one command: mise does not activate
-    // a runtime that no config names, and a `pipx:` tool needs uv to install.
-    let runtimes: Vec<Vec<Spec<'_>>> = runtimes.into_iter().map(|spec| vec![spec]).collect();
-    let tools: Vec<Vec<Spec<'_>>> = packages
-        .into_iter()
-        .filter(|(tool, _)| !runtimes.iter().any(|spec| spec[0] == *tool))
-        .map(|(tool, mut needed)| {
-            needed.push(tool);
-            needed
-        })
+    let installed = if packages.is_empty() {
+        ensure_available("mise")?;
+        HashSet::new()
+    } else {
+        installed_packages("mise")?
+    };
+    let checks = collect_project_checks(selections, root);
+    let pin_problems = check_pins(&checks, root, missing);
+    if !pin_problems.is_empty() {
+        return Err(Fatal(pin_problems));
+    }
+    install_missing(packages, &runtimes, &installed)?;
+    check_versions(&checks)
+}
+
+fn collect_sources<'a>(
+    selections: &[Selection<'a>],
+) -> (BTreeMap<Spec<'a>, Vec<Spec<'a>>>, BTreeSet<Spec<'a>>, bool) {
+    let mut packages: BTreeMap<Spec<'a>, Vec<Spec<'a>>> = BTreeMap::new();
+    let mut runtimes: BTreeSet<Spec<'a>> = BTreeSet::new();
+    let mut projects = false;
+    for selection in selections {
+        match &selection.tool.source {
+            Source::Managed {
+                package,
+                version,
+                runtime,
+            } => {
+                let entry = packages.entry((*package, *version)).or_default();
+                for package in *runtime {
+                    let spec = (package.name, package.version);
+                    runtimes.insert(spec);
+                    if !entry.contains(&spec) {
+                        entry.push(spec);
+                    }
+                }
+            }
+            Source::Project { .. } => projects = true,
+            Source::BuiltIn(_) => {}
+        }
+    }
+    (packages, runtimes, projects)
+}
+
+fn install_missing(
+    packages: BTreeMap<Spec<'_>, Vec<Spec<'_>>>,
+    runtimes: &BTreeSet<Spec<'_>>,
+    installed: &HashSet<(String, String)>,
+) -> Result<()> {
+    let is_installed = |(package, version): Spec<'_>| {
+        installed
+            .iter()
+            .any(|(name, ver)| name == package && ver == version)
+    };
+    let mut wave1: Vec<Vec<Spec<'_>>> = runtimes
+        .iter()
+        .copied()
+        .filter(|spec| !is_installed(*spec))
+        .map(|spec| vec![spec])
         .collect();
-    for step in [runtimes, tools] {
+    let mut wave2: Vec<Vec<Spec<'_>>> = Vec::new();
+    for (tool, mut needed) in packages {
+        if runtimes.contains(&tool) || is_installed(tool) {
+            continue;
+        }
+        if needed.is_empty() {
+            wave1.push(vec![tool]);
+        } else {
+            needed.push(tool);
+            wave2.push(needed);
+        }
+    }
+    for step in [wave1, wave2] {
+        if step.is_empty() {
+            continue;
+        }
         let problems = install_all(&step);
         if !problems.is_empty() {
             return Err(Fatal(problems));
         }
     }
-    check_projects(selections, root, missing)
+    Ok(())
+}
+
+/// Queries `mise ls --installed --json` once in `temp_dir()`. Fails when mise cannot start;
+/// falls back to an empty set if the JSON cannot be parsed so `mise install` still runs.
+fn installed_packages(program: &str) -> Result<HashSet<(String, String)>> {
+    let output = Command::new(program)
+        .args(["ls", "--installed", "--json"])
+        .current_dir(std::env::temp_dir())
+        .output()
+        .map_err(|error| Fatal::one(format!("cannot run {program}: {error}. {INSTALL_HELP}")))?;
+    if !output.status.success() {
+        return Ok(HashSet::new());
+    }
+    Ok(parse_installed(&String::from_utf8_lossy(&output.stdout)))
+}
+
+pub(crate) fn parse_installed(json: &str) -> HashSet<(String, String)> {
+    let Ok(Value::Object(map)) = serde_json::from_str::<Value>(json) else {
+        return HashSet::new();
+    };
+    let mut found = HashSet::new();
+    for (package, entries) in map {
+        let Some(entries) = entries.as_array() else {
+            continue;
+        };
+        for entry in entries {
+            if entry["installed"].as_bool() == Some(true)
+                && let Some(version) = entry["version"].as_str()
+            {
+                found.insert((package.clone(), version.to_owned()));
+            }
+        }
+    }
+    found
 }
 
 /// A package name and an exact version.
@@ -99,9 +175,7 @@ pub(super) fn directories(selection: &Selection<'_>, root: &Path) -> Vec<PathBuf
     }
 }
 
-/// The pin check runs one time for each toolchain and directory, and the version check one
-/// time for each version command and directory.
-fn check_projects(selections: &[Selection<'_>], root: &Path, missing: Vec<String>) -> Result<()> {
+fn collect_project_checks(selections: &[Selection<'_>], root: &Path) -> Vec<Check> {
     let mut checks: Vec<Check> = Vec::new();
     for selection in selections {
         let Source::Project {
@@ -124,23 +198,33 @@ fn check_projects(selections: &[Selection<'_>], root: &Path, missing: Vec<String
     }
     let mut seen = BTreeSet::new();
     checks.retain(|check| seen.insert((check.directory.clone(), check.toolchain, check.version)));
+    checks
+}
+
+/// Checks each unique `(directory, toolchain)` pin by querying `mise ls --current --json`
+/// once per directory.
+fn check_pins(checks: &[Check], root: &Path, mut problems: Vec<String>) -> Vec<String> {
+    let mut by_dir: BTreeMap<PathBuf, Vec<&Check>> = BTreeMap::new();
     let mut pinned = BTreeSet::new();
-    let pins: Vec<&Check> = checks
-        .iter()
-        .filter(|check| pinned.insert((check.directory.clone(), check.toolchain)))
-        .collect();
-    let mut problems = missing;
-    problems.extend(
-        pool::map(&pins, pool::threads(), |check| {
-            pin::pin_problem(check, root)
-        })
-        .into_iter()
-        .flatten(),
-    );
-    if !problems.is_empty() {
-        return Err(Fatal(problems));
+    for check in checks {
+        if pinned.insert((check.directory.clone(), check.toolchain)) {
+            by_dir
+                .entry(check.directory.clone())
+                .or_default()
+                .push(check);
+        }
     }
-    let problems: Vec<String> = pool::map(&checks, pool::threads(), pin::version_problem)
+    let groups: Vec<(PathBuf, Vec<&Check>)> = by_dir.into_iter().collect();
+    for found in pool::map(&groups, pool::threads(), |(directory, list)| {
+        pin::directory_pin_problems(directory, list, root)
+    }) {
+        problems.extend(found);
+    }
+    problems
+}
+
+fn check_versions(checks: &[Check]) -> Result<()> {
+    let problems: Vec<String> = pool::map(checks, pool::threads(), pin::version_problem)
         .into_iter()
         .flatten()
         .collect();
