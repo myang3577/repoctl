@@ -33,6 +33,7 @@ const BASE: Tool = Tool {
         pinned: &[],
     },
     globs: MODULE_GLOBS,
+    excludes: &[],
     scope: MODULE,
     prefix: "",
     check: &[],

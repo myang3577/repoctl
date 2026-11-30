@@ -1,11 +1,11 @@
+---
 name: release
 
 on:
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
+  push:
     branches: [main]
 
+# The publish job sets its own permission to write the release.
 permissions:
   contents: read
 
@@ -13,25 +13,28 @@ permissions:
 concurrency:
   group: repoctl-release
   cancel-in-progress: false
-  queue: max
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   version:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push'
+    name: Version
+    needs: ci
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          persist-credentials: false
       - id: version
         run: echo "version=$(bash scripts/release.sh next-version)" >> "$GITHUB_OUTPUT"
 
   build:
+    name: Build (${{ matrix.target }})
     needs: version
     strategy:
       fail-fast: false
@@ -57,39 +60,40 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: jdx/mise-action@v5.2.7
+          persist-credentials: false
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
       - run: bash scripts/release.sh set-version "$RELEASE_VERSION"
       - run: rustup target add "$TARGET"
       - run: cargo build --locked --release --package repoctl --target "$TARGET"
       - run: bash scripts/release.sh package "$RELEASE_VERSION" "$TARGET"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repoctl-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
   publish:
+    name: Publish
     needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # gh creates and publishes the release.
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
-      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_SHA: ${{ github.sha }}
     steps:
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: repoctl-*
           merge-multiple: true
           path: dist
       - name: Verify checksums
         working-directory: dist
-        run: sha256sum --check *.sha256
+        run: sha256sum --check -- *.sha256
       - name: Publish complete release
         run: |
           gh release create "v$RELEASE_VERSION" dist/* \

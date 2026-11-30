@@ -320,6 +320,8 @@ struct Language {
     name: &'static str,
     /// The files of the language, such as "**/*.py".
     globs: &'static [&'static str],
+    /// Files that match `globs` but that are not files of the language, such as lock files.
+    excludes: &'static [&'static str],
     format: Coverage,
     lint: Coverage,
     type_check: Coverage,
@@ -334,12 +336,19 @@ enum Coverage {
     Tools(&'static [&'static str]),
     /// The category does not apply, such as type checks for Markdown.
     NotApplicable { reason: &'static str },
+    /// The category applies, but repoctl has no tool for it, such as schema checks for JSON.
+    NotCovered { reason: &'static str },
 }
 ```
 
 The type has no default value. A new language that does not set a category does not
-compile. A category that does not apply must have a reason, so that a reviewer sees
-the decision in the diff.
+compile. A category that does not apply, or that has no tool, must have a reason, so that a
+reviewer sees the decision in the diff. `NotCovered` keeps a gap visible: `repoctl tools`
+prints it as `not covered`, not as `not applicable`.
+
+A tool entry also has `excludes`. The lock files `package-lock.json`, `npm-shrinkwrap.json`,
+and `pnpm-lock.yaml` match the globs of JSON and YAML, but the package manager writes them, so
+the formatter and the linters do not get them. osv-scanner still reads them.
 
 A unit test checks each entry:
 
@@ -649,14 +658,19 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   baseline ignores only that decorator when deciding whether a function is unused.
   It still reports unused local variables in fixture bodies and unused ordinary
   functions; confidence stays at 60 and test files remain in the inventory.
-- **oxfmt:** `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
+- **oxfmt:** it also formats JSON, YAML, TOML, and HTML. An override sets
+  `trailingComma` to `none` for `.jsonc` files: oxfmt adds a trailing comma there by default,
+  and some JSONC readers, such as the parser of repoctl for its embedded configs, reject it.
+  `.prettierignore` can exclude files, so it is in `others`. oxfmt also reads
   `.editorconfig`, such as `end_of_line`, with an explicit config path. repoctl does not
   check this file.
-- **biome:** Biome covers CSS only, because oxfmt and oxlint own the other languages
-  and Biome would format the same files a second time. The generated `biome.json` limits
-  `files.includes` to `**/*.css` and turns off the formatter and the linter of JavaScript,
-  JSON, HTML, GraphQL, and Grit. One Biome command formats and lints CSS, so CSS needs no
-  second tool. `css.parser.tailwindDirectives`
+- **biome:** Biome formats and lints CSS, and it lints JSON. oxfmt formats JSON, and oxfmt
+  and oxlint own the other languages, so Biome does not format the same files a second time.
+  The generated `biome.json` limits `files.includes` to `**/*.css`, `**/*.json`, and
+  `**/*.jsonc`, turns off the JSON formatter, and turns off the formatter and the linter of
+  JavaScript, HTML, GraphQL, and Grit. The JSON linter finds duplicate keys, and a comment in
+  a `.json` file that Biome does not know as JSONC is a parse error. One Biome command
+  formats and lints CSS, so CSS needs no second tool. `css.parser.tailwindDirectives`
   is on, so Tailwind `@theme`, `@apply`, and `@utility` parse. Plain CSS is not affected.
   The check is `biome check --error-on-warnings`, so each diagnostic fails. The fix is
   `biome check --write`, which applies safe fixes only. repoctl never passes `--unsafe`.
@@ -664,6 +678,38 @@ repoctl owns the settings of each tool. A project cannot weaken them.
   generated-file header, like `.jscpd.json`. `repoctl check` still compares the
   file with the generated content. `biome.json` and `biome.jsonc` are in `others`, so a
   nested file fails the check. The exception file has no `rules` keys for biome.
+- **yamllint:** oxfmt owns the layout of YAML, so the rules that check only the layout are off:
+  `braces`, `brackets`, `colons`, `commas`, `empty-lines`, `hyphens`, `indentation`,
+  `new-line-at-end-of-file`, `new-lines`, and `trailing-spaces`. Some of them contradict
+  oxfmt: `braces` rejects the space that oxfmt puts inside `{ }`. The other rules of the
+  `default` preset stay on, with `line-length` at 100, the `printWidth` of oxfmt. `truthy`
+  does not check keys, because a GitHub Actions workflow has the key `on`. `octal-values` and
+  `float-values` are on with all their options. `--strict` makes each warning fail.
+- **actionlint:** it runs ShellCheck on the `run` scripts, and repoctl installs ShellCheck
+  as a runtime package. `-pyflakes=` turns off pyflakes, so the result does not depend on the
+  tools on `PATH`. actionlint reads `.github/actionlint.yaml`, which can ignore errors, so
+  `actionlint.yaml` and `actionlint.yml` are in `others`.
+- **zizmor:** the `pedantic` persona reports code smells too, but not the likely false
+  positives of `auditor`. `--config` loads only the generated `zizmor.yml`, and
+  `--no-ignores` turns off the `# zizmor: ignore` comments and the ignore rules of a config. The
+  generated config turns off one audit, `self-repository`: it asks for `uses: $/...` in a call
+  of a workflow of the same repository, and actionlint 1.7.12 rejects that call as invalid. The
+  two rules contradict, and the `./...` form is the one that both GitHub and actionlint accept.
+  `--offline` gives the same result with and without a GitHub token. Without it and without a
+  token, zizmor runs offline and prints a warning on each run. The audits that need the GitHub
+  API, such as `known-vulnerable-actions`, thus do not run, and the dependency audit of GitHub
+  Actions is not covered. `--quiet` and
+  `--format=github` print nothing when there is no finding; the plain format prints a line.
+- **tombi:** it checks each TOML file against the schema that it finds by the file name. The
+  schemas of `Cargo.toml` and `pyproject.toml` are built in. For other files it downloads the
+  SchemaStore catalog and caches it for 24 hours. `--error-on-warnings` also fails a run when
+  a schema cannot be downloaded. `--quiet` removes the summary line that tombi prints when
+  all files pass. tombi does not format: oxfmt formats TOML. `tombi.toml`, `.tombi.toml`, and
+  `pyproject.toml:tool.tombi` are in `others`.
+- **html-validate:** the generated `.htmlvalidate.json` sets `root` and extends the
+  `recommended` and `prettier` presets. The `prettier` preset turns off the rules that
+  contradict the output of a Prettier-compatible formatter, such as `void-style`.
+  `--max-warnings=0` makes each warning fail.
 - **gitleaks:** repoctl uses `gitleaks git`, the mode that gitleaks recommends for hooks
   and CI, and not `gitleaks dir`. `gitleaks dir` scans the whole directory when it gets two
   or more paths (gitleaks issue #1888), so it needs one run for each file, and each run
@@ -811,7 +857,7 @@ contains thirteen TypeScript DOM/canvas/fetch/byte declarations and five React d
 (`Element`, `ForwardedRef`, `ReactElement`, `ReactNode`, and `ReactPortal`). A `forwardRef`
 component must take a `ref` parameter of the type `ForwardedRef`. Library types, such as
 AWS CDK and the TypeScript compiler API, are in library profiles.
-The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.json` and
+The exact names are in `crates/repoctl/src/tools/configs/oxlint.repoctl.jsonc` and
 `oxlint.profiles.json`.
 The entries match TypeScript library types or the `react` package, so local types with
 the same names do not get an unrestricted name exception.
@@ -1189,6 +1235,26 @@ before it is added. Each repository has `* text=auto eol=lf` in its root `.gitat
 | Dependency audit    | cargo-deny    | osv-scanner | osv-scanner            | osv-scanner             | Not applicable    | Not applicable |
 | Structure           | structlint    | structlint  | structlint             | structlint              | Not applicable    | Not applicable |
 
+The data and markup languages came later:
+
+| Category            | JSON           | YAML           | GitHub Actions     | TOML           | HTML           |
+| ------------------- | -------------- | -------------- | ------------------ | -------------- | -------------- |
+| Format              | oxfmt          | oxfmt          | oxfmt              | oxfmt          | oxfmt          |
+| Lint                | biome          | yamllint       | actionlint, zizmor | tombi          | html-validate  |
+| Type check          | Not covered    | Not covered    | actionlint         | tombi          | Not applicable |
+| Dead code           | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
+| Unused dependencies | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
+| Dependency audit    | Not applicable | Not applicable | Not covered        | Not applicable | Not applicable |
+| Structure           | Not applicable | Not applicable | Not applicable     | Not applicable | Not applicable |
+
+The maturity check of 2026-11-29 used the GitHub stars and the weekly downloads: yamllint
+(3.5k stars, 6M PyPI downloads), actionlint (4.4k), ShellCheck (40k), zizmor (7.2k, 2.9M PyPI
+downloads), tombi (1.2k, active), and html-validate (64 GitLab stars, 820k npm downloads).
+v8r, which finds the SchemaStore schema of a JSON or YAML file by its name, failed the check
+(45 stars, 6k downloads). It also validates against the `latest` schema of a tool, not the
+schema of the pinned version, and it prints log lines on each run. Thus JSON and YAML have
+no schema check. taplo (2.4k stars) also checks TOML schemas, but tombi is more active.
+
 Tools that check all files: typos for spelling, gitleaks for secrets, jscpd for
 duplicate code, and lychee for links. osv-scanner reads the lock files of Python,
 TypeScript, and JavaScript, and `go.mod`. cargo-deny checks Rust advisories, yanked crates,
@@ -1203,6 +1269,11 @@ each Rust advisory is reported one time.
 | gitleaks                   | Managed (version 8.30.1). `Repository` scope: `gitleaks git`. With `--staged` one run of the staged changes. Otherwise the staged changes, the unstaged changes, and the commits that are not on the remote default branch (all commits without one), one job each                                     |
 | jscpd                      | Managed. `Whole` scope, with the runtime `node`                                                                                                                                                                                                                                                        |
 | biome                      | Managed (`npm:@biomejs/biome`), with the runtime `node`. `Files` scope, `--config-path` for the generated `biome.json`                                                                                                                                                                                 |
+| yamllint                   | Managed (`pipx:yamllint`), with the runtime package `uv`. `Files` scope, `--strict` and `--config-file` for the generated `.yamllint.yml`                                                                                                                                                              |
+| actionlint                 | Managed (`aqua:rhysd/actionlint`), with the runtime package ShellCheck. `Files` scope on `.github/workflows/`, with `-pyflakes=`                                                                                                                                                                       |
+| zizmor                     | Managed (`aqua:zizmorcore/zizmor`). `Files` scope. `--offline`, `--no-ignores`, `--config` for the generated `zizmor.yml`, the `pedantic` persona                                                                                                                                                      |
+| tombi                      | Managed (`aqua:tombi-toml/tombi`). `Files` scope, `tombi lint --error-on-warnings`. It downloads the SchemaStore catalog                                                                                                                                                                               |
+| html-validate              | Managed (`npm:html-validate`), with the runtime `node`. `Files` scope, `--config` for the generated `.htmlvalidate.json`                                                                                                                                                                               |
 | markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
 | ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first. The file has the `src` paths and the Python version of each `pyproject.toml`                                                                                                        |
 | ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                                                                                                                          |

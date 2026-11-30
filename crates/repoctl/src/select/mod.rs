@@ -74,8 +74,8 @@ impl<'a> Selection<'a> {
 /// has the marker. A `Directory` tool runs in a marker directory when a listed file inside
 /// it matches the globs of the tool, and the deepest marker directory owns the file.
 /// The generated config files of all tools are not matched, so a tool is never selected
-/// for its own config file. A file that a `skip` entry names for a tool is not a file of
-/// that tool.
+/// for its own config file. A file that matches the excludes of a tool, or that a `skip`
+/// entry names for a tool, is not a file of that tool.
 pub(crate) fn select<'a>(
     tools: &'a [Tool],
     listed: &[PathBuf],
@@ -83,21 +83,18 @@ pub(crate) fn select<'a>(
     root: &Path,
     exceptions: &Exceptions,
 ) -> Result<Vec<Selection<'a>>> {
-    let generated: Vec<&Path> = tools
-        .iter()
-        .filter_map(|tool| tool.config.as_ref())
-        .map(|config| Path::new(config.path))
-        .collect();
     let mut selections = Vec::new();
     for tool in tools {
-        let globs = compile(tool)?;
+        let globs = compile(tool, tool.globs)?;
+        let excludes = compile(tool, tool.excludes)?;
         let matching = |files: &[PathBuf]| {
             let mut selected = Vec::new();
             let mut matched = BTreeSet::new();
             for file in files {
                 let hits = globs.matches(file);
                 if !hits.is_empty()
-                    && !generated.contains(&file.as_path())
+                    && !excludes.is_match(file)
+                    && !generated(tools, file)
                     && !exceptions.skipped(tool.name, file)
                 {
                     matched.extend(hits);
@@ -136,6 +133,18 @@ pub(crate) fn select<'a>(
         }
     }
     Ok(selections)
+}
+
+/// Whether `file` is the generated config file of one of `tools`. The generated file of a
+/// `Directory` tool is in each of its directories, so a file with its name is generated in any
+/// directory.
+fn generated(tools: &[Tool], file: &Path) -> bool {
+    tools.iter().any(|tool| {
+        tool.config.as_ref().is_some_and(|config| match tool.scope {
+            Scope::Directory { .. } => file.file_name() == Path::new(config.path).file_name(),
+            _ => file == Path::new(config.path),
+        })
+    })
 }
 
 /// The file lists that give the directories of a `Directory` tool.
@@ -204,7 +213,7 @@ fn owners(found: &[PathBuf], files: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-fn compile(tool: &Tool) -> Result<GlobSet> {
+fn compile(tool: &Tool, globs: &[&str]) -> Result<GlobSet> {
     let invalid = |error: globset::Error| {
         Fatal::one(format!(
             "invalid glob in the table entry of {}: {error}",
@@ -212,7 +221,7 @@ fn compile(tool: &Tool) -> Result<GlobSet> {
         ))
     };
     let mut builder = GlobSetBuilder::new();
-    for glob in tool.globs {
+    for glob in globs {
         builder.add(Glob::new(glob).map_err(invalid)?);
     }
     builder.build().map_err(invalid)

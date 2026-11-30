@@ -36,6 +36,7 @@ pub(super) const OXLINT: Tool = Tool {
     setup: &[],
     optional_paths: &[],
     layouts: &[],
+    excludes: &[],
     scope: Scope::Files,
     prefix: "",
     check: &[
@@ -71,7 +72,7 @@ pub(super) const OXLINT: Tool = Tool {
         CONFIG,
     ]),
     config: Some(Config {
-        content: include_str!("../configs/oxlint.repoctl.json"),
+        content: include_str!("../configs/oxlint.repoctl.jsonc"),
         path: ".oxlintrc.json",
         pass: ConfigPass::Flag("-c"),
     }),
@@ -112,6 +113,7 @@ pub(super) const TSC: Tool = Tool {
         "**/tsconfig.json",
         "**/package.json",
     ],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::FileName("tsconfig.json"),
     },
@@ -157,6 +159,7 @@ pub(super) const KNIP: Tool = Tool {
         "**/*.jsx",
         "**/package.json",
     ],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::PackageRoot,
     },

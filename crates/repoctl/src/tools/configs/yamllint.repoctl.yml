@@ -1,0 +1,30 @@
+# repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.
+---
+extends: default
+rules:
+  # oxfmt owns the layout. These rules check only the layout, and some of them contradict it,
+  # such as `braces`, which rejects the space that oxfmt puts inside `{ }`.
+  braces: disable
+  brackets: disable
+  colons: disable
+  commas: disable
+  empty-lines: disable
+  hyphens: disable
+  indentation: disable
+  new-line-at-end-of-file: disable
+  new-lines: disable
+  trailing-spaces: disable
+  # oxfmt puts one space before a comment that follows a value.
+  comments:
+    min-spaces-from-content: 1
+  line-length:
+    max: 100
+  # GitHub Actions has the key `on`.
+  truthy:
+    check-keys: false
+  octal-values: enable
+  float-values:
+    forbid-inf: true
+    forbid-nan: true
+    forbid-scientific-notation: true
+    require-numeral-before-decimal: true

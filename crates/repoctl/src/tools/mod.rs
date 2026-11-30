@@ -22,6 +22,17 @@ pub(crate) fn formatter(name: &str) -> bool {
         .any(|language| matches!(&language.format, Coverage::Tools(names) if names.contains(&name)))
 }
 
+/// The lock files that a package manager writes. They match the globs of the data languages,
+/// but only the dependency audit reads them.
+pub(crate) const LOCK_FILES: &[&str] = &[
+    "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
+    "**/pnpm-lock.yaml",
+];
+
+/// The GitHub Actions workflow files.
+pub(crate) const WORKFLOWS: &[&str] = &[".github/workflows/*.yml", ".github/workflows/*.yaml"];
+
 /// The placeholder in a command that repoctl replaces with the config flag and path.
 pub(crate) const CONFIG: &str = "{config}";
 
@@ -33,6 +44,9 @@ pub(crate) struct Tool {
     pub(crate) source: Source,
     /// Files that select the tool and that it checks, such as "**/*.py".
     pub(crate) globs: &'static [&'static str],
+    /// Files that match `globs` but that the tool does not check, such as the lock files that
+    /// a package manager writes.
+    pub(crate) excludes: &'static [&'static str],
     /// How the tool gets its files.
     pub(crate) scope: Scope,
     /// Text before each file argument. markdownlint-cli2 reads each argument as a glob,

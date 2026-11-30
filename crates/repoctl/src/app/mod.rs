@@ -131,6 +131,9 @@ fn list_selected(
                         language.name
                     )?;
                 }
+                Coverage::NotCovered { reason } => {
+                    writeln!(out, "{}: {category}: not covered ({reason})", language.name)?;
+                }
             }
         }
     }

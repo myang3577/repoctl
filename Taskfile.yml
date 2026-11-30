@@ -1,3 +1,4 @@
+---
 version: "3"
 
 tasks:
@@ -36,8 +37,9 @@ tasks:
       - cargo upgrade --incompatible
       - cargo update
       - |
-        cargo run --locked --quiet -p repoctl -- tools --all | while read -r name package version; do
-          if [ -n "$version" ]; then
-            echo "$name: pinned $version, latest $(mise latest "$package")"
-          fi
-        done
+        cargo run --locked --quiet -p repoctl -- tools --all |
+          while read -r name package version; do
+            if [ -n "$version" ]; then
+              echo "$name: pinned $version, latest $(mise latest "$package")"
+            fi
+          done

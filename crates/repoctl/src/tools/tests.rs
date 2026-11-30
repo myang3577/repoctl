@@ -125,7 +125,7 @@ fn a_coverage_names_an_entry_of_the_tool_table() {
                         assert!(tool(name).is_some(), "{} {category}: {name}", language.name);
                     }
                 }
-                Coverage::NotApplicable { reason } => {
+                Coverage::NotApplicable { reason } | Coverage::NotCovered { reason } => {
                     assert!(!reason.trim().is_empty(), "{} {category}", language.name);
                 }
             }

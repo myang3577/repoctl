@@ -161,6 +161,18 @@ const PYTHON_CATEGORIES: &str = "Python: format: ruff-format\n\
                                  Python: dependency audit: osv-scanner\n\
                                  Python: structure: structlint\n";
 
+/// The categories of TOML, which the exception file `repoctl.toml` selects.
+const TOML_CATEGORIES: &str = "TOML: format: oxfmt\n\
+                               TOML: lint: tombi\n\
+                               TOML: type check: tombi\n\
+                               TOML: dead code: not applicable (the files hold data, not code)\n\
+                               TOML: unused dependencies: not applicable (the files declare no \
+                               dependencies of their own)\n\
+                               TOML: dependency audit: not applicable (the files declare no \
+                               dependencies of their own)\n\
+                               TOML: structure: not applicable (structlint checks source code \
+                               only)\n";
+
 #[test]
 fn tools_lists_the_selected_tools() -> TestResult {
     let files = ["a.py", "b.txt"].map(Into::into);
@@ -310,7 +322,7 @@ fn tools_applies_the_skips() -> TestResult {
     list_selected_in(dir.path(), &mut out).map_err(|e| e.to_string())?;
     assert_eq!(
         String::from_utf8(out)?,
-        format!("demo: built in, 1 files (**/*.py)\n{PYTHON_CATEGORIES}")
+        format!("demo: built in, 1 files (**/*.py)\n{PYTHON_CATEGORIES}{TOML_CATEGORIES}")
     );
     Ok(())
 }

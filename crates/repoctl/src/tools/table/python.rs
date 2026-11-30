@@ -6,7 +6,7 @@ const GLOBS: &[&str] = &["**/*.py", "**/*.pyi"];
 
 /// The latest uv on the day of the work. The `pipx:` backend of mise needs uv to install a
 /// tool.
-const UV: Package = Package {
+pub(super) const UV: Package = Package {
     name: "uv",
     version: "0.13.7",
 };
@@ -29,17 +29,21 @@ const RUFF_CONFIG: Config = Config {
     pass: ConfigPass::Flag("--config"),
 };
 
+/// `ruff` and `ruff-format` are two commands of one ruff release.
+const RUFF_SOURCE: Source = Source::Managed {
+    package: "ruff",
+    version: "0.17.4",
+    runtime: &[],
+};
+
 const RUFF_OTHERS: &[&str] = &["ruff.toml", ".ruff.toml", "pyproject.toml:tool.ruff"];
 
 pub(super) const RUFF_FORMAT: Tool = Tool {
     name: "ruff-format",
     allow: None,
-    source: Source::Managed {
-        package: "ruff",
-        version: "0.17.4",
-        runtime: &[],
-    },
+    source: RUFF_SOURCE,
     globs: GLOBS,
+    excludes: &[],
     scope: Scope::Files,
     prefix: "",
     check: &["ruff", "format", "--check", CONFIG],
@@ -58,12 +62,9 @@ pub(super) const RUFF_FORMAT: Tool = Tool {
 pub(super) const RUFF: Tool = Tool {
     name: "ruff",
     allow: None,
-    source: Source::Managed {
-        package: "ruff",
-        version: "0.17.4",
-        runtime: &[],
-    },
+    source: RUFF_SOURCE,
     globs: GLOBS,
+    excludes: &[],
     scope: Scope::Files,
     prefix: "",
     check: &["ruff", "check", "--no-fix", CONFIG],
@@ -92,6 +93,7 @@ pub(super) const TY: Tool = Tool {
         runtime: &[],
     },
     globs: GLOBS,
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::FileName("pyproject.toml"),
     },
@@ -125,6 +127,7 @@ pub(super) const VULTURE: Tool = Tool {
         runtime: &[UV],
     },
     globs: GLOBS,
+    excludes: &[],
     scope: Scope::Whole,
     prefix: "",
     check: &["vulture", CONFIG],
@@ -168,6 +171,7 @@ pub(super) const DEPTRY: Tool = Tool {
         }],
     },
     globs: &["**/*.py", "**/*.pyi", "**/pyproject.toml", "**/uv.lock"],
+    excludes: &[],
     scope: Scope::Directory {
         markers: Markers::FileName("pyproject.toml"),
     },

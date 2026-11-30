@@ -1,4 +1,4 @@
-use crate::tools::{CONFIG, Config, ConfigPass, Package, Scope, Source, Tool};
+use crate::tools::{CONFIG, Config, ConfigPass, LOCK_FILES, Package, Scope, Source, Tool};
 
 /// The latest Node release on the day of the work. mise runs the `npm:` tools with it.
 pub(super) const NODE: Package = Package {
@@ -15,9 +15,25 @@ pub(super) const OXFMT: Tool = Tool {
         runtime: &[],
     },
     globs: &[
-        "**/*.md", "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx", "**/*.ts", "**/*.mts",
-        "**/*.cts", "**/*.tsx",
+        "**/*.md",
+        "**/*.js",
+        "**/*.mjs",
+        "**/*.cjs",
+        "**/*.jsx",
+        "**/*.ts",
+        "**/*.mts",
+        "**/*.cts",
+        "**/*.tsx",
+        "**/*.json",
+        "**/*.jsonc",
+        "**/*.yml",
+        "**/*.yaml",
+        "**/*.toml",
+        "**/*.html",
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
     ],
+    excludes: LOCK_FILES,
     scope: Scope::Files,
     prefix: "",
     check: &["oxfmt", "--check", CONFIG],
@@ -52,6 +68,7 @@ pub(super) const MARKDOWNLINT: Tool = Tool {
         runtime: &[NODE],
     },
     globs: &["**/*.md"],
+    excludes: &[],
     scope: Scope::Files,
     prefix: ":",
     check: &["markdownlint-cli2", CONFIG],

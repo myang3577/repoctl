@@ -92,17 +92,15 @@ fn fix_does_not_apply_an_unsafe_fix() -> TestResult {
 
 #[test]
 fn a_skip_removes_a_file_from_biome() -> TestResult {
-    let dir = settled(&[("a.css", CLEAN), ("b.css", CLEAN)])?;
-    write(
-        dir.path(),
-        &[
-            ("b.css", "b{color:red;}\n"),
-            (
-                "repoctl.toml",
-                "[[skip]]\ntool = \"biome\"\npath = \"b.css\"\nreason = \"generated\"\n",
-            ),
-        ],
-    )?;
+    let dir = settled(&[
+        ("a.css", CLEAN),
+        ("b.css", CLEAN),
+        (
+            "repoctl.toml",
+            "[[skip]]\ntool = \"biome\"\npath = \"b.css\"\nreason = \"generated\"\n",
+        ),
+    ])?;
+    write(dir.path(), &[("b.css", "b{color:red;}\n")])?;
     let (code, out) = check(dir.path())?;
     assert!(out.contains("== biome (1 files)\n"), "{out}");
     assert_eq!(code, Some(0), "{out}");
@@ -124,7 +122,7 @@ fn a_nested_biome_config_fails_the_check() -> TestResult {
 
 #[test]
 fn biome_does_not_touch_other_languages() -> TestResult {
-    let dir = settled(&[("a.css", CLEAN), ("a.json", "{\"a\":1}\n")])?;
+    let dir = settled(&[("a.css", CLEAN), ("a.html", "<p>A</p>\n")])?;
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("== biome (1 files)\n"), "{out}");
