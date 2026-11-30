@@ -84,6 +84,7 @@ fn is_main_package(text: impl BufRead) -> io::Result<bool> {
 /// The state of the scan of the lines before the package clause.
 #[derive(Default)]
 struct BeforeClause {
+    started: bool,
     in_block_comment: bool,
     ignored: bool,
 }
@@ -92,7 +93,12 @@ impl BeforeClause {
     /// Reads one line. Returns whether the package is `main` when the line has the package
     /// clause, and None when the clause comes later.
     fn line(&mut self, line: &str) -> Option<bool> {
-        let mut rest = line;
+        let mut rest = if self.started {
+            line
+        } else {
+            self.started = true;
+            line.strip_prefix('\u{feff}').unwrap_or(line)
+        };
         loop {
             if self.in_block_comment {
                 rest = &rest[rest.find("*/")? + 2..];
@@ -100,9 +106,7 @@ impl BeforeClause {
             }
             rest = rest.trim_start();
             if let Some(comment) = rest.strip_prefix("//") {
-                self.ignored |= comment.strip_prefix("go:build").is_some_and(|expression| {
-                    expression.starts_with(char::is_whitespace) && expression.trim() == "ignore"
-                });
+                self.ignored |= is_ignore_directive(comment);
                 return None;
             }
             if let Some(comment) = rest.strip_prefix("/*") {
@@ -116,6 +120,19 @@ impl BeforeClause {
             return Some(!self.ignored && package_name(rest) == "main");
         }
     }
+}
+
+fn is_ignore_directive(comment: &str) -> bool {
+    let go_build = comment.strip_prefix("go:build").is_some_and(|expression| {
+        expression.starts_with(char::is_whitespace) && expression.trim() == "ignore"
+    });
+    let legacy = comment
+        .trim_start()
+        .strip_prefix("+build")
+        .is_some_and(|expression| {
+            expression.starts_with(char::is_whitespace) && expression.trim() == "ignore"
+        });
+    go_build || legacy
 }
 
 /// The name in a package clause, or the empty string when `text` is not a package clause.

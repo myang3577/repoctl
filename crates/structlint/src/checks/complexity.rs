@@ -64,62 +64,35 @@ impl Scorer<'_> {
 
     /// Visits all children at `nesting`. `else` blocks of guards add 1 and nest.
     fn children(&self, node: Node<'_>, nesting: usize) -> usize {
-        let mut total = 0;
-        let mut cursor = node.walk();
-        if !cursor.goto_first_child() {
-            return 0;
-        }
-        loop {
-            let child = cursor.node();
-            let field = cursor.field_name();
-            let guard = field.is_some_and(|field| {
-                self.syntax
-                    .guard_elses
-                    .iter()
-                    .any(|pair| *pair == (node.kind(), field))
-            });
-            total += if guard {
+        visit_children(node, |child, field| {
+            if self.is_guard_else(node, field) {
                 1 + self.visit(child, nesting + 1)
             } else {
                 self.visit(child, nesting)
-            };
-            if !cursor.goto_next_sibling() {
-                return total;
             }
-        }
+        })
     }
 
     /// Visits header children and `else` clauses at `nesting`, others one level deeper.
     fn branch_children(&self, node: Node<'_>, nesting: usize) -> usize {
-        let mut total = 0;
-        let mut cursor = node.walk();
-        if !cursor.goto_first_child() {
-            return 0;
-        }
-        loop {
-            let child = cursor.node();
-            let header = cursor
-                .field_name()
-                .is_some_and(|field| HEADER_FIELDS.contains(&field));
-            let field = cursor.field_name();
+        visit_children(node, |child, field| {
+            let header = field.is_some_and(|field| HEADER_FIELDS.contains(&field));
             let kind = child.kind();
+            let guard = self.is_guard_else(node, field);
             let alternative = self.syntax.elses.contains(&kind)
                 || self.syntax.flat_branches.contains(&kind)
-                || self.is_guard_else(node, field);
+                || guard;
             let level = if header || alternative {
                 nesting
             } else {
                 nesting + 1
             };
-            total += if self.is_guard_else(node, field) && !self.is_else_if(child) {
+            if guard && !self.is_else_if(child) {
                 1 + self.visit(child, nesting + 1)
             } else {
                 self.visit(child, level)
-            };
-            if !cursor.goto_next_sibling() {
-                return total;
             }
-        }
+        })
     }
 
     /// Returns whether `field` of `node` holds a block of an `else` that is not an
@@ -205,12 +178,28 @@ impl Scorer<'_> {
             if let Some(right) = node.child_by_field_name("right") {
                 self.collect_operators(right, operators);
             }
-        } else if self.syntax.transparent.contains(&node.kind()) {
-            let mut cursor = node.walk();
-            let children: Vec<Node<'n>> = node.named_children(&mut cursor).collect();
-            for child in children {
-                self.collect_operators(child, operators);
-            }
+            return;
+        }
+        if !self.syntax.transparent.contains(&node.kind()) {
+            return;
+        }
+        let mut cursor = node.walk();
+        for child in node.named_children(&mut cursor) {
+            self.collect_operators(child, operators);
+        }
+    }
+}
+
+fn visit_children<'n>(node: Node<'n>, mut f: impl FnMut(Node<'n>, Option<&str>) -> usize) -> usize {
+    let mut total = 0;
+    let mut cursor = node.walk();
+    if !cursor.goto_first_child() {
+        return 0;
+    }
+    loop {
+        total += f(cursor.node(), cursor.field_name());
+        if !cursor.goto_next_sibling() {
+            return total;
         }
     }
 }

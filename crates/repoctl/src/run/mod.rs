@@ -23,7 +23,7 @@ pub(crate) use batch::limit;
 pub(crate) use jobs::jobs;
 pub(crate) use mise::prepare;
 use pool::Message;
-pub(crate) use pool::threads;
+pub(crate) use pool::{map, threads};
 
 /// The command of a tool to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +47,8 @@ pub(crate) enum Scan {
 pub(crate) struct Job<'a> {
     /// The index of the tool in the selections.
     pub(crate) selection: usize,
+    /// Scheduling priority (higher starts earlier when running in parallel).
+    pub(crate) priority: u8,
     /// What the run covers, such as `12 files`.
     pub(crate) detail: String,
     pub(crate) work: Work<'a>,
@@ -109,8 +111,15 @@ pub(crate) fn execute(
     threads: usize,
     mut observe: impl FnMut(Event<'_>),
 ) -> Result<Vec<RunResult>> {
-    let outcomes = pool::map_observed(
+    let mut order: Vec<usize> = (0..jobs.len()).collect();
+    if threads > 1 {
+        // Start heavy jobs (Directory, Whole, Repository) before fast file-batch tools to
+        // reduce tail latency while keeping results in selection order.
+        order.sort_by(|&a, &b| jobs[b].priority.cmp(&jobs[a].priority));
+    }
+    let outcomes = pool::map_scheduled(
         &jobs,
+        &order,
         threads,
         |job| run_one(&job.work),
         |message| match message {

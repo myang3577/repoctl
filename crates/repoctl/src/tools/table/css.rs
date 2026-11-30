@@ -1,4 +1,4 @@
-use super::markdown::NODE;
+use super::shared::NODE;
 use crate::tools::{CONFIG, Config, ConfigPass, LOCK_FILES, Scope, Source, Tool};
 
 pub(super) const BIOME: Tool = Tool {

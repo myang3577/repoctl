@@ -7,6 +7,7 @@ mod html;
 mod markdown;
 mod python;
 mod rust;
+mod shared;
 mod toml;
 mod typescript;
 mod yaml;

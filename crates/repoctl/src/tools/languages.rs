@@ -1,11 +1,12 @@
 //! The language table: for each language, the tool or the reason for each category.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-use globset::{Glob, GlobSet, GlobSetBuilder};
+use globset::GlobSet;
 
-use crate::error::{Fatal, Result};
-use crate::tools::{LOCK_FILES, WORKFLOWS};
+use crate::error::Result;
+use crate::tools::{LOCK_FILES, WORKFLOWS, cached_pairs, compile_pair};
 
 /// One language and its coverage.
 pub(crate) struct Language {
@@ -205,24 +206,20 @@ pub(crate) const LANGUAGES: &[Language] = &[
     },
 ];
 
-fn set(globs: &[&str]) -> Result<GlobSet> {
-    let invalid = |error: globset::Error| Fatal::one(format!("invalid language glob: {error}"));
-    let mut builder = GlobSetBuilder::new();
-    for glob in globs {
-        builder.add(Glob::new(glob).map_err(invalid)?);
-    }
-    builder.build().map_err(invalid)
+fn compiled_languages() -> Result<&'static [(GlobSet, Option<GlobSet>)]> {
+    static CACHE: OnceLock<Vec<(GlobSet, Option<GlobSet>)>> = OnceLock::new();
+    cached_pairs(&CACHE, LANGUAGES, |language| {
+        compile_pair(language.globs, language.excludes, "invalid language glob")
+    })
 }
 
 /// The languages that have at least one file in `files`, in the order of the table.
 pub(crate) fn detected(files: &[PathBuf]) -> Result<Vec<&'static Language>> {
     let mut found = Vec::new();
-    for language in LANGUAGES {
-        let (globs, excludes) = (set(language.globs)?, set(language.excludes)?);
-        if files
-            .iter()
-            .any(|file| globs.is_match(file) && !excludes.is_match(file))
-        {
+    for (language, (globs, excludes)) in LANGUAGES.iter().zip(compiled_languages()?) {
+        if files.iter().any(|file| {
+            globs.is_match(file) && excludes.as_ref().is_none_or(|ex| !ex.is_match(file))
+        }) {
             found.push(language);
         }
     }

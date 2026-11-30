@@ -57,8 +57,7 @@ impl<'a, W: Output> Reporter<'a, W> {
                 writeln!(out, "{problem}")?;
             }
         }
-        let mut live = out
-            .is_terminal()
+        let mut live = (out.is_terminal() && (!selections.is_empty() || !problems.is_empty()))
             .then(|| Live::new(selections, totals, !problems.is_empty()));
         if let Some(live) = &mut live {
             live.draw(out)?;

@@ -11,6 +11,11 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
+/// File extensions supported by `structlint`.
+pub(crate) const EXTENSIONS: &[&str] = &[
+    "rs", "go", "py", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx",
+];
+
 /// A supported language, chosen by file extension.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {

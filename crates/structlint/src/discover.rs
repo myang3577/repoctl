@@ -50,8 +50,13 @@ pub(crate) fn source_files(roots: &[PathBuf]) -> Result<Vec<(PathBuf, Language)>
 /// `.gitattributes` files there apply to `root`. Outside a repository there are none.
 fn repository_directories(root: &Path) -> Result<Vec<PathBuf>, Error> {
     let root = absolute(root)?;
+    let start = if root.is_dir() {
+        root.as_path()
+    } else {
+        root.parent().unwrap_or(root.as_path())
+    };
     let mut found = Vec::new();
-    for directory in root.ancestors() {
+    for directory in start.ancestors() {
         found.push(directory.to_path_buf());
         if directory.join(".git").exists() {
             return Ok(found);

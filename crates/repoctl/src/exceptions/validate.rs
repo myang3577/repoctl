@@ -10,8 +10,14 @@ use crate::tools::{AllowSupport, Scope, Tool};
 /// `files` is the full list, not a staged list.
 pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf]) -> Result<()> {
     let mut problems = Vec::new();
-    for skip in &exceptions.skips {
+    for (index, skip) in exceptions.skips.iter().enumerate() {
         problems.extend(skip_problem(skip, tools, files));
+        if exceptions.skips[..index].contains(skip) {
+            problems.push(format!(
+                "{FILE}: [[skip]] {} {}: the entry is there two times",
+                skip.tool, skip.path
+            ));
+        }
     }
     for (index, allow) in exceptions.allows.iter().enumerate() {
         problems.extend(allow_problems(
@@ -189,7 +195,9 @@ fn oxlint_rule_problem(content: &str, rule: &str) -> Option<String> {
                 .and_then(serde_json::Value::as_object)
                 .is_some_and(|categories| {
                     categories.iter().any(|(name, value)| {
-                        name != "restriction" && !matches!(value.as_str(), Some("off" | "allow"))
+                        name != "restriction"
+                            && !matches!(value.as_str(), Some("off" | "allow"))
+                            && value != 0
                     })
                 });
             (!(plugin_on && category_on)).then(|| {
@@ -208,13 +216,16 @@ fn files_problems(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Vec<String>
     let Some(globs) = &rule.files else {
         return Vec::new();
     };
+    let Some(tool) = tools.iter().find(|tool| tool.name == rule.tool) else {
+        return Vec::new();
+    };
     let shown = format!("{FILE}: [[rules]] {} {}", rule.tool, rule.key);
-    let json = tools
-        .iter()
-        .find(|tool| tool.name == rule.tool)
-        .and_then(|tool| tool.config.as_ref())
-        .is_some_and(crate::tools::Config::is_json);
-    if !json {
+    let supports_overrides = tool.name != "knip"
+        && tool
+            .config
+            .as_ref()
+            .is_some_and(crate::tools::Config::is_json);
+    if !supports_overrides {
         return vec![format!(
             "{shown}: `files` works only for a tool with a JSON config, because it makes an \
              override"

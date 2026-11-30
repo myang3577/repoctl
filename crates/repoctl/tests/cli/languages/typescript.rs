@@ -1,11 +1,12 @@
 //! oxfmt, oxlint, tsc, and knip on TypeScript and JavaScript, each through the real tool.
 //! The tests with `node_modules` need the network for the package install.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use crate::common::{
-    TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, write,
+    TestResult, check, check_cannot_run, fixed, link_dir, repoctl, repository, settled, write,
 };
 
 pub(crate) const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
@@ -88,7 +89,7 @@ pub(crate) fn install(directory: &Path) -> TestResult {
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)
-        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
+        .env("MISE_TRUSTED_CONFIG_PATHS", directory)
         .status()?;
     assert!(status.success(), "npm install");
     Ok(())
@@ -110,12 +111,37 @@ fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
     Ok(())
 }
 
+/// Shared `node_modules` for the base `PACKAGE` (`typescript` and `knip`), installed once per
+/// test binary run to avoid repeating `npm install` across tests.
+fn base_packages() -> Result<&'static Path, Box<dyn std::error::Error>> {
+    static DIR: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    let result = DIR.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("ts-base-packages");
+        if !dir.join("node_modules/.package-lock.json").exists()
+            || !dir.join("node_modules/.bin").exists()
+        {
+            let _ = std::fs::remove_dir_all(&dir);
+            write(&dir, &[("mise.toml", MISE), ("package.json", PACKAGE)])
+                .map_err(|error| error.to_string())?;
+            install(&dir).map_err(|error| error.to_string())?;
+        }
+        Ok(dir)
+    });
+    match result {
+        Ok(path) => Ok(path),
+        Err(error) => Err(error.clone().into()),
+    }
+}
+
 /// A project with the packages installed and the generated files written.
 fn settled_project(
     extra: &[(&str, &str)],
 ) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let dir = repository(&project_files(extra))?;
-    install(dir.path())?;
+    link_dir(
+        &base_packages()?.join("node_modules"),
+        &dir.path().join("node_modules"),
+    )?;
     fixed(dir.path())?;
     Ok(dir)
 }

@@ -9,6 +9,7 @@ type Entries<'a> = BTreeMap<&'a Path, BTreeSet<&'a OsStr>>;
 
 /// Counts the entries of each directory under `roots`. An entry is a source file
 /// or a subdirectory that contains source files. Other files are not counted.
+#[cfg(feature = "walk")]
 pub(crate) fn check(
     roots: &[PathBuf],
     files: &[&Path],

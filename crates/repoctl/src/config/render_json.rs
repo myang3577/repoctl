@@ -81,6 +81,30 @@ pub(super) fn parses_to(text: &str, expected: &Value) -> bool {
     parse(text).is_ok_and(|parsed| parsed == *expected)
 }
 
+/// Finds the closing line and last entry line of `"overrides": [...]` in `lines`.
+pub(super) fn overrides_bounds(
+    lines: &[String],
+) -> std::result::Result<(usize, usize, usize), &'static str> {
+    let start = lines
+        .iter()
+        .position(|line| line.trim() == "\"overrides\": [")
+        .ok_or("the text has no line for `overrides`")?;
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let end = (start + 1..lines.len())
+        .find(|&at| {
+            lines[at].trim() == "]" && lines[at].len() - lines[at].trim_start().len() == indent
+        })
+        .ok_or("the text has no closing line for `overrides`")?;
+    let last = (start + 1..end)
+        .rev()
+        .find(|&at| {
+            let trimmed = lines[at].trim();
+            !trimmed.is_empty() && !trimmed.starts_with("//")
+        })
+        .ok_or("`overrides` has no entry")?;
+    Ok((indent, last, end))
+}
+
 /// Adds one entry to `overrides` for each rule that has `files`, after the entries of the
 /// embedded config, because the last matching override wins. The `allow` entries follow, one
 /// override for each rule with the files in file order, so that they win over the rules. The
@@ -103,20 +127,8 @@ fn add_overrides(
              {reason}"
         ))
     };
-    let start = lines
-        .iter()
-        .position(|line| line.trim() == "\"overrides\": [")
-        .ok_or_else(|| invalid("the text has no line for `overrides`".to_owned()))?;
-    let indent = lines[start].len() - lines[start].trim_start().len();
-    let end = lines[start..]
-        .iter()
-        .position(|line| line.trim() == "]" && line.len() - line.trim_start().len() == indent)
-        .map(|offset| start + offset)
-        .ok_or_else(|| invalid("the text has no closing line for `overrides`".to_owned()))?;
-    let last = (start + 1..end)
-        .rev()
-        .find(|&at| !lines[at].trim_start().starts_with("//"))
-        .ok_or_else(|| invalid("`overrides` has no entry".to_owned()))?;
+    let (indent, last, end) =
+        overrides_bounds(lines).map_err(|reason| invalid(reason.to_owned()))?;
     lines[last].push(',');
     let overrides = expected
         .get_mut("overrides")

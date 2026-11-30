@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -27,7 +27,7 @@ fn each_package_gets_only_its_owned_files_and_default_entries_stay() -> TestResu
         "app/vite.config.ts",
         "README.md",
     ]);
-    let config = parse(&scope("{}", Path::new(""), &files, &[])?)?;
+    let config = parse(&scope("{}", Path::new(""), &files, &HashSet::new())?)?;
     assert_eq!(
         config["workspaces"]["."]["project"],
         json!(["src/main.ts", "unused.ts"])
@@ -58,7 +58,7 @@ fn entry_paths_are_additive_and_rebased_per_package_root() -> TestResult {
     let entry = rule_of("knip", "entry", "[\"one/tools/run.ts\", \"two/run.js\"]")?;
     let binaries = rule_of("knip", "ignoreBinaries", "[\"task\"]")?;
     let base = render(&[&entry, &binaries])?;
-    let config = parse(&scope(&base, Path::new("one"), &files, &[])?)?;
+    let config = parse(&scope(&base, Path::new("one"), &files, &HashSet::new())?)?;
     let workspace = &config["workspaces"]["."];
     assert_eq!(workspace["entry"][2], "tools/run.ts");
     assert!(
@@ -78,9 +78,10 @@ fn entry_paths_are_additive_and_rebased_per_package_root() -> TestResult {
 #[test]
 fn literal_paths_are_escaped_and_generated_configs_do_not_change_scope() -> TestResult {
     let mut files = paths(&["package.json", "src/[id].ts", "src/a(b)!.js"]);
-    let before = scope("{}", Path::new(""), &files, &[])?;
+    let before = scope("{}", Path::new(""), &files, &HashSet::new())?;
     files.push(PathBuf::from("knip.jsonc"));
-    let after = scope("{}", Path::new(""), &files, &paths(&["knip.jsonc"]))?;
+    let generated = HashSet::from([Path::new("knip.jsonc")]);
+    let after = scope("{}", Path::new(""), &files, &generated)?;
     assert_eq!(before, after);
     let config = parse(&after)?;
     assert_eq!(config["workspaces"]["."]["project"][0], "src/\\[id\\].ts");
@@ -88,7 +89,7 @@ fn literal_paths_are_escaped_and_generated_configs_do_not_change_scope() -> Test
         config["workspaces"]["."]["project"][1],
         "src/a\\(b\\)\\!.js"
     );
-    assert!(scope("invalid", Path::new(""), &[], &[]).is_err());
+    assert!(scope("invalid", Path::new(""), &[], &HashSet::new()).is_err());
     Ok(())
 }
 
@@ -136,7 +137,7 @@ fn ambiguous_workspace_names_fail_instead_of_applying_another_packages_scope() {
             "apps/w/package.json",
             "apps/w/main.ts",
         ]);
-        let result = scope("{}", Path::new(""), &files, &[]);
+        let result = scope("{}", Path::new(""), &files, &HashSet::new());
         assert!(
             result.is_err_and(|error| error.to_string().contains("contains glob characters")),
             "{name}"
@@ -210,7 +211,7 @@ fn scope_is_written_and_checked_in_each_package_root() -> TestResult {
 #[test]
 fn css_files_are_project_files_so_their_imports_are_followed() -> TestResult {
     let files = paths(&["package.json", "src/app/globals.css", "README.md", "a.scss"]);
-    let config = parse(&scope("{}", Path::new(""), &files, &[])?)?;
+    let config = parse(&scope("{}", Path::new(""), &files, &HashSet::new())?)?;
     assert_eq!(
         config["workspaces"]["."]["project"],
         json!(["src/app/globals.css"])

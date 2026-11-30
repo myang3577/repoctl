@@ -53,7 +53,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Release builds need only Rust, not the development check tools.
-      MISE_DISABLE_TOOLS: aqua:taiki-e/cargo-llvm-cov,cargo:cargo-edit,go,task
+      MISE_DISABLE_TOOLS: aqua:taiki-e/cargo-llvm-cov,cargo:cargo-edit,go,python,task
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
       TARGET: ${{ matrix.target }}
     defaults:

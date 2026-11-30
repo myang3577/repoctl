@@ -12,56 +12,89 @@ pub(super) struct Check {
     pub(super) version: &'static [&'static str],
 }
 
-/// Returns true when the output of `mise ls --current --json` has an entry whose
+/// Returns true when `entries` has an entry whose `source.path` is a `mise.toml` inside
+/// `canonical_root`.
+fn entries_pinned(entries: &[Value], canonical_root: &Path) -> bool {
+    entries.iter().any(|entry| {
+        entry["source"]["path"]
+            .as_str()
+            .map(Path::new)
+            .is_some_and(|path| {
+                path.file_name().is_some_and(|name| name == "mise.toml")
+                    && fs::canonicalize(path).is_ok_and(|path| path.starts_with(canonical_root))
+            })
+    })
+}
+
+/// Returns true when the output of `mise ls --current --json <tool>` has an entry whose
 /// `source.path` is a file `mise.toml` inside `root`. The paths are compared after
 /// `canonicalize`, so that `/var` and `/private/var` on macOS, and the forms of a
 /// Windows path, are equal.
+#[cfg(test)]
 pub(super) fn is_pinned(json: &str, root: &Path) -> Result<bool, String> {
     let entries: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
     let Some(entries) = entries.as_array() else {
         return Err("the output is not a JSON array".to_owned());
     };
     let root = fs::canonicalize(root).map_err(|error| format!("{}: {error}", root.display()))?;
-    Ok(entries.iter().any(|entry| {
-        entry["source"]["path"]
-            .as_str()
-            .map(Path::new)
-            .is_some_and(|path| {
-                path.file_name().is_some_and(|name| name == "mise.toml")
-                    && fs::canonicalize(path).is_ok_and(|path| path.starts_with(&root))
-            })
-    }))
+    Ok(entries_pinned(entries, &root))
 }
 
-/// Checks the pin of the toolchain in the directory. Returns the problem, if any.
-pub(super) fn pin_problem(check: &Check, root: &Path) -> Option<String> {
+/// Checks all toolchains needed in `directory` with a single `mise ls --current --json`
+/// call. Returns one problem per missing pin, or one error if `mise` fails.
+pub(super) fn directory_pin_problems(
+    directory: &Path,
+    checks: &[&Check],
+    root: &Path,
+) -> Vec<String> {
     let output = match Command::new("mise")
-        .args(["ls", "--current", "--json", check.toolchain])
-        .current_dir(&check.directory)
+        .args(["ls", "--current", "--json"])
+        .current_dir(directory)
         .output()
     {
         Ok(output) => output,
-        Err(error) => return Some(format!("cannot run mise: {error}")),
+        Err(error) => return vec![format!("cannot run mise: {error}")],
     };
-    let shown = check.directory.display();
+    let shown = directory.display();
     if !output.status.success() {
-        return Some(format!(
-            "`mise ls --current --json {}` failed in {shown}:\n{}",
-            check.toolchain,
+        return vec![format!(
+            "`mise ls --current --json` failed in {shown}:\n{}",
             String::from_utf8_lossy(&output.stderr).trim_end()
-        ));
+        )];
     }
-    match is_pinned(&String::from_utf8_lossy(&output.stdout), root) {
-        Ok(true) => None,
-        Ok(false) => Some(format!(
-            "the project does not pin `{}` in a mise.toml inside the repository (in {shown}). {}",
-            check.toolchain, check.install_hint
-        )),
-        Err(error) => Some(format!(
-            "cannot read the output of `mise ls --current --json {}` in {shown}: {error}",
-            check.toolchain
-        )),
+    let map = match serde_json::from_slice::<Value>(&output.stdout) {
+        Ok(Value::Object(map)) => map,
+        Ok(_) => {
+            return vec![format!(
+                "cannot read the output of `mise ls --current --json` in {shown}: the output is \
+                 not a JSON object"
+            )];
+        }
+        Err(error) => {
+            return vec![format!(
+                "cannot read the output of `mise ls --current --json` in {shown}: {error}"
+            )];
+        }
+    };
+    let canonical_root = match fs::canonicalize(root) {
+        Ok(path) => path,
+        Err(error) => return vec![format!("{}: {error}", root.display())],
+    };
+    let mut problems = Vec::new();
+    for check in checks {
+        let pinned = map
+            .get(check.toolchain)
+            .and_then(Value::as_array)
+            .is_some_and(|entries| entries_pinned(entries, &canonical_root));
+        if !pinned {
+            problems.push(format!(
+                "the project does not pin `{}` in a mise.toml inside the repository (in \
+                 {shown}). {}",
+                check.toolchain, check.install_hint
+            ));
+        }
     }
+    problems
 }
 
 /// Runs the version command through `mise x --`. Returns the problem, if any.

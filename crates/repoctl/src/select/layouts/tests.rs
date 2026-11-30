@@ -137,3 +137,9 @@ fn no_layouts_give_empty_arguments() -> TestResult {
     assert_eq!(found, Some(&[][..]));
     Ok(())
 }
+
+#[test]
+fn utf8_bom_and_legacy_plus_build_ignore_are_handled() {
+    assert!(is_main("\u{feff}package main\n"));
+    assert!(!is_main("// +build ignore\n\npackage main\n"));
+}

@@ -15,10 +15,16 @@ fn setting(value: &Value) -> Option<Setting<'_>> {
             level,
             priority: None,
         }),
-        Value::Table(table) => Some(Setting {
-            level: table.get("level")?.as_str()?,
-            priority: table.get("priority").and_then(Value::as_integer),
-        }),
+        Value::Table(table) => {
+            let priority = match table.get("priority") {
+                None => None,
+                Some(value) => Some(value.as_integer()?),
+            };
+            Some(Setting {
+                level: table.get("level")?.as_str()?,
+                priority,
+            })
+        }
         _ => None,
     }
 }

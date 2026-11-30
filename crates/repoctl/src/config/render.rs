@@ -41,10 +41,11 @@ pub(super) fn render(
         Some(Extension::Licenses) => !exceptions.licenses.is_empty(),
         None => false,
     };
+    let base_content = super::lf(config.content);
     let content = if tool.name == "oxlint" {
-        Cow::Owned(super::profiles::apply(config.content, dependencies)?)
+        Cow::Owned(super::profiles::apply(&base_content, dependencies)?)
     } else {
-        Cow::Borrowed(config.content)
+        Cow::Borrowed(base_content.as_str())
     };
     if rules.is_empty() && allows.is_empty() && !extended && project.is_empty() {
         return Ok(content.into_owned());
@@ -53,10 +54,10 @@ pub(super) fn render(
     if config.is_json() {
         return super::render_json::render(name, &content, &rules, &allows);
     }
-    let mut expected: Table = config.content.parse().map_err(|error| {
+    let mut expected: Table = base_content.parse().map_err(|error| {
         Fatal::one(format!("the embedded config of {name} is invalid: {error}"))
     })?;
-    let mut text = config.content.to_owned();
+    let mut text = base_content;
     match tool.extension {
         Some(Extension::Words) => add_words(&mut text, &mut expected, &exceptions.words)?,
         Some(Extension::Licenses) => {
@@ -207,6 +208,9 @@ fn add_python(text: &mut String, expected: &mut Table, settings: &Settings) {
         lines.extend([key, " = ", &value.to_string(), "\n"]);
     }
     let head = text[..first_table(text)].trim_end_matches('\n').len();
+    if head == text.len() && head > 0 {
+        text.push('\n');
+    }
     let at = if head == 0 { 0 } else { head + 1 };
     text.insert_str(at, &lines);
     expected.extend(keys);

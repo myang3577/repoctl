@@ -30,6 +30,7 @@ fn lock(root: &Path) -> TestResult {
     let output = Command::new("mise")
         .args(["x", "--", "cargo", "generate-lockfile", "--offline"])
         .current_dir(root)
+        .env("MISE_TRUSTED_CONFIG_PATHS", std::env::temp_dir())
         .output()?;
     assert!(output.status.success(), "{}", text(&output.stderr));
     Ok(())

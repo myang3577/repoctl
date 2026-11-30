@@ -1,10 +1,5 @@
-use crate::tools::{CONFIG, Config, ConfigPass, LOCK_FILES, Package, Scope, Source, Tool};
-
-/// The latest Node release on the day of the work. mise runs the `npm:` tools with it.
-pub(super) const NODE: Package = Package {
-    name: "node",
-    version: "26.13.1",
-};
+use super::shared::NODE;
+use crate::tools::{CONFIG, Config, ConfigPass, LOCK_FILES, Scope, Source, Tool};
 
 pub(super) const OXFMT: Tool = Tool {
     name: "oxfmt",

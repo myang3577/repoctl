@@ -1,4 +1,4 @@
-use super::markdown::NODE;
+use super::shared::NODE;
 use crate::tools::{
     AllowSupport, CONFIG, Config, ConfigPass, Markers, Package, ProjectCheck, Scope, Setup, Source,
     Tool,

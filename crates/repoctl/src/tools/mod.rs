@@ -15,6 +15,50 @@ mod tests;
 pub(crate) use languages::{Coverage, detected};
 pub(crate) use table::TOOLS;
 
+use globset::{Glob, GlobSet, GlobSetBuilder};
+
+use crate::error::{Fatal, Result};
+
+/// Compiles `globs` into a `GlobSet`, prefixing errors with `context`.
+pub(crate) fn compile_globs(globs: &[&str], context: &str) -> Result<GlobSet> {
+    let invalid = |error: globset::Error| Fatal::one(format!("{context}: {error}"));
+    let mut builder = GlobSetBuilder::new();
+    for glob in globs {
+        builder.add(Glob::new(glob).map_err(invalid)?);
+    }
+    builder.build().map_err(invalid)
+}
+
+/// Compiles `globs` and optional `excludes` (returning `None` when `excludes` is empty).
+pub(crate) fn compile_pair(
+    globs: &[&str],
+    excludes: &[&str],
+    context: &str,
+) -> Result<(GlobSet, Option<GlobSet>)> {
+    let include = compile_globs(globs, context)?;
+    let exclude = (!excludes.is_empty())
+        .then(|| compile_globs(excludes, context))
+        .transpose()?;
+    Ok((include, exclude))
+}
+
+/// Returns a cached list of compiled `(globs, excludes)` pairs, initializing it once on
+/// first call.
+pub(crate) fn cached_pairs<T>(
+    cache: &'static std::sync::OnceLock<Vec<(GlobSet, Option<GlobSet>)>>,
+    items: &[T],
+    build: impl Fn(&T) -> Result<(GlobSet, Option<GlobSet>)>,
+) -> Result<&'static [(GlobSet, Option<GlobSet>)]> {
+    if let Some(cached) = cache.get() {
+        return Ok(cached);
+    }
+    let mut compiled = Vec::with_capacity(items.len());
+    for item in items {
+        compiled.push(build(item)?);
+    }
+    Ok(cache.get_or_init(|| compiled))
+}
+
 /// Whether the language table assigns `name` to formatting.
 pub(crate) fn formatter(name: &str) -> bool {
     languages::LANGUAGES
@@ -127,6 +171,7 @@ pub(crate) enum Scope {
 }
 
 /// The directories that a `Directory` tool runs in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Markers {
     /// The roots of Cargo projects: a `Cargo.toml` with a `[workspace]` table, or a
     /// `Cargo.toml` that has no workspace above it.

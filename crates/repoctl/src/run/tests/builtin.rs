@@ -9,6 +9,7 @@ fn run_structlint(root: &std::path::Path, names: &[&str]) -> (bool, String) {
     let files: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
     let job = Job {
         selection: 0,
+        priority: 1,
         detail: String::new(),
         work: Work::BuiltIn {
             tool: BuiltIn::Structlint,

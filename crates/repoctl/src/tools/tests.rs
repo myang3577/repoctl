@@ -185,3 +185,24 @@ fn only_a_check_without_a_fix_fails_on_output() {
         }
     }
 }
+
+#[test]
+fn lock_files_excluded_from_data_tools_are_audited_by_osv_scanner() -> Result<(), &'static str> {
+    let osv = tool("osv-scanner").ok_or("osv-scanner is not in the tool table")?;
+    for lock in super::LOCK_FILES {
+        assert!(osv.globs.contains(lock), "osv-scanner missing {lock}");
+    }
+    Ok(())
+}
+
+#[test]
+fn structlint_globs_match_supported_extensions() -> Result<(), &'static str> {
+    let entry = tool("structlint").ok_or("structlint is not in the tool table")?;
+    let expected: HashSet<String> = structlint::EXTENSIONS
+        .iter()
+        .map(|extension| format!("**/*.{extension}"))
+        .collect();
+    let actual: HashSet<String> = entry.globs.iter().map(|glob| (*glob).to_owned()).collect();
+    assert_eq!(actual, expected);
+    Ok(())
+}

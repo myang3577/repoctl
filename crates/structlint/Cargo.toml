@@ -5,8 +5,17 @@ edition.workspace = true
 description = "Opinionated structure checks for Rust, Go, Python, JavaScript, and TypeScript source files"
 publish.workspace = true
 
+[features]
+default = ["walk"]
+walk = ["dep:ignore"]
+
+[[bin]]
+name = "structlint"
+path = "src/main.rs"
+required-features = ["walk"]
+
 [dependencies]
-ignore = "0.4.34"
+ignore = { version = "0.4.34", optional = true }
 tree-sitter = "0.27.2"
 tree-sitter-go = "0.25.0"
 tree-sitter-javascript = "0.25.0"

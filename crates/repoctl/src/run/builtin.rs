@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::Outcome;
@@ -15,20 +14,7 @@ pub(crate) fn run(tool: BuiltIn, root: &Path, files: &[PathBuf], all_files: &[Pa
 fn structlint(root: &Path, files: &[PathBuf], all_files: &[PathBuf]) -> Outcome {
     let (passed, text) = match structlint::check_files(root, files, all_files) {
         Ok(diagnostics) if diagnostics.is_empty() => (true, String::new()),
-        Ok(diagnostics) => {
-            let mut lines: Vec<String> = diagnostics.iter().map(ToString::to_string).collect();
-            let rules: BTreeSet<_> = diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.rule)
-                .collect();
-            lines.extend(
-                rules
-                    .iter()
-                    .map(|rule| format!("help: {rule}: {}", rule.help())),
-            );
-            lines.push(format!("structlint: {} problems", diagnostics.len()));
-            (false, lines.join("\n") + "\n")
-        }
+        Ok(diagnostics) => (false, structlint::format_report(&diagnostics)),
         Err(error) => (false, format!("structlint: {error}\n")),
     };
     Outcome {

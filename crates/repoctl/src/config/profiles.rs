@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::render_json::{parse, parses_to, setting};
+use super::render_json::{overrides_bounds, parse, parses_to, setting};
 use crate::error::{Fatal, Result};
 
 const PROFILES: &str = include_str!("../tools/configs/oxlint.profiles.json");
@@ -142,18 +142,7 @@ fn insert_overrides(text: &str, entries: &[Value]) -> std::result::Result<String
         return Ok(text.to_owned());
     }
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    let start = lines
-        .iter()
-        .position(|line| line.trim() == "\"overrides\": [")
-        .ok_or("the text has no line for `overrides`")?;
-    let indent = indent_of(&lines[start]);
-    let end = (start + 1..lines.len())
-        .find(|&at| lines[at].trim() == "]" && indent_of(&lines[at]) == indent)
-        .ok_or("the text has no closing line for `overrides`")?;
-    let last = (start + 1..end)
-        .rev()
-        .find(|&at| !lines[at].trim_start().starts_with("//"))
-        .ok_or("`overrides` has no entry")?;
+    let (indent, last, end) = overrides_bounds(&lines)?;
     lines[last].push(',');
     let pad = " ".repeat(indent + 2);
     let mut new_lines: Vec<String> = Vec::new();
@@ -179,42 +168,51 @@ fn edit(content: &str, expected: &Value, touched: &[&str]) -> std::result::Resul
         .iter()
         .position(|line| line.trim() == "\"rules\": {")
         .ok_or("the text has no line for `rules`")?;
-    let indent = indent_of(&lines[rules_at]) + 2;
+    let rules_indent = indent_of(&lines[rules_at]);
+    let indent = rules_indent + 2;
     let mut added = 0;
     for key in touched {
+        let rules_end = (rules_at + 1..lines.len())
+            .find(|&at| lines[at].trim().starts_with('}') && indent_of(&lines[at]) == rules_indent)
+            .unwrap_or(lines.len());
         let prefix = format!("\"{key}\":");
-        let existing = lines
-            .iter()
-            .position(|line| indent_of(line) == indent && line.trim_start().starts_with(&prefix));
+        let existing = (rules_at + 1..rules_end).find(|&at| {
+            indent_of(&lines[at]) == indent && lines[at].trim_start().starts_with(&prefix)
+        });
         let mut new_lines = entry_lines(key, &expected["rules"][*key], indent)?;
         let Some(start) = existing else {
+            let count = new_lines.len();
             lines.splice(rules_at + 1 + added..rules_at + 1 + added, new_lines);
-            added += 1;
+            added += count;
             continue;
         };
-        let end = entry_end(&lines, start, indent);
+        let end = entry_end(&lines, start, rules_end, indent);
+        let last_non_blank = (start..end)
+            .rev()
+            .find(|&at| !lines[at].trim().is_empty())
+            .unwrap_or(start);
         // The last entry of an object has no comma.
-        if !lines[end - 1].ends_with(',')
+        if !lines[last_non_blank].trim_end().ends_with(',')
             && let Some(last) = new_lines.last_mut()
         {
             last.pop();
         }
-        lines.splice(start..end, new_lines);
+        lines.splice(start..=last_non_blank, new_lines);
     }
     Ok(lines.join("\n") + "\n")
 }
 
 /// The entry ends before the next key or comment at its indent. A closing bracket at the same
 /// indent belongs to the entry.
-fn entry_end(lines: &[String], start: usize, indent: usize) -> usize {
-    (start + 1..lines.len())
+fn entry_end(lines: &[String], start: usize, limit: usize, indent: usize) -> usize {
+    (start + 1..limit)
         .find(|&at| {
             let line = lines[at].trim_start();
             let closing = line.starts_with([']', '}']);
             !line.is_empty()
                 && (indent_of(&lines[at]) < indent || (indent_of(&lines[at]) == indent && !closing))
         })
-        .unwrap_or(lines.len())
+        .unwrap_or(limit)
 }
 
 fn indent_of(line: &str) -> usize {
@@ -254,24 +252,42 @@ fn entry_lines(
 /// The setting of a rule after a profile: the severity of the profile, and the options of
 /// the embedded config with those of the profile merged in.
 fn combine(key: &str, base: &Value, profile: &Value) -> std::result::Result<Value, String> {
+    if matches!(profile.as_str(), Some("off" | "allow")) || profile == 0 {
+        return Ok(profile.clone());
+    }
     let (base, profile) = (setting(key, base)?, setting(key, profile)?);
     let mut merged = vec![profile[0].clone()];
     match (base.get(1), profile.get(1)) {
         (Some(Value::Object(base)), Some(Value::Object(own))) => {
-            let mut options = base.clone();
-            for (name, value) in own {
-                match (options.get_mut(name), value) {
-                    (Some(Value::Array(list)), Value::Array(more)) => {
-                        list.extend(more.iter().cloned());
-                    }
-                    _ => {
-                        options.insert(name.clone(), value.clone());
-                    }
-                }
-            }
-            merged.push(Value::Object(options));
+            merged.push(Value::Object(merge_options(base, own)));
         }
         (base, own) => merged.extend(own.or(base).cloned()),
     }
     Ok(Value::Array(merged))
+}
+
+fn merge_options(
+    base: &serde_json::Map<String, Value>,
+    own: &serde_json::Map<String, Value>,
+) -> serde_json::Map<String, Value> {
+    let mut options = base.clone();
+    for (name, value) in own {
+        match (options.get_mut(name), value) {
+            (Some(Value::Array(list)), Value::Array(more)) => {
+                extend_unique(list, more);
+            }
+            _ => {
+                options.insert(name.clone(), value.clone());
+            }
+        }
+    }
+    options
+}
+
+fn extend_unique(list: &mut Vec<Value>, more: &[Value]) {
+    for item in more {
+        if !list.contains(item) {
+            list.push(item.clone());
+        }
+    }
 }
