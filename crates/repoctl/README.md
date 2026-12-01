@@ -227,7 +227,7 @@ checks that each `tsconfig.json` has the compiler options of repoctl, such as `s
 
 ty needs `.venv` and deptry needs `uv.lock` in their directory. Without them, repoctl stops
 with exit status 2 and prints the step. deptry runs as `uv run --locked --with deptry==<version>`,
-so it syncs `.venv` and can build the project. ty is a 0.0.x release.
+so it syncs `.venv` and can build the project.
 
 biome checks `.css`, `.json`, and `.jsonc` files. For JSON it only lints, because oxfmt
 formats JSON. The generated `biome.json` turns off the other languages of Biome, because oxfmt

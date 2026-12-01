@@ -192,7 +192,7 @@ fn ty_reports_a_type_error_and_ignores_a_nested_config() -> TestResult {
     let (code, out) = check(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("== ty (.)\n"), "{out}");
-    assert!(out.contains("invalid-return-type"), "{out}");
+    assert!(out.contains("invalid-explicit-return"), "{out}");
     assert!(out.contains("sub/ty.toml is a config file of ty."), "{out}");
     Ok(())
 }
