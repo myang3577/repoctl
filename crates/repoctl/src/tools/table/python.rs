@@ -77,13 +77,12 @@ pub(super) const RUFF: Tool = Tool {
     fails_on_output: false,
 };
 
-/// ty is a 0.0.x release: its rules and its output can change between versions.
 pub(super) const TY: Tool = Tool {
     name: "ty",
     allow: None,
     source: Source::Managed {
         package: "ty",
-        version: "0.0.101",
+        version: "1.0.0",
         runtime: &[],
     },
     globs: GLOBS,

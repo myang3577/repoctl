@@ -1268,7 +1268,7 @@ each Rust advisory is reported one time.
 | html-validate              | Managed (`npm:html-validate`), with the runtime `node`. `Files` scope, `--config` for the generated `.htmlvalidate.json`                                                                                                                                                                               |
 | markdownlint-cli2          | Managed, with the runtime `node` and the file prefix `:`                                                                                                                                                                                                                                               |
 | ruff format, ruff          | Managed. They share one generated `ruff.toml`, which repoctl writes and checks one time. `ruff format` runs first. The file has the `src` paths and the Python version of each `pyproject.toml`                                                                                                        |
-| ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`. ty is a 0.0.x release                                                                                                                                                                                          |
+| ty                         | Managed. `Directory` scope with the marker `pyproject.toml` and the setup path `.venv`                                                                                                                                                                                                                 |
 | vulture                    | Managed (`pipx:vulture`), with the runtime package `uv`. `Whole` scope                                                                                                                                                                                                                                 |
 | deptry                     | Project (toolchain `uv`). `Directory` scope with `pyproject.toml` markers, the setup path `uv.lock`, and the optional path `src`. An `allow` entry is an argument of the run                                                                                                                           |
 | oxlint                     | Managed, with the runtime packages `node` and `npm:oxlint-tsgolint`. One run with `--type-aware`                                                                                                                                                                                                       |
@@ -1551,9 +1551,8 @@ Two later steps are not in this stack, and each is also one pull request:
    repository must have `* text=auto eol=lf` in its root `.gitattributes`. repoctl does
    not check it. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
    fails on each Markdown file.
-9. **ty is a 0.0.x release.** Its rules and output can change between versions. A
-   parent directory run of ty also checks the files of a nested directory with its own
-   `pyproject.toml`.
+9. **ty checks nested projects.** A parent directory run of ty also checks the files of a
+   nested directory with its own `pyproject.toml`.
 10. **`uv run --locked` changes the environment.** The deptry run syncs `.venv` of the
     project, and it can build the project, such as the maturin extension of tft-ai. The
     first run can be slow. It changed only files that Git ignores. On a copy of tft-ai
