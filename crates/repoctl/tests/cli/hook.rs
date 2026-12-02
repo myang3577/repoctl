@@ -22,7 +22,6 @@ fn a_new_hook_is_written_and_executable() -> TestResult {
     assert_eq!(output.status.code(), Some(0));
     let path = hooks.join("pre-commit");
     assert_eq!(fs::read_to_string(&path)?, HOOK);
-    #[cfg(unix)]
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&path)?.permissions()) & 0o777,
         0o755

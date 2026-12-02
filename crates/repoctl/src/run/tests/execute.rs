@@ -91,7 +91,6 @@ fn an_empty_command_is_an_error() {
     assert!(execute(vec![job], 1).is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_signal_is_a_failure() {
     let results = execute(vec![git(0, &[])], 1).unwrap_or_default();

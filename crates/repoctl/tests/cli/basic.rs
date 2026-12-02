@@ -99,7 +99,6 @@ fn tools_lists_the_selected_tools_the_languages_and_all_tools() -> TestResult {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn a_missing_mise_exits_two_with_the_install_command() -> TestResult {
     let dir = repository(&[("a.md", "# A\n")])?;

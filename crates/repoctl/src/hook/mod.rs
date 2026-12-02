@@ -17,7 +17,6 @@ pub(crate) fn install(out: &mut impl Write) -> Result<()> {
     let shown = path.display();
     match fs::read(&path) {
         Ok(existing) if existing == HOOK.as_bytes() => {
-            #[cfg(unix)]
             ensure_executable(&path)
                 .map_err(|error| Fatal::one(format!("cannot update {shown}: {error}")))?;
             writeln!(out, "The pre-commit hook is already installed: {shown}")?;
@@ -44,15 +43,11 @@ fn create(path: &Path) -> std::io::Result<()> {
     let mut options = OpenOptions::new();
     // `create_new` fails if another process made the file in the meantime.
     options.write(true).create_new(true);
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
     options.open(path)?.write_all(HOOK.as_bytes())?;
-    #[cfg(unix)]
-    ensure_executable(path)?;
-    Ok(())
+    ensure_executable(path)
 }
 
-#[cfg(unix)]
 fn ensure_executable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mode = fs::metadata(path)?.permissions().mode();

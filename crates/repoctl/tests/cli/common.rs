@@ -108,29 +108,9 @@ pub(crate) fn fixed(root: &Path) -> TestResult {
     Ok(())
 }
 
-/// Links directory `source` at `target` across Unix and Windows (falling back to a junction
-/// on Windows when symlink creation requires elevated privileges).
+/// Symlinks directory `source` at `target`.
 pub(crate) fn link_dir(source: &Path, target: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(source, target)
-    }
-    #[cfg(windows)]
-    {
-        if std::os::windows::fs::symlink_dir(source, target).is_ok() {
-            return Ok(());
-        }
-        let status = Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(target)
-            .arg(source)
-            .status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(std::io::Error::other("mklink /J failed"))
-        }
-    }
+    std::os::unix::fs::symlink(source, target)
 }
 
 /// A repository with `files`, where `repoctl fix` has written the generated files. The

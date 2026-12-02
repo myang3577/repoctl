@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PYTHON=python3
-if ! "$PYTHON" --version >/dev/null 2>&1; then
-  PYTHON=python
-fi
-
-RELEASE_SCRIPT="$(pwd)/scripts/release.sh" "$PYTHON" - <<'PY'
+RELEASE_SCRIPT="$(pwd)/scripts/release.sh" python3 - <<'PY'
 import hashlib
 import os
 import pathlib
@@ -14,7 +9,6 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
-import zipfile
 
 SCRIPT = os.environ["RELEASE_SCRIPT"]
 
@@ -80,9 +74,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(before, manifest.read_bytes())
 
     def test_archives_and_checksums(self):
-        for target in ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]:
-            windows = target.endswith("windows-msvc")
-            name = "repoctl.exe" if windows else "repoctl"
+        for target in ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]:
+            name = "repoctl"
             binary = self.root / "target" / target / "release" / name
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"test binary")
@@ -93,15 +86,10 @@ class ReleaseTests(unittest.TestCase):
                 archive.with_name(archive.name + ".sha256").read_text(),
                 f"{digest}  {archive.name}\n",
             )
-            if windows:
-                with zipfile.ZipFile(archive) as package:
-                    self.assertEqual(package.namelist(), [name])
-                    self.assertEqual(package.read(name), b"test binary")
-            else:
-                with tarfile.open(archive) as package:
-                    self.assertEqual(package.getnames(), [name])
-                    self.assertEqual(package.extractfile(name).read(), b"test binary")
-                    self.assertEqual(package.getmember(name).mode & 0o111, 0o111)
+            with tarfile.open(archive) as package:
+                self.assertEqual(package.getnames(), [name])
+                self.assertEqual(package.extractfile(name).read(), b"test binary")
+                self.assertEqual(package.getmember(name).mode & 0o111, 0o111)
 
 
 unittest.main()

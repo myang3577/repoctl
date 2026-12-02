@@ -28,8 +28,7 @@ fn entries_pinned(entries: &[Value], canonical_root: &Path) -> bool {
 
 /// Returns true when the output of `mise ls --current --json <tool>` has an entry whose
 /// `source.path` is a file `mise.toml` inside `root`. The paths are compared after
-/// `canonicalize`, so that `/var` and `/private/var` on macOS, and the forms of a
-/// Windows path, are equal.
+/// `canonicalize`, so that `/var` and `/private/var` on macOS are equal.
 #[cfg(test)]
 pub(super) fn is_pinned(json: &str, root: &Path) -> Result<bool, String> {
     let entries: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;

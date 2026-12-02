@@ -80,10 +80,7 @@ fn a_path_that_differs_only_by_a_link_is_the_same_path() -> TestResult {
     fs::create_dir(&real)?;
     fs::write(real.join("mise.toml"), "")?;
     let linked = dir.path().join("linked");
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, &linked)?;
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_dir(&real, &linked)?;
     assert!(is_pinned(&output(&linked.join("mise.toml")), &real)?);
     Ok(())
 }

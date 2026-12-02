@@ -2,19 +2,13 @@
 # Keep release versioning and packaging the same in CI and local releases.
 set -euo pipefail
 
-PYTHON=python3
-if ! "$PYTHON" --version >/dev/null 2>&1; then
-  PYTHON=python
-fi
-
-"$PYTHON" - "$@" <<'PY'
+python3 - "$@" <<'PY'
 import hashlib
 import pathlib
 import re
 import subprocess
 import sys
 import tarfile
-import zipfile
 
 if len(sys.argv) < 2:
     raise SystemExit("expected a release command")
@@ -55,24 +49,13 @@ elif command == "set-version" and len(args) == 1:
         path.write_text(text)
 elif command == "package" and len(args) == 2:
     release_version, target = version(args[0]), args[1]
-    windows = target.endswith("-windows-msvc")
-    binary_name = "repoctl.exe" if windows else "repoctl"
+    binary_name = "repoctl"
     binary = pathlib.Path("target") / target / "release" / binary_name
     output = pathlib.Path("dist")
     output.mkdir(exist_ok=True)
-    archive = output / f"repoctl-v{release_version}-{target}"
-    if windows:
-        archive = archive.with_name(archive.name + ".zip")
-        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
-            package.write(binary, binary_name)
-    else:
-        archive = archive.with_name(archive.name + ".tar.gz")
-        with tarfile.open(archive, "w:gz") as package:
-            def executable(info):
-                info.mode = 0o755
-                return info
-
-            package.add(binary, arcname=binary_name, filter=executable)
+    archive = output / f"repoctl-v{release_version}-{target}.tar.gz"
+    with tarfile.open(archive, "w:gz") as package:
+        package.add(binary, arcname=binary_name)
     with archive.open("rb") as source:
         checksum = hashlib.file_digest(source, "sha256").hexdigest()
     archive.with_name(archive.name + ".sha256").write_text(f"{checksum}  {archive.name}\n")

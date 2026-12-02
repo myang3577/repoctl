@@ -185,9 +185,8 @@ publishes the next patch release. A failed CI run does not release. Release runs
 time, so two pushes do not get the same version. GitHub keeps one pending run: a newer push
 replaces a pending run, and its release contains the changes of both pushes.
 
-Each release contains macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
-(x86-64) binaries, with SHA-256 checksums. Archives are `tar.gz` on Unix and `zip` on
-Windows. The release stays a draft until all builds pass.
+Each release contains macOS (arm64 and x86-64) and Linux (arm64 and x86-64) `tar.gz`
+archives with SHA-256 checksums. The release stays a draft until all builds pass.
 
 The release tag points to the checked source commit. The build writes the release version
 into the repoctl manifest and lockfile before compilation, so `repoctl --version` matches
@@ -229,8 +228,7 @@ for target in aarch64-apple-darwin x86_64-apple-darwin \
 done
 ```
 
-A manual release has no Windows binary unless you build one on Windows. State the
-supported targets in the release notes. Verify all checksums, then publish:
+Verify all checksums, then publish:
 
 ```sh
 (cd dist && shasum -a 256 --check ./*.sha256)
