@@ -559,7 +559,11 @@ repoctl owns the settings of each tool. A project cannot weaken them.
    drift, because a Git checkout on Windows can change them. The root `.gitattributes`
    sets `eol=lf` for the embedded files, and repoctl also writes and compares the
    embedded content with LF. The `others` of a tool can name a table or a key in a JSON
-   file, such as `package.json:jscpd`. `repoctl fix` first
+   file, such as `package.json:jscpd`. A generated file of a tool that no selection uses,
+   such as `biome.json` after the last JSON file is removed, is also a failure. repoctl
+   knows such a file by its first line, or by content equal to the embedded file for a
+   JSON file without comments. A file at the same path that the project wrote stays.
+   `repoctl fix` first removes these files and
    writes the generated files, then runs the fix commands one at a time, then runs
    the formatters again, then runs
    `check` and uses its exit status. A tool with no fix command runs nothing in `fix`.

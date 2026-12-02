@@ -62,3 +62,20 @@ fn a_comment_in_a_known_jsonc_file_is_valid() -> TestResult {
     assert_eq!(code, Some(0), "{out}");
     Ok(())
 }
+
+#[test]
+fn fix_removes_the_biome_config_when_no_json_file_is_left() -> TestResult {
+    let dir = settled(&[("a.json", CLEAN), ("b.md", "# B\n")])?;
+    assert!(dir.path().join("biome.json").exists());
+    fs::remove_file(dir.path().join("a.json"))?;
+    let (code, out) = check(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("biome.json is a generated file of biome, but repoctl does not select"),
+        "{out}"
+    );
+    fixed(dir.path())?;
+    assert!(!dir.path().join("biome.json").exists());
+    assert!(dir.path().join(".oxfmtrc.jsonc").exists());
+    Ok(())
+}
