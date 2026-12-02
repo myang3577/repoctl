@@ -196,15 +196,17 @@ pub(crate) fn npm_install(directory: &Path) -> TestResult {
     Ok(())
 }
 
-/// Installs `manifest` once into `CARGO_TARGET_TMPDIR/<cache_name>` and reuses its
-/// `node_modules` across test runs.
+/// Installs `manifest` once into `target/test-npm-cache/<cache_name>` and reuses its
+/// `node_modules` across both `cargo test` and `cargo llvm-cov` runs.
 pub(crate) fn cached_npm_packages(
     slot: &'static OnceLock<Result<PathBuf, String>>,
     cache_name: &str,
     manifest: &str,
 ) -> Result<&'static Path, Box<dyn Error>> {
     let result = slot.get_or_init(|| {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(cache_name);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-npm-cache")
+            .join(cache_name);
         if !dir.join("node_modules/.package-lock.json").exists()
             || !dir.join("node_modules/.bin").exists()
         {

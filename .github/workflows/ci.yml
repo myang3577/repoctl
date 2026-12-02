@@ -70,7 +70,152 @@ jobs:
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-
+      - run: task repoctl
       - if: matrix.coverage
-        run: task check
+        run: |
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov --no-report --locked --bins --lib
+          cargo llvm-cov --no-report --locked -p structlint --tests
       - if: ${{ !matrix.coverage }}
-        run: task repoctl && cargo test --locked && task release:test
+        run: |
+          cargo test --locked --bins --lib
+          cargo test --locked -p structlint --tests
+      - run: task release:test
+      - if: matrix.coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profraw-unit
+          path: target/llvm-cov-target/*.profraw
+          if-no-files-found: error
+
+  cli:
+    name: CLI (${{ matrix.os }}, ${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        shard: [1, 2, 3, 4]
+        include:
+          - os: ubuntu-latest
+            disable_tools: cargo:cargo-edit
+            coverage: true
+          - os: macos-latest
+            disable_tools: cargo:cargo-edit,aqua:taiki-e/cargo-llvm-cov
+            coverage: false
+    runs-on: ${{ matrix.os }}
+    env:
+      MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/.cache/golangci-lint
+            ~/Library/Caches/golangci-lint
+            ~/.cache/uv
+            ~/.local/share/pnpm/store
+            ~/Library/pnpm/store
+          key: >-
+            tools-${{ runner.os }}-${{ runner.arch }}-${{
+              hashFiles('mise.toml', 'crates/repoctl/src/tools/table/**')
+            }}
+          restore-keys: |
+            tools-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/test-npm-cache
+          key: >-
+            npm-fixtures-${{ runner.os }}-${{ runner.arch }}-s${{ matrix.shard }}-${{
+              hashFiles('crates/repoctl/tests/cli/**')
+            }}
+          restore-keys: |
+            npm-fixtures-${{ runner.os }}-${{ runner.arch }}-s${{ matrix.shard }}-
+      - if: matrix.coverage
+        run: |
+          cargo llvm-cov clean --workspace
+          bash scripts/test-shard.sh "$SHARD" 4 --coverage
+      - if: ${{ !matrix.coverage }}
+        run: bash scripts/test-shard.sh "$SHARD" 4
+      - if: matrix.coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profraw-cli-${{ matrix.shard }}
+          path: target/llvm-cov-target/*.profraw
+          if-no-files-found: error
+
+  coverage:
+    name: Coverage
+    needs: [check, cli]
+    runs-on: ubuntu-latest
+    env:
+      MISE_DISABLE_TOOLS: cargo:cargo-edit,go,python,task
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/.cache/golangci-lint
+            ~/Library/Caches/golangci-lint
+            ~/.cache/uv
+            ~/.local/share/pnpm/store
+            ~/Library/pnpm/store
+          key: >-
+            tools-${{ runner.os }}-${{ runner.arch }}-${{
+              hashFiles('mise.toml', 'crates/repoctl/src/tools/table/**')
+            }}
+          restore-keys: |
+            tools-${{ runner.os }}-${{ runner.arch }}-
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: profraw-*
+          path: profraw
+      - name: Merge coverage and enforce 95% line threshold
+        run: |
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov --no-run --locked
+          for dir in profraw/profraw-*; do
+            tag="$(basename "$dir")"
+            for file in "$dir"/*.profraw; do
+              cp "$file" "target/llvm-cov-target/${tag}-$(basename "$file")"
+            done
+          done
+          cargo llvm-cov report --fail-under-lines 95
