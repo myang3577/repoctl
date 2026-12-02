@@ -199,6 +199,12 @@ fn check_inner(
     let rendered = render_configs(tools, &all_selections, root, &files, &exceptions)?;
     let mut problems = config::check_drift(root, &all_selections, &rendered, &files);
     problems.extend(config::check_others(root, &all_selections, &files));
+    problems.extend(config::stale::problems(&config::stale::find(
+        root,
+        tools,
+        &all_selections,
+        &files,
+    )));
     let staged_selections;
     let selections = if let Some(listed) = &staged_files {
         staged_selections = select(tools, listed, &files, root, &exceptions)?;
@@ -282,6 +288,7 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Output) -> Result<bool> {
     }
     let rendered = render_configs(tools, &selections, root, &files, &exceptions)?;
     run::prepare(&selections, root)?;
+    config::stale::remove(root, &config::stale::find(root, tools, &selections, &files))?;
     config::write(root, &selections, &rendered, &files)?;
     fix_selected(&selections, root, &files, out)?;
     let prepared: HashSet<&'static str> = selections.iter().map(|s| s.tool.name).collect();

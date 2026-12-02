@@ -273,7 +273,9 @@ repoctl installs a tool from mise when a selected file needs it. It needs
 A tool with settings gets them from a file that repoctl generates, such as `ruff.toml`.
 `repoctl fix` writes the file. `repoctl check` fails when the file is missing or
 different, and when another config file of the tool exists, such as a `ruff.toml` in a
-subdirectory. Commit the generated files.
+subdirectory. Commit the generated files. When a tool is no longer selected, such as Biome
+after the last JSON file is removed, `repoctl check` fails on its generated file and
+`repoctl fix` removes it. A file at the same path that the project wrote stays.
 
 The generated `ruff.toml` is in the repository root, and ruff reads `requires-python` and
 the `src` layout only from a `pyproject.toml` next to its config file. Thus repoctl writes

@@ -1,4 +1,5 @@
-//! Generated config files: the drift check, the write, and the check for other config files.
+//! Generated config files: the drift check, the write, the check for other config files,
+//! and the removal of generated files that no selected tool uses.
 
 pub(crate) mod knip;
 mod merge;
@@ -6,6 +7,7 @@ mod others;
 mod profiles;
 mod render;
 mod render_json;
+pub(crate) mod stale;
 
 #[cfg(test)]
 mod extension_tests;
