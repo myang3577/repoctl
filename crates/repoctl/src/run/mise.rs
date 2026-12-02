@@ -63,7 +63,7 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<Envir
         return Err(Fatal(pin_problems));
     }
     let managed_specs = collect_managed_specs(&packages, &runtimes);
-    install_missing(packages, &runtimes, &installed)?;
+    install_missing(&packages, &runtimes, &installed)?;
     let env = resolve_environments(&managed_specs, &checks);
     check_versions(&checks, &env)?;
     Ok(env)
@@ -151,43 +151,117 @@ fn collect_sources<'a>(
 }
 
 fn install_missing(
-    packages: BTreeMap<Spec<'_>, Vec<Spec<'_>>>,
+    packages: &BTreeMap<Spec<'_>, Vec<Spec<'_>>>,
     runtimes: &BTreeSet<Spec<'_>>,
     installed: &HashSet<(String, String)>,
 ) -> Result<()> {
-    let is_installed = |(package, version): Spec<'_>| {
-        installed
-            .iter()
-            .any(|(name, ver)| name == package && ver == version)
-    };
-    let mut wave1: Vec<Vec<Spec<'_>>> = runtimes
-        .iter()
-        .copied()
-        .filter(|spec| !is_installed(*spec))
-        .map(|spec| vec![spec])
-        .collect();
-    let mut wave2: Vec<Vec<Spec<'_>>> = Vec::new();
-    for (tool, mut needed) in packages {
-        if runtimes.contains(&tool) || is_installed(tool) {
-            continue;
-        }
-        if needed.is_empty() {
-            wave1.push(vec![tool]);
-        } else {
-            needed.push(tool);
-            wave2.push(needed);
-        }
+    if install_waves(packages, runtimes, installed).is_empty() {
+        return Ok(());
     }
-    for step in [wave1, wave2] {
-        if step.is_empty() {
-            continue;
-        }
-        let problems = install_all(&step);
+    // Concurrent `mise install` processes race when rebuilding runtime symlinks.
+    let _guard = acquire_install_lock(&lock_path())?;
+    let installed = installed_packages("mise")?;
+    // The system temporary directory has no `mise.toml`, so an untrusted project config cannot
+    // make the install fail.
+    let directory = std::env::temp_dir();
+    for wave in install_waves(packages, runtimes, &installed) {
+        let problems = install_all(&directory, &wave);
         if !problems.is_empty() {
             return Err(Fatal(problems));
         }
     }
     Ok(())
+}
+
+/// Groups missing packages into sequential install waves: wave 1 installs missing runtimes and
+/// standalone tools in one batch; wave 2 groups runtime-dependent tools by their runtime list.
+pub(crate) fn install_waves<'a>(
+    packages: &BTreeMap<Spec<'a>, Vec<Spec<'a>>>,
+    runtimes: &BTreeSet<Spec<'a>>,
+    installed: &HashSet<(String, String)>,
+) -> Vec<Vec<Vec<Spec<'a>>>> {
+    let is_installed = |(package, version): Spec<'_>| {
+        installed
+            .iter()
+            .any(|(name, ver)| name == package && ver == version)
+    };
+    let mut first: Vec<Spec<'a>> = runtimes
+        .iter()
+        .copied()
+        .filter(|spec| !is_installed(*spec))
+        .collect();
+    let mut dependent: BTreeMap<&[Spec<'a>], Vec<Spec<'a>>> = BTreeMap::new();
+    for (&tool, needed) in packages {
+        if runtimes.contains(&tool) || is_installed(tool) {
+            continue;
+        }
+        if needed.is_empty() {
+            first.push(tool);
+        } else {
+            dependent.entry(needed.as_slice()).or_default().push(tool);
+        }
+    }
+    let mut waves = Vec::new();
+    if !first.is_empty() {
+        waves.push(vec![first]);
+    }
+    let second: Vec<Vec<Spec<'a>>> = dependent
+        .into_iter()
+        .map(|(needed, tools)| {
+            let mut group = needed.to_vec();
+            group.extend(tools);
+            group
+        })
+        .collect();
+    if !second.is_empty() {
+        waves.push(second);
+    }
+    waves
+}
+
+/// Returns the lock file path for the active mise data directory.
+pub(crate) fn lock_path_from(
+    mise_data_dir: Option<OsString>,
+    xdg_data_home: Option<OsString>,
+    home: Option<OsString>,
+) -> PathBuf {
+    let non_empty = |value: Option<OsString>| value.filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = non_empty(mise_data_dir)
+        .or_else(|| non_empty(xdg_data_home).map(|dir| dir.join("mise")))
+        .or_else(|| non_empty(home).map(|dir| dir.join(".local/share/mise")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join(".repoctl-install.lock")
+}
+
+fn lock_path() -> PathBuf {
+    lock_path_from(
+        std::env::var_os("MISE_DATA_DIR"),
+        std::env::var_os("XDG_DATA_HOME"),
+        std::env::var_os("HOME"),
+    )
+}
+
+/// Acquires an exclusive cross-process lock on `path`, creating parent directories if needed.
+pub(crate) fn acquire_install_lock(path: &Path) -> Result<std::fs::File> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            Fatal::one(format!(
+                "cannot create lock directory {}: {error}",
+                parent.display()
+            ))
+        })?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|error| {
+            Fatal::one(format!("cannot open lock file {}: {error}", path.display()))
+        })?;
+    file.lock()
+        .map_err(|error| Fatal::one(format!("cannot lock {}: {error}", path.display())))?;
+    Ok(file)
 }
 
 /// Queries `mise ls --installed --json` once in `temp_dir()`. Fails when mise cannot start;
@@ -227,17 +301,12 @@ pub(crate) fn parse_installed(json: &str) -> HashSet<(String, String)> {
 /// A package name and an exact version.
 type Spec<'a> = (&'a str, &'a str);
 
-/// Installs each group in parallel, a group in one command. Returns the problems.
-fn install_all(groups: &[Vec<Spec<'_>>]) -> Vec<String> {
-    // The system temporary directory has no `mise.toml`, so a project config that is not
-    // trusted cannot make the install fail.
-    let directory = std::env::temp_dir();
-    pool::map(groups, pool::threads(), |group| {
-        install("mise", &directory, group)
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+/// Installs each group sequentially so concurrent `mise install` processes cannot race.
+fn install_all(directory: &Path, groups: &[Vec<Spec<'_>>]) -> Vec<String> {
+    groups
+        .iter()
+        .filter_map(|group| install("mise", directory, group))
+        .collect()
 }
 
 /// The working directories of a selection.
