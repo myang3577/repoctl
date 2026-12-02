@@ -23,14 +23,8 @@ def version(value):
 
 
 if command == "next-version" and not args:
-    tags = subprocess.check_output(["git", "tag", "--list"], text=True).splitlines()
-    versions = [
-        tuple(map(int, match.groups()))
-        for tag in tags
-        if (match := re.fullmatch("v" + version_pattern, tag))
-    ]
-    major, minor, patch = max(versions, default=(0, 0, 0))
-    print(f"{major}.{minor}.{patch + 1}")
+    count = int(subprocess.check_output(["git", "rev-list", "--count", "HEAD"], text=True).strip())
+    print(f"0.0.{count}")
 elif command == "set-version" and len(args) == 1:
     release_version = version(args[0])
     paths = [pathlib.Path("crates/repoctl/Cargo.toml"), pathlib.Path("Cargo.lock")]

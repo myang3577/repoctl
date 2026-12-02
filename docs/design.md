@@ -1175,11 +1175,11 @@ code. A later version can run some fixers in parallel. See
 
 ## Distribution
 
-1. After CI passes for a push to `main`, a serialized release workflow allocates
-   the next patch version, starting at `0.0.1`. It stamps the build manifest and
-   lockfile without a version-bump commit, then builds `repoctl` for macOS
-   (arm64 and x86-64) and Linux (arm64 and x86-64). It publishes
-   the release only after all archives and SHA-256 checksums are uploaded.
+1. After CI passes for a push to `main`, the release workflow sets the version to
+   `0.0.<N>` from the commit count on `main` (`git rev-list --count HEAD`). It stamps the
+   build manifest and lockfile without a version-bump commit, then builds `repoctl` for macOS
+   (arm64 and x86-64) and Linux (arm64 and x86-64). A newer push cancels an in-progress run,
+   and publication is idempotent after all archives and SHA-256 checksums are uploaded.
 2. A project pins an exact published repoctl release in its `mise.toml`:
 
    ```toml

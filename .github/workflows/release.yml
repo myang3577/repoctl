@@ -9,10 +9,10 @@ on:
 permissions:
   contents: read
 
-# Keep version allocation, all builds, and publication in one critical section.
+# Cancel superseded main runs so only the latest commit builds and publishes.
 concurrency:
   group: repoctl-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   ci:
@@ -94,7 +94,14 @@ jobs:
         run: sha256sum --check -- *.sha256
       - name: Publish complete release
         run: |
-          gh release create "v$RELEASE_VERSION" dist/* \
-            --target "$RELEASE_SHA" --title "v$RELEASE_VERSION" \
+          tag="v$RELEASE_VERSION"
+          is_draft="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null || true)"
+          if [ "$is_draft" = "false" ]; then
+            echo "Release $tag already published; skipping."
+            exit 0
+          fi
+          gh release delete "$tag" --yes 2>/dev/null || true
+          gh release create "$tag" dist/* \
+            --target "$RELEASE_SHA" --title "$tag" \
             --generate-notes --draft
-          gh release edit "v$RELEASE_VERSION" --draft=false --latest
+          gh release edit "$tag" --draft=false --latest

@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -211,11 +211,15 @@ jobs:
       - name: Merge coverage and enforce 95% line threshold
         run: |
           cargo llvm-cov clean --workspace
-          cargo llvm-cov --no-run --locked
+          cargo llvm-cov --no-report --locked --bins --lib -- --list >/dev/null
+          cargo llvm-cov --no-report --locked -p structlint --tests -- --list >/dev/null
+          cargo llvm-cov --no-report --locked -p repoctl --test cli -- --list >/dev/null
+          rm -f target/llvm-cov-target/*.profraw
           for dir in profraw/profraw-*; do
             tag="$(basename "$dir")"
             for file in "$dir"/*.profraw; do
-              cp "$file" "target/llvm-cov-target/${tag}-$(basename "$file")"
+              base="$(basename "$file")"
+              cp "$file" "target/llvm-cov-target/repoctl-${tag}-${base#repoctl-}"
             done
           done
           cargo llvm-cov report --fail-under-lines 95

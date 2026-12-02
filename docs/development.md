@@ -181,9 +181,9 @@ by hand. To find each latest release, run
 ## Release
 
 For a push to `main`, `.github/workflows/release.yml` calls the `ci` workflow, then builds and
-publishes the next patch release. A failed CI run does not release. Release runs go one at a
-time, so two pushes do not get the same version. GitHub keeps one pending run: a newer push
-replaces a pending run, and its release contains the changes of both pushes.
+publishes `0.0.<N>` where `N` is the commit count on `main`. A failed CI run does not release.
+A newer push cancels an in-progress release run so only the latest commit finishes, and
+publication is idempotent for a given commit.
 
 Each release contains macOS (arm64 and x86-64) and Linux (arm64 and x86-64) `tar.gz`
 archives with SHA-256 checksums. The release stays a draft until all builds pass.

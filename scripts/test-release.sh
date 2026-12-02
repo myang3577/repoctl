@@ -35,12 +35,15 @@ class ReleaseTests(unittest.TestCase):
     def test_first_version(self):
         self.assertEqual(self.run_script("next-version").stdout.strip(), "0.0.1")
 
-    def test_numeric_versions_and_non_release_tags(self):
-        for tag in ["v0.0.9", "v0.0.10", "v0.0.11-rc.1", "other", "v00.2.0"]:
-            subprocess.run(["git", "tag", tag], cwd=self.root, check=True)
-        self.assertEqual(self.run_script("next-version").stdout.strip(), "0.0.11")
-        subprocess.run(["git", "tag", "v1.2.3"], cwd=self.root, check=True)
-        self.assertEqual(self.run_script("next-version").stdout.strip(), "1.2.4")
+    def test_commit_count_version_ignores_tags(self):
+        subprocess.run(["git", "tag", "v9.9.9"], cwd=self.root, check=True)
+        for expected in ["0.0.2", "0.0.3"]:
+            subprocess.run(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                 "commit", "--quiet", "--allow-empty", "--no-verify", "-m", expected],
+                cwd=self.root, check=True,
+            )
+            self.assertEqual(self.run_script("next-version").stdout.strip(), expected)
 
     def manifests(self, lock_name="repoctl"):
         manifest = self.root / "crates/repoctl/Cargo.toml"
