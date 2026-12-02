@@ -1,4 +1,5 @@
-//! Known Git sources stay subject to the source policy, through real cargo-deny.
+//! Known Git sources stay subject to the source policy, and a `bans.skip` rule names one
+//! duplicate, through real cargo-deny.
 
 use std::fs;
 use std::path::Path;
@@ -156,5 +157,22 @@ fn source_rule_exceptions_cannot_relax_denies_or_revision_requirements() -> Test
             "{error}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_bans_skip_rule_names_one_crate_version_and_keeps_duplicates_denied() -> TestResult {
+    let dir = super::languages::rust::standalone()?;
+    let rules = "[[rules]]\ntool = \"cargo-deny\"\nkey = \"bans.skip\"\nvalue = [{ crate = \"demo@0.1.0\", reason = \"The test owns this crate.\" }]\nreason = \"The test needs one named duplicate.\"\n";
+    write(dir.path(), &[("repoctl.toml", rules)])?;
+    fixed(dir.path())?;
+    let config: toml::Table = fs::read_to_string(dir.path().join("deny.toml"))?.parse()?;
+    let bans = &config["bans"];
+    assert_eq!(bans["multiple-versions"].as_str(), Some("deny"));
+    assert_eq!(bans["skip"][0]["crate"].as_str(), Some("demo@0.1.0"));
+    assert_eq!(
+        bans["skip"][0]["reason"].as_str(),
+        Some("The test owns this crate.")
+    );
     Ok(())
 }

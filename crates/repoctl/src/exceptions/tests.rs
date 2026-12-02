@@ -485,3 +485,37 @@ fn duplicate_skip_and_knip_rule_files_are_errors() {
     .unwrap_or_default();
     assert!(text.contains("`files` works only"), "{text}");
 }
+
+#[test]
+fn bans_skip_needs_tables_with_a_crate_and_a_reason() {
+    let check = |value: toml::Value| {
+        let exceptions = Exceptions {
+            rules: vec![Rule {
+                tool: "cargo-deny".to_owned(),
+                key: "bans.skip".to_owned(),
+                value,
+                files: None,
+            }],
+            ..Exceptions::default()
+        };
+        validate(&exceptions, crate::tools::TOOLS, &[])
+            .err()
+            .map(|fatal| fatal.to_string())
+    };
+    let skip = |text: &str| {
+        let table: toml::Table = text.parse().unwrap_or_default();
+        table["skip"].clone()
+    };
+    let good = skip("skip = [{ crate = \"syn@2.0.119\", reason = \"Needed by Tauri.\" }]");
+    assert_eq!(check(good), None);
+    for bad in [
+        "skip = \"syn\"",
+        "skip = [\"syn\"]",
+        "skip = [{ crate = \"syn\" }]",
+        "skip = [{ reason = \"x\" }]",
+        "skip = [{ crate = \" \", reason = \"x\" }]",
+    ] {
+        let text = check(skip(bad)).unwrap_or_default();
+        assert!(text.contains("array of tables"), "{bad}: {text}");
+    }
+}

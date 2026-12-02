@@ -140,13 +140,18 @@ duplicate `react/rules-of-hooks` and `react/exhaustive-deps`).
 A `skip` for a tool that runs in directories, such as Clippy, is an error. The keys of
 `rules` for Clippy are `disallowed-types`, `disallowed-methods`, and `disallowed-macros`.
 
-For cargo-deny, `sources.allow-git` declares known repository URLs with a reason. Unknown
+For cargo-deny, `sources.allow-git` declares known repository URLs with a reason, and
+`bans.skip` names duplicate crate versions. Unknown
 Git sources and registries stay denied, and Git dependencies must use a `rev` specifier.
 A repository allowance is not commit approval: cargo-deny compares normalized host/path,
 not scheme, port, or exact commit, and `rev` does not require a full hash. Pin and review
 full commits in Cargo.toml and Cargo.lock. Exceptions cannot relax either deny or the
 revision requirement. New keys can extend an existing config table without replacing
 its original values or comments.
+
+A `bans.skip` value is an array of tables, such as
+`{ crate = "syn@2.0.119", reason = "Tauri needs this version." }`. Each entry names one
+crate version and a reason. Every other duplicate stays denied.
 
 ### Knip project scope
 

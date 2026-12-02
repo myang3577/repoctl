@@ -1078,6 +1078,9 @@ Rules for each kind:
   commits. The current parser allowance records why the fork is needed and when
   to remove it. Real-tool regressions reject unregistered repositories and missing,
   branch, or tag specifiers even for a registered repository.
+- **Duplicate crates:** cargo-deny's `bans.skip` names one crate version, such as
+  `syn@2.0.119`, with a reason. Each entry needs a non-empty `crate` and `reason`.
+  `multiple-versions` stays `deny` for every other crate.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project (`allow` is for listed paths), and it
