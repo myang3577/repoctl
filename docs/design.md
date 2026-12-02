@@ -1188,11 +1188,9 @@ code. A later version can run some fixers in parallel. See
 3. The pin makes all machines and CI generate the same files. With `latest`, mise
    keeps any installed release, so `repoctl fix` on an old release undoes the files
    of a newer one. mise's 24-hour release delay does not apply to an exact release.
-   Private downloads require `GITHUB_TOKEN` with contents and attestations read
-   access; mise checks the artifact attestation API. A release changes the tool
-   versions and settings together. To upgrade, change the pin, then run
-   `repoctl fix` to write the new generated files. An agent fixes new failures in
-   the same pull request.
+   A release changes the tool versions and settings together. To upgrade, change the
+   pin, then run `repoctl fix` to write the new generated files. An agent fixes new
+   failures in the same pull request.
 4. A `task deps:update` task in this repository shows the latest version of each
    `Managed` tool with `mise latest <package>`. The table is then updated by hand.
 
@@ -1216,14 +1214,14 @@ code. A later version can run some fixers in parallel. See
   in CI.
 - **Line endings:** each repository has `* text=auto eol=lf` in its root `.gitattributes`.
   repoctl does not check this, but oxfmt fails on CRLF files. See
-  [Risks](#risks), item 8.
+  [Risks](#risks), item 7.
 
 ## Initial tool coverage
 
 The language table starts with these entries. Most tools come from tft-ai. oxfmt for
 Markdown, deptry, and osv-scanner are new. Each later tool needs a maturity check
 before it is added. Each repository has `* text=auto eol=lf` in its root `.gitattributes`
-(see [Risks](#risks), item 8).
+(see [Risks](#risks), item 7).
 
 | Language               | Format      | Lint               | Type check     | Dead code               | Unused dependencies | Dependency audit | Structure      |
 | ---------------------- | ----------- | ------------------ | -------------- | ----------------------- | ------------------- | ---------------- | -------------- |
@@ -1444,7 +1442,7 @@ Go notes:
    `_`. A
    non-test file with a `//go:build ignore` line before its package clause does not count
    for the `main` rule. This is the only build constraint that repoctl evaluates. repoctl
-   reads each file only up to its package clause. See [Risks](#risks), item 12.
+   reads each file only up to its package clause. See [Risks](#risks), item 11.
 
 3. The `go:` backend of mise runs `go install`, which needs `go` on `PATH` during the
    install. Thus deadcode has the runtime package `go`, which repoctl installs in the same
@@ -1515,14 +1513,11 @@ Two later steps are not in this stack, and each is also one pull request:
 
 ## Risks
 
-1. **Private repository.** The mise `github` backend needs a token to download a
-   release from a private repository. Each machine and CI job then needs
-   `GITHUB_TOKEN`.
-2. **First run.** The first run in a new environment installs each selected tool, and
+1. **First run.** The first run in a new environment installs each selected tool, and
    takes longer.
-3. **Tool behavior.** Some tools can read project config files even with an explicit
+2. **Tool behavior.** Some tools can read project config files even with an explicit
    config path. Each new tool needs a test for this, as ruff has.
-4. **oxfmt and osv-scanner on real repositories.** Both ran on this repository and on
+3. **oxfmt and osv-scanner on real repositories.** Both ran on this repository and on
    tft-ai on 2026-11-12. osv-scanner found no advisory in `Cargo.lock` of this repository
    and in `crates/Cargo.lock`, `python/uv.lock`, and `app/pnpm-lock.yaml` of tft-ai. oxfmt
    formats Markdown, and its output passes markdownlint-cli2 with one exception: oxfmt
@@ -1534,43 +1529,43 @@ Two later steps are not in this stack, and each is also one pull request:
    and exits with 128, and `scan source go.mod` reports advisories (five for
    `golang.org/x/text` 0.3.0) and exits with 1. Thus the Go globs of osv-scanner have
    `**/go.mod`.
-5. **osv-scanner and cargo-deny need the network.** They also need it in the pre-commit
+4. **osv-scanner and cargo-deny need the network.** They also need it in the pre-commit
    hook. Without the network the hook fails with the error of the tool.
-6. **Other config files.** oxfmt reads `.editorconfig` with an explicit config path, and
+5. **Other config files.** oxfmt reads `.editorconfig` with an explicit config path, and
    repoctl does not check this file. markdownlint-cli2 cannot stop its search for
    config files. In the tests, a file in a subdirectory and a file above the repository
    did not change the result, and the check for other config files covers the files
    inside the repository.
-7. **Scope of gitleaks.** gitleaks scans changes, not files. It does not scan untracked
+6. **Scope of gitleaks.** gitleaks scans changes, not files. It does not scan untracked
    files, or commits that are on the remote default branch. A secret that is already in
    the history of the default branch needs a one-time scan (see the onboarding). CI must
    fetch the default branch (for example `fetch-depth: 0`) and run
    `git remote set-head origin --auto`, because `actions/checkout` does not create
    `origin/HEAD`. Without it, the run scans all commits that it has.
-8. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. Each
+7. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. Each
    repository must have `* text=auto eol=lf` in its root `.gitattributes`. repoctl does
    not check it. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`
    fails on each Markdown file.
-9. **ty checks nested projects.** A parent directory run of ty also checks the files of a
+8. **ty checks nested projects.** A parent directory run of ty also checks the files of a
    nested directory with its own `pyproject.toml`.
-10. **`uv run --locked` changes the environment.** The deptry run syncs `.venv` of the
-    project, and it can build the project, such as the maturin extension of tft-ai. The
-    first run can be slow. It changed only files that Git ignores. On a copy of tft-ai
-    with a cold uv cache, the first run took 7.5 seconds and the second run 0.28 seconds.
-    repoctl does not add `--no-sync`.
-11. **vulture installs through uv.** The `pipx:` backend of mise needs uv to install.
+9. **`uv run --locked` changes the environment.** The deptry run syncs `.venv` of the
+   project, and it can build the project, such as the maturin extension of tft-ai. The
+   first run can be slow. It changed only files that Git ignores. On a copy of tft-ai
+   with a cold uv cache, the first run took 7.5 seconds and the second run 0.28 seconds.
+   repoctl does not add `--no-sync`.
+10. **vulture installs through uv.** The `pipx:` backend of mise needs uv to install.
     mise does not activate a uv that no config names. Thus repoctl installs the runtime
     packages first, one by one, and then each tool in one command with its runtime
     packages, such as `mise install uv@0.13.7 pipx:vulture@2.16`. A separate `mise install
     pipx:vulture@2.16` fails with "pipx is required". It was tested with clean mise
     directories and a `PATH` without uv.
-12. **Build constraints of Go.** repoctl evaluates only `//go:build ignore`. Other build
+11. **Build constraints of Go.** repoctl evaluates only `//go:build ignore`. Other build
     constraints are not evaluated. A `main` file that builds only with a tag can select
     `deadcode ./...` and fail with `no main packages`. A test file does not change this
     choice, and an exception cannot skip a `Directory` tool. The fix is one of these: give the
     file the constraint `//go:build ignore`, move it below a directory that is named
     `testdata` or that starts with `_`, or add a `main` file that builds on all platforms.
-13. **Version of gitleaks.** gitleaks 8.19.0 deprecated `detect` and `protect`, and 8.30.1
+12. **Version of gitleaks.** gitleaks 8.19.0 deprecated `detect` and `protect`, and 8.30.1
     hides them. A new gitleaks version can remove commands or change `git`. A version update must
     check the `git` command, and what `--pre-commit` and `--staged` scan.
 
@@ -1586,8 +1581,6 @@ These options are accepted for a later version. They are not in the plan.
   locks, because the file sets are known before the run. Each tool must change only
   the files in its set. A tool that writes other files, such as a lockfile, must add
   those files to its set.
-- **Public repository.** A public repoctl repository removes the need for
-  `GITHUB_TOKEN`. See [Risks](#risks).
 
 ## Appendix: Rejected decisions
 

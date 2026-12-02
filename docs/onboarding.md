@@ -94,11 +94,11 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 
 1. Give all open items to the owner, and apply the decisions.
 2. `repoctl check` passes with no findings.
-3. Add a CI job that runs `repoctl check`. It needs a `GITHUB_TOKEN` that can read the
-   repoctl release. The job must fetch the default branch (for example `actions/checkout`
-   with `fetch-depth: 0`) and then run `git remote set-head origin --auto`, so that
-   gitleaks can scan the commits of the branch. `actions/checkout` does not create
-   `origin/HEAD`, and without it gitleaks scans all commits.
+3. Add a CI job that runs `repoctl check`. The job must fetch the default branch (for
+   example `actions/checkout` with `fetch-depth: 0`) and then run
+   `git remote set-head origin --auto`, so that gitleaks can scan the commits of the
+   branch. `actions/checkout` does not create `origin/HEAD`, and without it gitleaks scans
+   all commits.
 4. Add `repoctl hook install` to the setup task of the project, such as `task install`.
 5. Run `repoctl fix` a second time. It must change no file.
 6. Compare with the baseline of step 0: the same test counts or more, the same coverage or

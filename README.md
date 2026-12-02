@@ -83,9 +83,6 @@ other tools with mise. To see the versions, run `repoctl tools --all`.
 
 ## Install
 
-repoctl is in a private repository. Set `GITHUB_TOKEN` to a token with read access to
-its contents and attestations. Do not commit the token.
-
 Pin an exact release in the `mise.toml` of the project:
 
 ```toml
