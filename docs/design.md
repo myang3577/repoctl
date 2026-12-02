@@ -1011,8 +1011,8 @@ Rules for each kind:
   exception must be removed. A `Directory` tool has no file list, so a `skip` for it also
   stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
-  list has keys that make the tool stricter, plus explicit Knip declarations and known
-  Git source declarations below. repoctl adds the value at the dotted
+  list has keys that make the tool stricter, plus explicit Knip declarations, known
+  Git source declarations, and named duplicate crate versions (`bans.skip`) below. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
   not in the list, or that the embedded config of repoctl already has, stops repoctl
   with exit status 2. Several entries for the same key are merged in file order: arrays

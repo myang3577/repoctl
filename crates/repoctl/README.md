@@ -87,7 +87,8 @@ reason = "Use subprocess.run"
   ```
 
 - `rules` adds a supported setting to the generated config of one tool. Most keys make
-  checks stricter; explicit Knip declarations and known Git sources are exceptions.
+  checks stricter; explicit Knip declarations, known Git sources, and named duplicate crate
+  versions are exceptions.
   Each tool allows only some keys: for ruff, `lint.flake8-tidy-imports.banned-api` and
   `lint.flake8-import-conventions.banned-from`. A key that the generated config already
   has is an error. Entries for the same key are merged: arrays and tables are joined.
