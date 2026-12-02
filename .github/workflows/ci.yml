@@ -20,11 +20,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            disable_tools: cargo:cargo-edit
+            coverage: true
+          - os: macos-latest
+            # Coverage runs on Linux; skip llvm-cov instrumentation on macOS.
+            disable_tools: cargo:cargo-edit,aqua:taiki-e/cargo-llvm-cov
+            coverage: false
     runs-on: ${{ matrix.os }}
     env:
-      # Only `task deps:update` uses cargo-edit, and it compiles from source.
-      MISE_DISABLE_TOOLS: cargo:cargo-edit
+      MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,4 +70,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-
-      - run: task check
+      - if: matrix.coverage
+        run: task check
+      - if: ${{ !matrix.coverage }}
+        run: task repoctl && cargo test --locked && task release:test

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::TestResult;
 use crate::files::Commits;
-use crate::run::{Job, Mode, Scan, Work, jobs as try_jobs};
+use crate::run::{Environment, Job, Mode, Scan, Work, jobs as try_jobs};
 use crate::select::Selection;
 use crate::tools::fixtures::{BASE, MANAGED_SOURCE, config};
 use crate::tools::{CONFIG, Config, ConfigPass, Markers, Package, Scope, Source, Tool};
@@ -29,7 +29,16 @@ fn jobs<'a>(
     all_files: &'a [PathBuf],
     limit: usize,
 ) -> Vec<Job<'a>> {
-    try_jobs(selections, mode, root, all_files, limit, &Scan::Staged).unwrap_or_default()
+    try_jobs(
+        selections,
+        mode,
+        root,
+        all_files,
+        limit,
+        &Scan::Staged,
+        &Environment::default(),
+    )
+    .unwrap_or_default()
 }
 
 fn selection<'a>(tool: &'a Tool, names: &[&str]) -> Selection<'a> {
@@ -242,7 +251,15 @@ const REPOSITORY: Tool = Tool {
 /// tool.
 fn repository_runs(scan: &Scan) -> Vec<(String, Vec<String>)> {
     let selections = [selection(&REPOSITORY, &["a.py", "b.py"])];
-    let jobs = try_jobs(&selections, Mode::Check, Path::new("."), &[], 100_000, scan);
+    let jobs = try_jobs(
+        &selections,
+        Mode::Check,
+        Path::new("."),
+        &[],
+        100_000,
+        scan,
+        &Environment::default(),
+    );
     jobs.unwrap_or_default()
         .iter()
         .map(|job| (job.detail.clone(), argv(&job.work)[8..].to_vec()))
@@ -317,6 +334,7 @@ fn a_whole_tool_that_does_not_fit_in_one_command_line_is_an_error() {
         &[],
         100,
         &Scan::Staged,
+        &Environment::default(),
     )
     .err();
     let text = error.map(|fatal| fatal.to_string()).unwrap_or_default();

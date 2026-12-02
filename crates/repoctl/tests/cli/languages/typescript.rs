@@ -6,12 +6,13 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::common::{
-    TestResult, cached_npm_packages, check, check_cannot_run, fix_output, fixed, link_dir, repoctl,
-    repository, settled, write,
+    TestResult, cached_npm_packages, check, check_cannot_run, clone_settled, fix_output, fixed,
+    link_dir, repoctl, repository, settled, write,
 };
 
 static BASE_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 static VITEST_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static SETTLED_BASE_PROJECT: OnceLock<Result<tempfile::TempDir, String>> = OnceLock::new();
 
 pub(crate) const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
                      right;\n}\n";
@@ -120,10 +121,21 @@ fn linked_project(extra: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn s
     Ok(dir)
 }
 
-/// A project with the packages installed and the generated files written.
+/// A project with the packages installed and the generated files written. Calls with no
+/// extra files copy a cached settled template instead of re-running `repoctl fix`.
 fn settled_project(
     extra: &[(&str, &str)],
 ) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    if extra.is_empty() {
+        let dir = clone_settled(&SETTLED_BASE_PROJECT, Some("node_modules"), || {
+            linked_project(&[])
+        })?;
+        link_dir(
+            &base_packages()?.join("node_modules"),
+            &dir.path().join("node_modules"),
+        )?;
+        return Ok(dir);
+    }
     let dir = linked_project(extra)?;
     fixed(dir.path())?;
     Ok(dir)

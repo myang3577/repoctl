@@ -1,10 +1,11 @@
 //! Helpers for the tests: temporary repositories and the repoctl binary.
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub(crate) type TestResult = Result<(), Box<dyn Error>>;
 
@@ -113,16 +114,79 @@ pub(crate) fn link_dir(source: &Path, target: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(source, target)
 }
 
-/// A repository with `files`, where `repoctl fix` has written the generated files. The
-/// `files` must be clean, so that the fix changes nothing else.
-pub(crate) fn settled(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn Error>> {
-    let dir = repository(files)?;
-    fixed(dir.path())?;
-    Ok(dir)
+/// Recursively copies `from` into `to`, skipping entries named `skip_name` when set.
+pub(crate) fn copy_tree(from: &Path, to: &Path, skip_name: Option<&str>) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if skip_name.is_some_and(|skip| name == skip) {
+            continue;
+        }
+        let target = to.join(name);
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target, skip_name)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
-/// Runs `npm install` with the pinned node in `directory`.
+type SettledSlot = Arc<OnceLock<Result<tempfile::TempDir, String>>>;
+type SettledMap = HashMap<Vec<(String, String)>, SettledSlot>;
+
+static SETTLED_CACHE: OnceLock<Mutex<SettledMap>> = OnceLock::new();
+static NPM_LOCK: Mutex<()> = Mutex::new(());
+
+/// Initializes `slot` with a settled repository once, then copies it into a fresh directory.
+pub(crate) fn clone_settled(
+    slot: &OnceLock<Result<tempfile::TempDir, String>>,
+    skip_name: Option<&str>,
+    build: impl FnOnce() -> Result<tempfile::TempDir, Box<dyn Error>>,
+) -> Result<tempfile::TempDir, Box<dyn Error>> {
+    let template = slot.get_or_init(|| {
+        let dir = build().map_err(|error| error.to_string())?;
+        fixed(dir.path()).map_err(|error| error.to_string())?;
+        Ok(dir)
+    });
+    let source = match template {
+        Ok(dir) => dir.path(),
+        Err(error) => return Err(error.clone().into()),
+    };
+    let copy = tempfile::tempdir()?;
+    copy_tree(source, copy.path(), skip_name)?;
+    Ok(copy)
+}
+
+/// A repository with `files`, where `repoctl fix` has written the generated files. The
+/// `files` must be clean, so that the fix changes nothing else. Identical inputs reuse a
+/// settled template directory copied into a fresh temporary directory.
+pub(crate) fn settled(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn Error>> {
+    let key: Vec<(String, String)> = files
+        .iter()
+        .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+        .collect();
+    let slot = {
+        let mut cache = SETTLED_CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(
+            cache
+                .entry(key)
+                .or_insert_with(|| Arc::new(OnceLock::new())),
+        )
+    };
+    clone_settled(&slot, None, || repository(files))
+}
+
+/// Runs `npm install` with the pinned node in `directory`. Serialized across test threads so
+/// parallel installs do not contend on npm's shared cache lockfiles.
 pub(crate) fn npm_install(directory: &Path) -> TestResult {
+    let _guard = NPM_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let status = Command::new("mise")
         .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
         .current_dir(directory)

@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,18 +14,39 @@ use crate::tools::{Scope, Source};
 const INSTALL_HELP: &str = "install mise with `curl https://mise.run | sh`. See \
                             https://mise.jdx.dev/getting-started.html";
 
+/// Resolved `mise` environments so jobs run tool binaries directly instead of spawning
+/// `mise x` for every tool invocation.
+#[derive(Default)]
+pub(crate) struct Environment {
+    /// Environment variables for `Source::Managed` tools.
+    pub(super) managed: Vec<(String, OsString)>,
+    /// Environment variables per working directory for `Source::Project` tools.
+    pub(super) project: HashMap<PathBuf, Vec<(String, OsString)>>,
+}
+
+impl Environment {
+    /// Returns the resolved environment for a `Source::Project` working directory, if any.
+    pub(crate) fn project(&self, directory: &Path) -> Option<&[(String, OsString)]> {
+        self.project
+            .get(directory)
+            .filter(|vars| !vars.is_empty())
+            .map(Vec::as_slice)
+    }
+}
+
 /// Checks that mise starts, checks setup paths and `Project` pins, installs any missing
-/// `Managed` tools with their runtime packages, and verifies `Project` tool versions.
+/// `Managed` tools with their runtime packages, resolves `mise` environments once, and
+/// verifies `Project` tool versions.
 ///
 /// Checking `mise ls --installed --json` once avoids spawning per-tool `mise install`
 /// processes on warm caches. Uninstalled or nonexistent packages still go through
 /// `mise install`, which fails with exit status 2.
-pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
+pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<Environment> {
     let (packages, runtimes, projects) = collect_sources(selections);
     let missing = setup::problems(selections, root);
     if packages.is_empty() && !projects {
         return if missing.is_empty() {
-            Ok(())
+            Ok(Environment::default())
         } else {
             Err(Fatal(missing))
         };
@@ -40,8 +62,63 @@ pub(crate) fn prepare(selections: &[Selection<'_>], root: &Path) -> Result<()> {
     if !pin_problems.is_empty() {
         return Err(Fatal(pin_problems));
     }
+    let managed_specs = collect_managed_specs(&packages, &runtimes);
     install_missing(packages, &runtimes, &installed)?;
-    check_versions(&checks)
+    let env = resolve_environments(&managed_specs, &checks);
+    check_versions(&checks, &env)?;
+    Ok(env)
+}
+
+fn collect_managed_specs<'a>(
+    packages: &BTreeMap<Spec<'a>, Vec<Spec<'a>>>,
+    runtimes: &BTreeSet<Spec<'a>>,
+) -> Vec<Spec<'a>> {
+    let mut specs: BTreeSet<Spec<'a>> = runtimes.iter().copied().collect();
+    specs.extend(packages.keys().copied());
+    specs.into_iter().collect()
+}
+
+fn resolve_environments(managed_specs: &[Spec<'_>], checks: &[Check]) -> Environment {
+    let managed = if managed_specs.is_empty() {
+        Vec::new()
+    } else {
+        query_env(&std::env::temp_dir(), managed_specs)
+    };
+    let dirs: Vec<PathBuf> = checks
+        .iter()
+        .map(|check| check.directory.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let resolved = pool::map(&dirs, pool::threads(), |dir| query_env(dir, &[]));
+    let project = dirs.into_iter().zip(resolved).collect();
+    Environment { managed, project }
+}
+
+/// Queries `mise env --json` once for `directory` (and optional `specs`). Returns empty on
+/// failure so callers fall back to `mise x`.
+fn query_env(directory: &Path, specs: &[Spec<'_>]) -> Vec<(String, OsString)> {
+    let mut command = Command::new("mise");
+    command.args(["env", "--json"]).current_dir(directory);
+    for (package, version) in specs {
+        command.arg(format!("{package}@{version}"));
+    }
+    let Ok(output) = command.output() else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    parse_env(&output.stdout)
+}
+
+pub(crate) fn parse_env(json: &[u8]) -> Vec<(String, OsString)> {
+    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(json) else {
+        return Vec::new();
+    };
+    map.into_iter()
+        .filter_map(|(key, value)| value.as_str().map(|text| (key, OsString::from(text))))
+        .collect()
 }
 
 fn collect_sources<'a>(
@@ -223,11 +300,13 @@ fn check_pins(checks: &[Check], root: &Path, mut problems: Vec<String>) -> Vec<S
     problems
 }
 
-fn check_versions(checks: &[Check]) -> Result<()> {
-    let problems: Vec<String> = pool::map(checks, pool::threads(), pin::version_problem)
-        .into_iter()
-        .flatten()
-        .collect();
+fn check_versions(checks: &[Check], env: &Environment) -> Result<()> {
+    let problems: Vec<String> = pool::map(checks, pool::threads(), |check| {
+        pin::version_problem(check, env.project(&check.directory))
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     if problems.is_empty() {
         Ok(())
     } else {

@@ -18,8 +18,14 @@ const REQUIRED: &str = include_str!("../tools/configs/tsconfig.repoctl.json");
 /// Runs `tsc --showConfig` in each directory of the selection. Returns one problem for
 /// each required option that is missing or that has another value, and for each directory
 /// where the command fails. `tsc` does not expand `strict`, so the key itself is compared.
-pub(crate) fn check(root: &Path, selection: &Selection<'_>) -> Result<Vec<String>> {
-    check_with(root, selection, show_config)
+pub(crate) fn check(
+    root: &Path,
+    selection: &Selection<'_>,
+    env: &run::Environment,
+) -> Result<Vec<String>> {
+    check_with(root, selection, |directory| {
+        show_config(directory, env.project(directory))
+    })
 }
 
 /// `show` returns the stdout of `tsc --showConfig` for a directory, or the problem.
@@ -64,12 +70,25 @@ fn compare(shown: &str, required: &Value, actual: &Value) -> Vec<String> {
     problems
 }
 
-fn show_config(directory: &Path) -> std::result::Result<Vec<u8>, String> {
-    let output = Command::new("mise")
-        .args(["x", "--", "npx", "--no", "--", "tsc", "--showConfig"])
+fn show_config(
+    directory: &Path,
+    project_env: Option<&[(String, std::ffi::OsString)]>,
+) -> std::result::Result<Vec<u8>, String> {
+    let mut command = if let Some(env) = project_env {
+        let executable = run::resolve_program("npx".as_ref(), env);
+        let mut cmd = Command::new(executable);
+        cmd.args(["--no", "--", "tsc", "--showConfig"])
+            .envs(env.iter().map(|(name, value)| (name, value)));
+        cmd
+    } else {
+        let mut cmd = Command::new("mise");
+        cmd.args(["x", "--", "npx", "--no", "--", "tsc", "--showConfig"]);
+        cmd
+    };
+    let output = command
         .current_dir(directory)
         .output()
-        .map_err(|error| format!("cannot run mise: {error}"))?;
+        .map_err(|error| format!("cannot run tsc: {error}"))?;
     if output.status.success() {
         Ok(output.stdout)
     } else {
