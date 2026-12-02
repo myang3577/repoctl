@@ -248,6 +248,25 @@ fn files_problems(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Vec<String>
     problems
 }
 
+fn bans_skip_problem(rule: &Rule, shown: &str) -> Option<String> {
+    let message = format!(
+        "{shown}: value must be an array of tables, each with a non-empty `crate` and `reason`"
+    );
+    let Some(entries) = rule.value.as_array() else {
+        return Some(message);
+    };
+    let text = |entry: &toml::Value, key: &str| {
+        entry
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty())
+    };
+    let valid = entries
+        .iter()
+        .all(|entry| entry.is_table() && text(entry, "crate") && text(entry, "reason"));
+    (!valid).then_some(message)
+}
+
 fn knip_problem(rule: &Rule, files: &[PathBuf], shown: &str) -> Option<String> {
     let Some(values) = rule.value.as_array() else {
         return Some(format!(
@@ -307,10 +326,10 @@ fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String
         return Some(format!("{shown}: unknown tool `{}`", rule.tool));
     };
     if tool.rule_keys.contains(&rule.key.as_str()) {
-        return if tool.name == "knip" {
-            knip_problem(rule, files, &shown)
-        } else {
-            None
+        return match (tool.name, rule.key.as_str()) {
+            ("knip", _) => knip_problem(rule, files, &shown),
+            ("cargo-deny", "bans.skip") => bans_skip_problem(rule, &shown),
+            _ => None,
         };
     }
     let allowed = tool.rule_keys.join(", ");
