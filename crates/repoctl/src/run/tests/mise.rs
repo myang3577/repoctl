@@ -229,3 +229,29 @@ fn hoisted_workspace_setup_path_in_parent_passes() -> TestResult {
     assert!(prepare(&[selection], dir.path()).is_ok());
     Ok(())
 }
+
+#[test]
+fn parse_env_extracts_string_values_and_resolve_program_finds_executable() -> TestResult {
+    let vars = crate::run::mise::parse_env(br#"{"PATH": "/bin", "NUM": 1}"#);
+    assert_eq!(vars, vec![("PATH".to_owned(), "/bin".into())]);
+    assert_eq!(crate::run::mise::parse_env(b"not json"), Vec::new());
+
+    let dir = tempfile::tempdir()?;
+    let tool = dir.path().join("demo-bin");
+    std::fs::write(&tool, "#!/bin/sh\n")?;
+    std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    let env = vec![("PATH".to_owned(), dir.path().as_os_str().to_os_string())];
+    assert_eq!(
+        crate::run::resolve_program("demo-bin".as_ref(), &env),
+        tool.as_os_str()
+    );
+    assert_eq!(
+        crate::run::resolve_program("./demo-bin".as_ref(), &env),
+        std::ffi::OsStr::new("./demo-bin")
+    );
+    assert_eq!(
+        crate::run::resolve_program("missing-bin".as_ref(), &env),
+        std::ffi::OsStr::new("missing-bin")
+    );
+    Ok(())
+}

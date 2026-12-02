@@ -9,7 +9,6 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
-import zipfile
 
 SCRIPT = os.environ["RELEASE_SCRIPT"]
 
@@ -36,12 +35,15 @@ class ReleaseTests(unittest.TestCase):
     def test_first_version(self):
         self.assertEqual(self.run_script("next-version").stdout.strip(), "0.0.1")
 
-    def test_numeric_versions_and_non_release_tags(self):
-        for tag in ["v0.0.9", "v0.0.10", "v0.0.11-rc.1", "other", "v00.2.0"]:
-            subprocess.run(["git", "tag", tag], cwd=self.root, check=True)
-        self.assertEqual(self.run_script("next-version").stdout.strip(), "0.0.11")
-        subprocess.run(["git", "tag", "v1.2.3"], cwd=self.root, check=True)
-        self.assertEqual(self.run_script("next-version").stdout.strip(), "1.2.4")
+    def test_commit_count_version_ignores_tags(self):
+        subprocess.run(["git", "tag", "v9.9.9"], cwd=self.root, check=True)
+        for expected in ["0.0.2", "0.0.3"]:
+            subprocess.run(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                 "commit", "--quiet", "--allow-empty", "--no-verify", "-m", expected],
+                cwd=self.root, check=True,
+            )
+            self.assertEqual(self.run_script("next-version").stdout.strip(), expected)
 
     def manifests(self, lock_name="repoctl"):
         manifest = self.root / "crates/repoctl/Cargo.toml"
@@ -75,9 +77,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(before, manifest.read_bytes())
 
     def test_archives_and_checksums(self):
-        for target in ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]:
-            windows = target.endswith("windows-msvc")
-            name = "repoctl.exe" if windows else "repoctl"
+        for target in ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]:
+            name = "repoctl"
             binary = self.root / "target" / target / "release" / name
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"test binary")
@@ -88,15 +89,10 @@ class ReleaseTests(unittest.TestCase):
                 archive.with_name(archive.name + ".sha256").read_text(),
                 f"{digest}  {archive.name}\n",
             )
-            if windows:
-                with zipfile.ZipFile(archive) as package:
-                    self.assertEqual(package.namelist(), [name])
-                    self.assertEqual(package.read(name), b"test binary")
-            else:
-                with tarfile.open(archive) as package:
-                    self.assertEqual(package.getnames(), [name])
-                    self.assertEqual(package.extractfile(name).read(), b"test binary")
-                    self.assertEqual(package.getmember(name).mode & 0o111, 0o111)
+            with tarfile.open(archive) as package:
+                self.assertEqual(package.getnames(), [name])
+                self.assertEqual(package.extractfile(name).read(), b"test binary")
+                self.assertEqual(package.getmember(name).mode & 0o111, 0o111)
 
 
 unittest.main()

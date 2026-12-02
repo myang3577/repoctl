@@ -1,8 +1,6 @@
 //! The `[[allow]]` exception kind, through the real oxlint.
-//! The tests need the network for one shared package install.
 
-use super::library_profiles::run;
-use crate::common::TestResult;
+use crate::common::{TestResult, fix_output, repository};
 
 const LOGGER: &str =
     "export function logError(message: string): void {\n  console.error(message);\n}\n";
@@ -10,9 +8,10 @@ const OTHER: &str = "export function trace(message: string): void {\n  console.l
 const ALLOW: &str = "[[allow]]\ntool = \"oxlint\"\nrule = \"eslint/no-console\"\npath = \
                      \"src/logger.ts\"\nreason = \"The log sink\"\n";
 
-/// The report of oxlint for a project with `files`, without the reports of the other tools.
+/// The report of oxlint for a repository with `files`, without the reports of the other tools.
 fn oxlint(files: &[(&str, &str)]) -> Result<String, Box<dyn std::error::Error>> {
-    let out = run(files, &[])?;
+    let dir = repository(files)?;
+    let (_, out) = fix_output(dir.path())?;
     let rest = out.split("== oxlint").nth(1).unwrap_or_default();
     Ok(rest.split("\n== ").next().unwrap_or_default().to_owned())
 }

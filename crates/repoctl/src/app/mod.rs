@@ -183,7 +183,7 @@ fn check_inner(
     tools: &[Tool],
     root: &Path,
     staged: bool,
-    prepared: Option<&HashSet<&'static str>>,
+    prepared: Option<(&HashSet<&'static str>, &run::Environment)>,
     out: &mut impl Output,
 ) -> Result<bool> {
     let Inputs { files, exceptions } = Inputs::load(tools, root)?;
@@ -212,8 +212,15 @@ fn check_inner(
     } else {
         &all_selections
     };
-    prepare_if_needed(selections, root, prepared)?;
-    problems.extend(run_project_checks(root, selections)?);
+    let owned_env;
+    let env = match prepared {
+        Some((done, env)) if selections.iter().all(|s| done.contains(s.tool.name)) => env,
+        _ => {
+            owned_env = run::prepare(selections, root)?;
+            &owned_env
+        }
+    };
+    problems.extend(run_project_checks(root, selections, env)?);
     let scan = build_scan(staged, selections, root)?;
     let jobs = run::jobs(
         selections,
@@ -222,6 +229,7 @@ fn check_inner(
         &files,
         run::limit(),
         &scan,
+        env,
     )?;
     let mut totals = vec![0; selections.len()];
     for job in &jobs {
@@ -230,17 +238,6 @@ fn check_inner(
     let mut reporter = Reporter::new(out, &problems, selections, &totals)?;
     let results = run::execute(jobs, run::threads(), |event| reporter.event(event))?;
     Ok(reporter.finish(&results)?)
-}
-
-fn prepare_if_needed(
-    selections: &[Selection<'_>],
-    root: &Path,
-    prepared: Option<&HashSet<&'static str>>,
-) -> Result<()> {
-    match prepared {
-        Some(done) if selections.iter().all(|s| done.contains(s.tool.name)) => Ok(()),
-        _ => run::prepare(selections, root),
-    }
 }
 
 fn build_scan(staged: bool, selections: &[Selection<'_>], root: &Path) -> Result<run::Scan> {
@@ -258,7 +255,11 @@ fn build_scan(staged: bool, selections: &[Selection<'_>], root: &Path) -> Result
     Ok(run::Scan::Full(commits))
 }
 
-fn run_project_checks(root: &Path, selections: &[Selection<'_>]) -> Result<Vec<String>> {
+fn run_project_checks(
+    root: &Path,
+    selections: &[Selection<'_>],
+    env: &run::Environment,
+) -> Result<Vec<String>> {
     let checks: Vec<&Selection<'_>> = selections
         .iter()
         .filter(|selection| selection.tool.project_check.is_some())
@@ -266,7 +267,7 @@ fn run_project_checks(root: &Path, selections: &[Selection<'_>]) -> Result<Vec<S
     let per_tool = run::map(&checks, run::threads(), |selection| {
         match selection.tool.project_check {
             Some(ProjectCheck::CargoLints) => lints::check(root, selection),
-            Some(ProjectCheck::TsConfig) => tsconfig::check(root, selection),
+            Some(ProjectCheck::TsConfig) => tsconfig::check(root, selection, env),
             None => Ok(Vec::new()),
         }
     });
@@ -287,41 +288,41 @@ fn fix(tools: &[Tool], root: &Path, out: &mut impl Output) -> Result<bool> {
         return Ok(false);
     }
     let rendered = render_configs(tools, &selections, root, &files, &exceptions)?;
-    run::prepare(&selections, root)?;
+    let env = run::prepare(&selections, root)?;
     config::stale::remove(root, &config::stale::find(root, tools, &selections, &files))?;
     config::write(root, &selections, &rendered, &files)?;
-    fix_selected(&selections, root, &files, out)?;
+    fix_selected(&selections, root, &files, &env, out)?;
     let prepared: HashSet<&'static str> = selections.iter().map(|s| s.tool.name).collect();
-    check_inner(tools, root, false, Some(&prepared), out)
+    check_inner(tools, root, false, Some((&prepared, &env)), out)
 }
 
 fn fix_selected(
     selections: &[Selection<'_>],
     root: &Path,
     files: &[PathBuf],
+    env: &run::Environment,
     out: &mut impl Output,
 ) -> Result<()> {
     let mut status = Status::new(out, selections);
     // No tool with a `Repository` scope can fix, so this scan is not used.
     let scan = run::Scan::Staged;
-    let fixers: Vec<usize> = selections
+    let (formatters, others): (Vec<usize>, Vec<usize>) = selections
         .iter()
         .enumerate()
         .filter(|(_, selection)| selection.tool.fix.is_some())
         .map(|(index, _)| index)
-        .collect();
-    run_fix_waves(&fixers, selections, root, files, &scan, &mut status)?;
-    let has_non_formatter = fixers
-        .iter()
-        .any(|&index| !formats_selected(&selections[index]));
-    if has_non_formatter {
-        // Lint fixes can change layout after the first formatter pass.
-        let formatters: Vec<usize> = fixers
-            .into_iter()
-            .filter(|&index| formats_selected(&selections[index]))
-            .collect();
-        run_fix_waves(&formatters, selections, root, files, &scan, &mut status)?;
-    }
+        .partition(|&index| formats_selected(&selections[index]));
+    // Run lint/dead-code fixers first, then formatters once so lint fixes leave no drift.
+    run_fix_waves(&others, selections, root, files, &scan, env, &mut status)?;
+    run_fix_waves(
+        &formatters,
+        selections,
+        root,
+        files,
+        &scan,
+        env,
+        &mut status,
+    )?;
     Ok(status.finish()?)
 }
 
@@ -347,6 +348,7 @@ fn run_fix_waves(
     root: &Path,
     files: &[PathBuf],
     scan: &run::Scan,
+    env: &run::Environment,
     status: &mut Status<'_, impl Output>,
 ) -> Result<()> {
     let mut waves: Vec<Vec<usize>> = Vec::new();
@@ -372,6 +374,7 @@ fn run_fix_waves(
                 files,
                 limit,
                 scan,
+                env,
             )?;
             for job in &mut single {
                 job.selection = index;

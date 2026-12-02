@@ -7,7 +7,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
-use crate::common::{TestResult, check, fixed, git, repoctl, text, write};
+use crate::common::{TestResult, check, fix_output, fixed, git, repoctl, text, write};
 
 const MISE: &str = "[tools]\ngo = \"1.27.4\"\n";
 
@@ -29,9 +29,8 @@ fn copy(from: &Path, to: &Path) -> TestResult {
     Ok(())
 }
 
-/// A Git repository with a copy of the fixture module `name` and the pin of Go, where
-/// `repoctl fix` has written the generated files.
-fn module(name: &str) -> Result<TempDir, Box<dyn Error>> {
+/// A Git repository with a copy of the fixture module `name` and the pin of Go.
+fn fixture_repo(name: &str) -> Result<TempDir, Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     git(dir.path(), &["init", "-q"])?;
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -39,15 +38,22 @@ fn module(name: &str) -> Result<TempDir, Box<dyn Error>> {
         .join(name);
     copy(&fixture, dir.path())?;
     write(dir.path(), &[("mise.toml", MISE)])?;
+    Ok(dir)
+}
+
+/// A Git repository with a copy of the fixture module `name` and the pin of Go, where
+/// `repoctl fix` has written the generated files.
+fn module(name: &str) -> Result<TempDir, Box<dyn Error>> {
+    let dir = fixture_repo(name)?;
     fixed(dir.path())?;
     Ok(dir)
 }
 
 #[test]
 fn the_passing_module_exits_zero() -> TestResult {
-    let dir = module("go-module")?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    let dir = fixture_repo("go-module")?;
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
     Ok(())
 }
 
@@ -76,7 +82,7 @@ fn a_failing_module_exits_one_and_each_tool_reports() -> TestResult {
 
 #[test]
 fn fix_formats_the_file_and_tidies_the_module() -> TestResult {
-    let dir = module("go-module")?;
+    let dir = fixture_repo("go-module")?;
     write(
         dir.path(),
         &[
@@ -90,8 +96,8 @@ fn fix_formats_the_file_and_tidies_the_module() -> TestResult {
             ),
         ],
     )?;
-    let output = repoctl(dir.path(), &["fix"])?;
-    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
     let shout = fs::read_to_string(dir.path().join("shout/shout.go"))?;
     assert!(shout.contains("strings.ToUpper(text)"), "{shout}");
     let mod_file = fs::read_to_string(dir.path().join("go.mod"))?;
@@ -101,12 +107,11 @@ fn fix_formats_the_file_and_tidies_the_module() -> TestResult {
 
 #[test]
 fn a_library_without_tests_or_a_main_package_skips_deadcode() -> TestResult {
-    let dir = module("go-module")?;
+    let dir = fixture_repo("go-module")?;
     fs::remove_file(dir.path().join("greeting_test.go"))?;
     fs::remove_file(dir.path().join("shout/shout_test.go"))?;
-    let output = repoctl(dir.path(), &["check"])?;
-    let out = text(&output.stdout);
-    assert_eq!(output.status.code(), Some(0), "{out}");
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
     assert!(!out.contains("deadcode"), "{out}");
     let listed = text(&repoctl(dir.path(), &["tools"])?.stdout);
     assert!(listed.contains("golangci-lint: "), "{listed}");
@@ -116,9 +121,9 @@ fn a_library_without_tests_or_a_main_package_skips_deadcode() -> TestResult {
 
 #[test]
 fn a_main_package_passes_deadcode_without_test_roots() -> TestResult {
-    let dir = module("go-main")?;
-    let output = repoctl(dir.path(), &["check"])?;
-    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stdout));
+    let dir = fixture_repo("go-main")?;
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
     let listed = text(&repoctl(dir.path(), &["tools"])?.stdout);
     assert!(listed.contains("deadcode: "), "{listed}");
     Ok(())
@@ -126,7 +131,7 @@ fn a_main_package_passes_deadcode_without_test_roots() -> TestResult {
 
 #[test]
 fn a_main_package_does_not_count_a_function_that_only_a_test_calls() -> TestResult {
-    let dir = module("go-main")?;
+    let dir = fixture_repo("go-main")?;
     let mut main_file = fs::read_to_string(dir.path().join("main.go"))?;
     main_file.push_str(
         "\n// helper is called by a test only.\nfunc helper() string {\n\treturn \"help\"\n}\n",
@@ -136,7 +141,7 @@ fn a_main_package_does_not_count_a_function_that_only_a_test_calls() -> TestResu
         dir.path(),
         &[("main.go", &main_file), ("helper_test.go", test_file)],
     )?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("unreachable func: helper"), "{out}");
     Ok(())

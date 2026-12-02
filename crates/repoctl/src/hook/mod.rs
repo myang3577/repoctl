@@ -43,23 +43,16 @@ fn create(path: &Path) -> std::io::Result<()> {
     let mut options = OpenOptions::new();
     // `create_new` fails if another process made the file in the meantime.
     options.write(true).create_new(true);
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
     options.open(path)?.write_all(HOOK.as_bytes())?;
     ensure_executable(path)
 }
 
-#[cfg(unix)]
 fn ensure_executable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mode = fs::metadata(path)?.permissions().mode();
     if mode & 0o111 == 0 {
         fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
     }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn ensure_executable(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }

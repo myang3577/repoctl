@@ -518,13 +518,11 @@ not UTF-8, is a failure of the tool with the error text in its output.
   the variable with the working directory, such as `CLIPPY_CONF_DIR`.
 - **File arguments:** paths are relative to the working directory. repoctl splits a
   long list into batches, so that each command line stays below the limit of the
-  platform. The Windows limit is 32,767 characters, and it is the smallest. repoctl
-  uses 32,000 on Windows and 256 KiB on other platforms, and on Unix it subtracts the
-  size of the environment. Each argument counts as its length plus 3. The fixed part
-  counts too: the `mise x` prefix, the command, and the config arguments. Each batch
-  is one run. A `Repository` tool has no file arguments and has one run for each scan
-  (see the gitleaks entry), and a `Whole` tool has one run with all files. A
-  `Directory` tool has one run in each directory, with the
+  platform. repoctl uses a 256 KiB budget minus the size of the environment. Each argument
+  counts as its length plus 3. The fixed part counts too: the `mise x` prefix, the command,
+  and the config arguments. Each batch is one run. A `Repository` tool has no file
+  arguments and has one run for each scan (see the gitleaks entry), and a `Whole` tool has
+  one run with all files. A `Directory` tool has one run in each directory, with the
   arguments of its layout rule after the check command, and then the optional paths. If
   the files of a `Whole` tool do not fit in one command line,
   repoctl stops with exit status 2, because jscpd has no option to read a list of files.
@@ -1177,11 +1175,11 @@ code. A later version can run some fixers in parallel. See
 
 ## Distribution
 
-1. After CI passes for a push to `main`, a serialized release workflow allocates
-   the next patch version, starting at `0.0.1`. It stamps the build manifest and
-   lockfile without a version-bump commit, then builds `repoctl` for macOS
-   (arm64 and x86-64), Linux (arm64 and x86-64), and Windows (x86-64). It publishes
-   the release only after all archives and SHA-256 checksums are uploaded.
+1. After CI passes for a push to `main`, the release workflow sets the version to
+   `0.0.<N>` from the commit count on `main` (`git rev-list --count HEAD`). It stamps the
+   build manifest and lockfile without a version-bump commit, then builds `repoctl` for macOS
+   (arm64 and x86-64) and Linux (arm64 and x86-64). A newer push cancels an in-progress run,
+   and publication is idempotent after all archives and SHA-256 checksums are uploaded.
 2. A project pins an exact published repoctl release in its `mise.toml`:
 
    ```toml
@@ -1423,7 +1421,7 @@ vendored files without excluding owned source or package dependency findings.
 
 A project must have `typescript` and `knip` in its `node_modules` for tsc and knip, and its
 `mise.toml` must pin node. repoctl runs them as `npx --no -- <tool>` through `mise x --`. This
-finds the binary for the npm, pnpm, and yarn layouts. The Windows behavior is not tested.
+finds the binary for the npm, pnpm, and yarn layouts.
 
 Go notes:
 

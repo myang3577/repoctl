@@ -11,7 +11,8 @@ mod setup;
 #[cfg(test)]
 mod tests;
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -21,7 +22,7 @@ use crate::tools::BuiltIn;
 
 pub(crate) use batch::limit;
 pub(crate) use jobs::jobs;
-pub(crate) use mise::prepare;
+pub(crate) use mise::{Environment, prepare};
 use pool::Message;
 pub(crate) use pool::{map, threads};
 
@@ -170,7 +171,8 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
             let Some((program, args)) = argv.split_first() else {
                 return Err("a command is empty".to_owned());
             };
-            Command::new(program)
+            let executable = resolve_program(program, env);
+            Command::new(&executable)
                 .args(args)
                 .current_dir(directory)
                 .envs(env.iter().map(|(name, value)| (name, value)))
@@ -184,4 +186,25 @@ fn run_one(work: &Work<'_>) -> std::result::Result<Outcome, String> {
                 .map_err(|error| format!("cannot run {}: {error}", program.to_string_lossy()))
         }
     }
+}
+
+/// Resolves `program` against any `PATH` entry in `env`, because `posix_spawnp` searches
+/// the parent process's `PATH` rather than the child's overridden environment.
+pub(crate) fn resolve_program(program: &OsStr, env: &[(String, OsString)]) -> OsString {
+    if Path::new(program).components().count() > 1 {
+        return program.to_os_string();
+    }
+    let Some((_, path)) = env.iter().rev().find(|(key, _)| key == "PATH") else {
+        return program.to_os_string();
+    };
+    for directory in std::env::split_paths(path) {
+        let candidate = directory.join(program);
+        if candidate
+            .metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        {
+            return candidate.into_os_string();
+        }
+    }
+    program.to_os_string()
 }

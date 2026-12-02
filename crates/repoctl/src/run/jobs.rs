@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{Job, Mode, Scan, Work, batch};
+use super::{Environment, Job, Mode, Scan, Work, batch};
 use crate::error::{Fatal, Result};
 use crate::files::Commits;
 use crate::select::Selection;
@@ -15,8 +15,9 @@ struct Command<'a> {
     root: &'a Path,
     limit: usize,
     scan: &'a Scan,
-    /// The program and its arguments, up to the files.
-    fixed: Vec<String>,
+    env: &'a Environment,
+    /// The tool command and its config arguments, without a `mise x` launcher.
+    argv: Vec<String>,
 }
 
 /// Builds the jobs for the selected tools, in the order of the selections. A `fix`
@@ -29,7 +30,8 @@ pub(crate) fn jobs<'a>(
     root: &'a Path,
     all_files: &'a [PathBuf],
     limit: usize,
-    scan: &'a Scan,
+    scan: &Scan,
+    env: &Environment,
 ) -> Result<Vec<Job<'a>>> {
     let mut jobs = Vec::new();
     for (index, selection) in selections.iter().enumerate() {
@@ -43,15 +45,14 @@ pub(crate) fn jobs<'a>(
             jobs.push(built_in_job(index, selection, *built_in, root, all_files));
             continue;
         }
-        let mut fixed = launcher(&tool.source);
-        fixed.extend(command_with_config(tool, command));
         let command = Command {
             selection: index,
             tool,
             root,
             limit,
             scan,
-            fixed,
+            env,
+            argv: command_with_config(tool, command),
         };
         jobs.extend(process_jobs(&command, selection)?);
     }
@@ -101,17 +102,35 @@ pub(super) fn launcher(source: &Source) -> Vec<String> {
     parts
 }
 
+fn resolved_env<'a>(
+    source: &Source,
+    directory: &Path,
+    env: &'a Environment,
+) -> Option<&'a [(String, OsString)]> {
+    match source {
+        Source::Managed { .. } if !env.managed.is_empty() => Some(&env.managed),
+        Source::Project { .. } => env.project(directory),
+        _ => None,
+    }
+}
+
+fn fixed_parts(command: &Command<'_>, directory: &Path) -> (Vec<String>, Vec<(String, OsString)>) {
+    let tool = command.tool;
+    if let Some(vars) = resolved_env(&tool.source, directory, command.env) {
+        (command.argv.clone(), vars.to_vec())
+    } else {
+        let mut fixed = launcher(&tool.source);
+        fixed.extend(command.argv.iter().cloned());
+        (fixed, Vec::new())
+    }
+}
+
 fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<Vec<Job<'a>>> {
     let tool = command.tool;
-    let fixed_cost: usize = command
-        .fixed
-        .iter()
-        .map(|part| batch::cost(part.as_ref()))
-        .sum();
     let process = |directory: PathBuf, arguments: &[&str], files: &[PathBuf]| {
-        let argv = command
-            .fixed
-            .iter()
+        let (fixed, mut env) = fixed_parts(command, &directory);
+        let argv = fixed
+            .into_iter()
             .map(OsString::from)
             .chain(arguments.iter().map(OsString::from))
             .chain(files.iter().map(|file| {
@@ -120,10 +139,9 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
                 argument
             }))
             .collect();
-        let env = match tool.config.as_ref().map(|config| &config.pass) {
-            Some(ConfigPass::Env(name)) => vec![((*name).to_owned(), directory.clone().into())],
-            _ => Vec::new(),
-        };
+        if let Some(ConfigPass::Env(name)) = tool.config.as_ref().map(|config| &config.pass) {
+            env.push(((*name).to_owned(), directory.clone().into()));
+        }
         (argv, directory, env)
     };
     let priority = job_priority(&tool.scope);
@@ -139,6 +157,11 @@ fn process_jobs<'a>(command: &Command<'_>, selection: &Selection<'_>) -> Result<
         },
     };
     let root = command.root;
+    let (root_fixed, _) = fixed_parts(command, root);
+    let fixed_cost: usize = root_fixed
+        .iter()
+        .map(|part| batch::cost(part.as_ref()))
+        .sum();
     let prefix_cost = tool.prefix.len();
     let mut jobs = Vec::new();
     match &tool.scope {

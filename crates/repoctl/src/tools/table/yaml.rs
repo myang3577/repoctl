@@ -27,7 +27,9 @@ pub(super) const YAMLLINT: Tool = Tool {
     excludes: LOCK_FILES,
     scope: Scope::Files,
     prefix: "",
-    check: &["yamllint", "--strict", CONFIG],
+    // `--format standard` keeps output identical in terminals and GitHub Actions (default
+    // `auto` switches to GitHub workflow commands when `GITHUB_ACTIONS=true`).
+    check: &["yamllint", "--strict", "--format", "standard", CONFIG],
     fix: None,
     config: Some(Config {
         content: include_str!("../configs/yamllint.repoctl.yml"),

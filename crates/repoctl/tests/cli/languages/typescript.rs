@@ -6,8 +6,13 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::common::{
-    TestResult, check, check_cannot_run, fixed, link_dir, repoctl, repository, settled, write,
+    TestResult, cached_npm_packages, check, check_cannot_run, clone_settled, fix_output, fixed,
+    link_dir, repoctl, repository, settled, write,
 };
+
+static BASE_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static VITEST_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static SETTLED_BASE_PROJECT: OnceLock<Result<tempfile::TempDir, String>> = OnceLock::new();
 
 pub(crate) const CLEAN: &str = "export function add(left: number, right: number): number {\n  return left + \
                      right;\n}\n";
@@ -84,17 +89,6 @@ pub(crate) fn project_files<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &
     files
 }
 
-/// Runs the package install of the project with the pinned node.
-pub(crate) fn install(directory: &Path) -> TestResult {
-    let status = Command::new("mise")
-        .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
-        .current_dir(directory)
-        .env("MISE_TRUSTED_CONFIG_PATHS", directory)
-        .status()?;
-    assert!(status.success(), "npm install");
-    Ok(())
-}
-
 fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
     let output = Command::new("mise")
         .args(["x", "--"])
@@ -114,34 +108,35 @@ fn assert_project_command(directory: &Path, args: &[&str]) -> TestResult {
 /// Shared `node_modules` for the base `PACKAGE` (`typescript` and `knip`), installed once per
 /// test binary run to avoid repeating `npm install` across tests.
 fn base_packages() -> Result<&'static Path, Box<dyn std::error::Error>> {
-    static DIR: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    let result = DIR.get_or_init(|| {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("ts-base-packages");
-        if !dir.join("node_modules/.package-lock.json").exists()
-            || !dir.join("node_modules/.bin").exists()
-        {
-            let _ = std::fs::remove_dir_all(&dir);
-            write(&dir, &[("mise.toml", MISE), ("package.json", PACKAGE)])
-                .map_err(|error| error.to_string())?;
-            install(&dir).map_err(|error| error.to_string())?;
-        }
-        Ok(dir)
-    });
-    match result {
-        Ok(path) => Ok(path),
-        Err(error) => Err(error.clone().into()),
-    }
+    cached_npm_packages(&BASE_PACKAGES, "ts-base-packages", PACKAGE)
 }
 
-/// A project with the packages installed and the generated files written.
-fn settled_project(
-    extra: &[(&str, &str)],
-) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+/// A project with `base_packages` linked at `node_modules`.
+fn linked_project(extra: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let dir = repository(&project_files(extra))?;
     link_dir(
         &base_packages()?.join("node_modules"),
         &dir.path().join("node_modules"),
     )?;
+    Ok(dir)
+}
+
+/// A project with the packages installed and the generated files written. Calls with no
+/// extra files copy a cached settled template instead of re-running `repoctl fix`.
+fn settled_project(
+    extra: &[(&str, &str)],
+) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    if extra.is_empty() {
+        let dir = clone_settled(&SETTLED_BASE_PROJECT, Some("node_modules"), || {
+            linked_project(&[])
+        })?;
+        link_dir(
+            &base_packages()?.join("node_modules"),
+            &dir.path().join("node_modules"),
+        )?;
+        return Ok(dir);
+    }
+    let dir = linked_project(extra)?;
     fixed(dir.path())?;
     Ok(dir)
 }
@@ -173,8 +168,9 @@ fn a_library_profile_is_in_the_generated_config_only_when_the_package_is_a_depen
     let manifest = PACKAGE.replace("\"knip\"", "\"three\": \"0.170.0\", \"knip\"");
     let with_three = repository(&project_files(&[("package.json", &manifest)]))?;
     let without = repository(&project_files(&[]))?;
+    let modules = base_packages()?.join("node_modules");
     for dir in [&with_three, &without] {
-        install(dir.path())?;
+        link_dir(&modules, &dir.path().join("node_modules"))?;
         // The tools can fail on the project. The fix writes the config before it runs them.
         repoctl(dir.path(), &["fix"])?;
     }
@@ -240,8 +236,13 @@ fn fix_preserves_semantics_and_types_but_check_reports_the_rules() -> TestResult
     let mut package: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&manifest)?)?;
     package["devDependencies"]["vitest"] = serde_json::json!("5.0.5");
-    std::fs::write(manifest, serde_json::to_string_pretty(&package)?)?;
-    install(dir.path())?;
+    let manifest_text = serde_json::to_string_pretty(&package)?;
+    std::fs::write(manifest, &manifest_text)?;
+    let cached = cached_npm_packages(&VITEST_PACKAGES, "ts-vitest-packages", &manifest_text)?;
+    link_dir(
+        &cached.join("node_modules"),
+        &dir.path().join("node_modules"),
+    )?;
     assert_project_command(dir.path(), &["npx", "--no", "--", "tsc", "--noEmit"])?;
     let tests = ["npx", "--no", "--", "vitest", "run", "src/safety.test.js"];
     assert_project_command(dir.path(), &tests)?;
@@ -294,8 +295,8 @@ fn a_missing_node_modules_stops_the_run_with_the_hint() -> TestResult {
 
 #[test]
 fn a_project_that_is_clean_passes_every_tool() -> TestResult {
-    let dir = settled_project(&[])?;
-    let (code, out) = check(dir.path())?;
+    let dir = linked_project(&[])?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     for tool in ["oxfmt", "oxlint", "tsc", "knip"] {
         assert!(out.contains(&format!("{tool}: passed\n")), "{out}");
@@ -414,15 +415,9 @@ fn an_option_that_a_child_config_turns_off_fails_the_check() -> TestResult {
 
 #[test]
 fn knip_reports_an_unused_file_under_its_header() -> TestResult {
-    let dir = settled_project(&[])?;
-    write(
-        dir.path(),
-        &[("src/unused.ts", "export const unused = 1;\n")],
-    )?;
-    let generated = repoctl(dir.path(), &["fix"])?;
-    assert_eq!(generated.status.code(), Some(1));
-    let (code, out) = check(dir.path())?;
-    assert_eq!(code, Some(1));
+    let dir = linked_project(&[("src/unused.ts", "export const unused = 1;\n")])?;
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("== knip (.)\n"), "{out}");
     assert!(out.contains("Unused files"), "{out}");
     assert!(out.contains("src/unused.ts"), "{out}");

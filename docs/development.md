@@ -24,7 +24,7 @@ To write the generated config files and apply the fixes in this repository, run
 
 ## Automatic fixes
 
-`repoctl fix` runs the formatters again after the other fixers, so lint fixes do not leave
+`repoctl fix` runs the formatters after the other fixers, so lint fixes do not leave
 formatting drift. typos uses `--force-exclude`, so explicit file paths still respect its
 binary exclusions. The fixer must not change binary assets.
 
@@ -181,13 +181,12 @@ by hand. To find each latest release, run
 ## Release
 
 For a push to `main`, `.github/workflows/release.yml` calls the `ci` workflow, then builds and
-publishes the next patch release. A failed CI run does not release. Release runs go one at a
-time, so two pushes do not get the same version. GitHub keeps one pending run: a newer push
-replaces a pending run, and its release contains the changes of both pushes.
+publishes `0.0.<N>` where `N` is the commit count on `main`. A failed CI run does not release.
+A newer push cancels an in-progress release run so only the latest commit finishes, and
+publication is idempotent for a given commit.
 
-Each release contains macOS (arm64 and x86-64), Linux (arm64 and x86-64), and Windows
-(x86-64) binaries, with SHA-256 checksums. Archives are `tar.gz` on Unix and `zip` on
-Windows. The release stays a draft until all builds pass.
+Each release contains macOS (arm64 and x86-64) and Linux (arm64 and x86-64) `tar.gz`
+archives with SHA-256 checksums. The release stays a draft until all builds pass.
 
 The release tag points to the checked source commit. The build writes the release version
 into the repoctl manifest and lockfile before compilation, so `repoctl --version` matches
@@ -229,8 +228,7 @@ for target in aarch64-apple-darwin x86_64-apple-darwin \
 done
 ```
 
-A manual release has no Windows binary unless you build one on Windows. State the
-supported targets in the release notes. Verify all checksums, then publish:
+Verify all checksums, then publish:
 
 ```sh
 (cd dist && shasum -a 256 --check ./*.sha256)
