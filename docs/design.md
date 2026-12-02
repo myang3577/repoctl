@@ -1539,9 +1539,10 @@ Two later steps are not in this stack, and each is also one pull request:
 6. **Scope of gitleaks.** gitleaks scans changes, not files. It does not scan untracked
    files, or commits that are on the remote default branch. A secret that is already in
    the history of the default branch needs a one-time scan (see the onboarding). CI must
-   fetch the default branch (for example `fetch-depth: 0`) and run
-   `git remote set-head origin --auto`, because `actions/checkout` does not create
-   `origin/HEAD`. Without it, the run scans all commits that it has.
+   fetch the default branch (for example `fetch-depth: 0`) and set `origin/HEAD` to it with
+   `git remote set-head origin <branch>`, because `actions/checkout` does not create
+   `origin/HEAD`. Without it, the run scans all commits that it has. `--auto` asks the
+   remote, and that fails in a private repository when the checkout keeps no credentials.
 7. **Line endings.** oxfmt formats with LF and has no `auto` line-ending mode. Each
    repository must have `* text=auto eol=lf` in its root `.gitattributes`. repoctl does
    not check it. On Windows with `core.autocrlf=true` and no such rule, `oxfmt --check`

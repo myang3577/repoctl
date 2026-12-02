@@ -95,10 +95,25 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 1. Give all open items to the owner, and apply the decisions.
 2. `repoctl check` passes with no findings.
 3. Add a CI job that runs `repoctl check`. The job must fetch the default branch (for
-   example `actions/checkout` with `fetch-depth: 0`) and then run
-   `git remote set-head origin --auto`, so that gitleaks can scan the commits of the
-   branch. `actions/checkout` does not create `origin/HEAD`, and without it gitleaks scans
-   all commits.
+   example `actions/checkout` with `fetch-depth: 0`) and then set `origin/HEAD` to it, so
+   that gitleaks can scan the commits of the branch. `actions/checkout` does not create
+   `origin/HEAD`, and without it gitleaks scans all commits. Use
+   `git remote set-head origin "$DEFAULT_BRANCH"`, with `DEFAULT_BRANCH` set from
+   `${{ github.event.repository.default_branch }}` in `env`. Do not use `--auto`: it asks
+   the remote, and that fails in a private repository when the checkout has
+   `persist-credentials: false`, as the zizmor audit `artipacked` asks.
+
+   ```yaml
+   - uses: actions/checkout@<sha> # <version>
+     with:
+       fetch-depth: 0
+       persist-credentials: false
+   - name: Set the default branch of origin
+     env:
+       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+     run: git remote set-head origin "$DEFAULT_BRANCH"
+   ```
+
 4. Add `repoctl hook install` to the setup task of the project, such as `task install`.
 5. Run `repoctl fix` a second time. It must change no file.
 6. Compare with the baseline of step 0: the same test counts or more, the same coverage or
