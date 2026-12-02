@@ -5,7 +5,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::common::{
-    RUST_PIN, TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, text, write,
+    RUST_PIN, TestResult, check, check_cannot_run, fix_output, fixed, repository, settled, text,
+    write,
 };
 
 /// The lint levels of repoctl, as the `[lints]` or `[workspace.lints]` tables.
@@ -146,8 +147,7 @@ fn a_package_without_the_lints_fails_under_repoctl() -> TestResult {
     let dir = standalone()?;
     let manifest = package("demo", "MIT", "[lints.rust]\nunsafe_code = \"warn\"\n");
     write(dir.path(), &[("Cargo.toml", &manifest)])?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("== repoctl\n"), "{out}");
     assert!(
@@ -164,8 +164,7 @@ fn a_package_without_the_lints_fails_under_repoctl() -> TestResult {
 #[test]
 fn a_workspace_member_without_workspace_lints_fails_under_repoctl() -> TestResult {
     let dir = workspace(MEMBER_LINTS, "")?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     let problem = "Cargo.toml: the workspace member needs `[lints]` with `workspace = true`.";
     assert!(out.contains(problem), "{out}");
@@ -188,8 +187,7 @@ fn a_nested_clippy_config_fails_the_check_and_does_not_change_the_result() -> Te
             ("crates/app/src/main.rs", source),
         ],
     )?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(
         out.contains("crates/app/clippy.toml is a config file of clippy."),
@@ -229,8 +227,7 @@ fn cargo_deny_reports_a_license_and_the_exception_allows_it() -> TestResult {
         ],
     )?;
     lock(dir.path())?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("== cargo-deny (.)\n"), "{out}");
     assert!(out.contains("GPL-3.0-only"), "{out}");
@@ -280,8 +277,7 @@ fn registry_dependency(
 fn cargo_deny_reports_a_vulnerable_crate() -> TestResult {
     let checksum = "1a55ca5f3b68e41c979bf8c46a6f1da892ca4db8f94023ce0bd32407573b1ac0";
     let dir = registry_dependency("smallvec", "1.6.0", checksum)?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("RUSTSEC-2021-0003"), "{out}");
     assert!(out.contains("cargo-deny: failed\n"), "{out}");
@@ -293,8 +289,7 @@ fn cargo_deny_reports_a_vulnerable_crate() -> TestResult {
 fn cargo_deny_reports_a_yanked_crate() -> TestResult {
     let checksum = "9aeec81361cbe5564f44e79538fc112002f70a448966f9160591c2bd5706dfad";
     let dir = registry_dependency("cfg-if", "1.0.2", checksum)?;
-    repoctl(dir.path(), &["fix"])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("detected yanked crate"), "{out}");
     assert!(out.contains("cargo-deny: failed\n"), "{out}");

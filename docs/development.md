@@ -24,7 +24,7 @@ To write the generated config files and apply the fixes in this repository, run
 
 ## Automatic fixes
 
-`repoctl fix` runs the formatters again after the other fixers, so lint fixes do not leave
+`repoctl fix` runs the formatters after the other fixers, so lint fixes do not leave
 formatting drift. typos uses `--force-exclude`, so explicit file paths still respect its
 binary exclusions. The fixer must not change binary assets.
 

@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RELEASE_SCRIPT="$(pwd)/scripts/release.sh" python3 - <<'PY'
+PYTHON=python3
+if ! "$PYTHON" --version >/dev/null 2>&1; then
+  PYTHON=python
+fi
+
+RELEASE_SCRIPT="$(pwd)/scripts/release.sh" "$PYTHON" - <<'PY'
 import hashlib
 import os
 import pathlib

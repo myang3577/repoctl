@@ -17,6 +17,7 @@ pub(crate) fn install(out: &mut impl Write) -> Result<()> {
     let shown = path.display();
     match fs::read(&path) {
         Ok(existing) if existing == HOOK.as_bytes() => {
+            #[cfg(unix)]
             ensure_executable(&path)
                 .map_err(|error| Fatal::one(format!("cannot update {shown}: {error}")))?;
             writeln!(out, "The pre-commit hook is already installed: {shown}")?;
@@ -46,7 +47,9 @@ fn create(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
     options.open(path)?.write_all(HOOK.as_bytes())?;
-    ensure_executable(path)
+    #[cfg(unix)]
+    ensure_executable(path)?;
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -56,10 +59,5 @@ fn ensure_executable(path: &Path) -> std::io::Result<()> {
     if mode & 0o111 == 0 {
         fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
     }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn ensure_executable(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }

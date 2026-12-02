@@ -32,7 +32,33 @@ jobs:
           persist-credentials: false
       # gitleaks scans the commits that are not on the default branch.
       - run: git remote set-head origin main
+      # Cache mise.toml tools, repoctl-managed mise tools, and Go/uv/pnpm caches.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/AppData/Local/mise
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/AppData/Local/go-build
+            ~/.cache/golangci-lint
+            ~/Library/Caches/golangci-lint
+            ~/AppData/Local/golangci-lint
+            ~/.cache/uv
+            ~/AppData/Local/uv/cache
+            ~/.local/share/pnpm/store
+            ~/Library/pnpm/store
+            ~/AppData/Local/pnpm/store
+          key: >-
+            tools-${{ runner.os }}-${{ runner.arch }}-${{
+              hashFiles('mise.toml', 'crates/repoctl/src/tools/table/**')
+            }}
+          restore-keys: |
+            tools-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -40,7 +66,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}
           restore-keys: |
-            cargo-${{ runner.os }}-
+            cargo-${{ runner.os }}-${{ runner.arch }}-
       - run: task check

@@ -2,8 +2,9 @@
 
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::OnceLock;
 
 pub(crate) type TestResult = Result<(), Box<dyn Error>>;
 
@@ -81,6 +82,12 @@ pub(crate) fn check(root: &Path) -> Result<(Option<i32>, String), Box<dyn Error>
     Ok((output.status.code(), text(&output.stdout)))
 }
 
+/// The exit status and the stdout of `repoctl fix`, which ends with the final check.
+pub(crate) fn fix_output(root: &Path) -> Result<(Option<i32>, String), Box<dyn Error>> {
+    let output = repoctl(root, &["fix"])?;
+    Ok((output.status.code(), text(&output.stdout)))
+}
+
 /// Runs `repoctl check`, asserts exit status 2, and returns the text of stderr.
 pub(crate) fn check_cannot_run(root: &Path) -> Result<String, Box<dyn Error>> {
     let output = repoctl(root, &["check"])?;
@@ -132,4 +139,46 @@ pub(crate) fn settled(files: &[(&str, &str)]) -> Result<tempfile::TempDir, Box<d
     let dir = repository(files)?;
     fixed(dir.path())?;
     Ok(dir)
+}
+
+/// Runs `npm install` with the pinned node in `directory`.
+pub(crate) fn npm_install(directory: &Path) -> TestResult {
+    let status = Command::new("mise")
+        .args(["x", "--", "npm", "install", "--no-audit", "--no-fund"])
+        .current_dir(directory)
+        .env("MISE_TRUSTED_CONFIG_PATHS", directory)
+        .status()?;
+    assert!(status.success(), "npm install");
+    Ok(())
+}
+
+/// Installs `manifest` once into `CARGO_TARGET_TMPDIR/<cache_name>` and reuses its
+/// `node_modules` across test runs.
+pub(crate) fn cached_npm_packages(
+    slot: &'static OnceLock<Result<PathBuf, String>>,
+    cache_name: &str,
+    manifest: &str,
+) -> Result<&'static Path, Box<dyn Error>> {
+    let result = slot.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(cache_name);
+        if !dir.join("node_modules/.package-lock.json").exists()
+            || !dir.join("node_modules/.bin").exists()
+        {
+            let _ = fs::remove_dir_all(&dir);
+            write(
+                &dir,
+                &[
+                    ("mise.toml", "[tools]\nnode = \"26.13.1\"\n"),
+                    ("package.json", manifest),
+                ],
+            )
+            .map_err(|error| error.to_string())?;
+            npm_install(&dir).map_err(|error| error.to_string())?;
+        }
+        Ok(dir)
+    });
+    match result {
+        Ok(path) => Ok(path),
+        Err(error) => Err(error.clone().into()),
+    }
 }

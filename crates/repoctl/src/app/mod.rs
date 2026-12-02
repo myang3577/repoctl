@@ -304,24 +304,15 @@ fn fix_selected(
     let mut status = Status::new(out, selections);
     // No tool with a `Repository` scope can fix, so this scan is not used.
     let scan = run::Scan::Staged;
-    let fixers: Vec<usize> = selections
+    let (formatters, others): (Vec<usize>, Vec<usize>) = selections
         .iter()
         .enumerate()
         .filter(|(_, selection)| selection.tool.fix.is_some())
         .map(|(index, _)| index)
-        .collect();
-    run_fix_waves(&fixers, selections, root, files, &scan, &mut status)?;
-    let has_non_formatter = fixers
-        .iter()
-        .any(|&index| !formats_selected(&selections[index]));
-    if has_non_formatter {
-        // Lint fixes can change layout after the first formatter pass.
-        let formatters: Vec<usize> = fixers
-            .into_iter()
-            .filter(|&index| formats_selected(&selections[index]))
-            .collect();
-        run_fix_waves(&formatters, selections, root, files, &scan, &mut status)?;
-    }
+        .partition(|&index| formats_selected(&selections[index]));
+    // Run lint/dead-code fixers first, then formatters once so lint fixes leave no drift.
+    run_fix_waves(&others, selections, root, files, &scan, &mut status)?;
+    run_fix_waves(&formatters, selections, root, files, &scan, &mut status)?;
     Ok(status.finish()?)
 }
 

@@ -1,9 +1,17 @@
 //! Knip scope and entrypoint regression tests through the installed project tool.
 
+use std::path::PathBuf;
 use std::process::Command;
+use std::sync::OnceLock;
 
-use super::common::{TestResult, check, commit_all, git, repoctl, repository, text, write};
-use super::languages::typescript::{install, project_files};
+use super::common::{
+    TestResult, cached_npm_packages, check, commit_all, fix_output, git, link_dir, repoctl,
+    repository, text, write,
+};
+use super::languages::typescript::project_files;
+
+static VITE_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static TAILWIND_PACKAGES: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 
 const EXCEPTIONS: &str = r#"[[rules]]
 tool = "knip"
@@ -64,8 +72,13 @@ fn project() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
     manifest["devDependencies"]["vite"] = serde_json::json!("7.3.1");
     manifest["scripts"] = serde_json::json!({ "dev": "vite" });
-    std::fs::write(path, serde_json::to_string_pretty(&manifest)?)?;
-    install(dir.path())?;
+    let manifest_text = serde_json::to_string_pretty(&manifest)?;
+    std::fs::write(path, &manifest_text)?;
+    let cached = cached_npm_packages(&VITE_PACKAGES, "knip-vite-packages", &manifest_text)?;
+    link_dir(
+        &cached.join("node_modules"),
+        &dir.path().join("node_modules"),
+    )?;
     Ok(dir)
 }
 
@@ -156,10 +169,15 @@ fn css_imports_keep_dependencies_and_the_fix_pass_removes_none() -> TestResult {
     manifest["devDependencies"]["tailwindcss"] = serde_json::json!("4.1.18");
     manifest["devDependencies"]["@tailwindcss/postcss"] = serde_json::json!("4.1.18");
     manifest["devDependencies"]["is-number"] = serde_json::json!("7.0.0");
-    std::fs::write(&path, serde_json::to_string_pretty(&manifest)?)?;
-    install(dir.path())?;
+    let manifest_text = serde_json::to_string_pretty(&manifest)?;
+    std::fs::write(&path, &manifest_text)?;
+    let cached = cached_npm_packages(&TAILWIND_PACKAGES, "knip-tailwind-packages", &manifest_text)?;
+    link_dir(
+        &cached.join("node_modules"),
+        &dir.path().join("node_modules"),
+    )?;
     // The fix pass must fail on the unused file or dependency findings, not rewrite the manifest.
-    repoctl(dir.path(), &["fix"])?;
+    let (_, checked) = fix_output(dir.path())?;
     let remaining = std::fs::read_to_string(&path)?;
     for kept in [
         "\"tailwindcss\"",
@@ -168,7 +186,6 @@ fn css_imports_keep_dependencies_and_the_fix_pass_removes_none() -> TestResult {
     ] {
         assert!(remaining.contains(kept), "{kept}: {remaining}");
     }
-    let (_, checked) = check(dir.path())?;
     assert!(checked.contains("is-number"), "{checked}");
     assert!(!checked.contains("tailwindcss  "), "{checked}");
     Ok(())

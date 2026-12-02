@@ -2,7 +2,12 @@
 # Keep release versioning and packaging the same in CI and local releases.
 set -euo pipefail
 
-python3 - "$@" <<'PY'
+PYTHON=python3
+if ! "$PYTHON" --version >/dev/null 2>&1; then
+  PYTHON=python
+fi
+
+"$PYTHON" - "$@" <<'PY'
 import hashlib
 import pathlib
 import re
@@ -63,7 +68,11 @@ elif command == "package" and len(args) == 2:
     else:
         archive = archive.with_name(archive.name + ".tar.gz")
         with tarfile.open(archive, "w:gz") as package:
-            package.add(binary, arcname=binary_name)
+            def executable(info):
+                info.mode = 0o755
+                return info
+
+            package.add(binary, arcname=binary_name, filter=executable)
     with archive.open("rb") as source:
         checksum = hashlib.file_digest(source, "sha256").hexdigest()
     archive.with_name(archive.name + ".sha256").write_text(f"{checksum}  {archive.name}\n")

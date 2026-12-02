@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::common::{
-    TestResult, check, check_cannot_run, fixed, repoctl, repository, settled, text, write,
+    TestResult, check, check_cannot_run, fix_output, fixed, repoctl, repository, settled, text,
+    write,
 };
 
 const CLEAN: &str = "\"\"\"A module.\"\"\"\n\n__all__ = [\"add\"]\n\n\ndef add(left: int, right: int) -> int:\n    \"\"\"Add two numbers.\"\"\"\n    return left + right\n";
@@ -28,7 +29,7 @@ fn uv(directory: &Path, args: &[&str]) -> TestResult {
 }
 
 /// A uv project with `a.py` and the given dependencies line, with `.venv` and `uv.lock`.
-fn project(
+fn uv_project(
     dependencies: &str,
     source: &str,
 ) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
@@ -40,6 +41,15 @@ fn project(
         ("a.py", source),
     ])?;
     uv(dir.path(), &["sync"])?;
+    Ok(dir)
+}
+
+/// A uv project with generated files written by `repoctl fix`.
+fn project(
+    dependencies: &str,
+    source: &str,
+) -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
+    let dir = uv_project(dependencies, source)?;
     // The fix writes the generated files. The check after it can fail on the source.
     repoctl(dir.path(), &["fix"])?;
     Ok(dir)
@@ -199,8 +209,8 @@ fn ty_reports_a_type_error_and_ignores_a_nested_config() -> TestResult {
 
 #[test]
 fn deptry_reports_an_unused_and_a_missing_dependency() -> TestResult {
-    let dir = project("dependencies = [\"idna>=3\"]", CLEAN)?;
-    let (code, out) = check(dir.path())?;
+    let dir = uv_project("dependencies = [\"idna>=3\"]", CLEAN)?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("== deptry (.)\n"), "{out}");
     assert!(
@@ -239,8 +249,7 @@ fn deptry_passes_on_a_src_layout_and_leaves_no_tracked_change() -> TestResult {
         ),
     ])?;
     uv(dir.path(), &["sync"])?;
-    fixed(dir.path())?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("deptry: passed\n"), "{out}");
     let status = Command::new("git")
@@ -260,9 +269,9 @@ const ALLOW_IDNA: &str = "[[allow]]\ntool = \"deptry\"\nrule = \"DEP002\"\npath 
 
 #[test]
 fn an_allow_turns_one_deptry_rule_off_for_one_package() -> TestResult {
-    let dir = project("dependencies = [\"idna>=3\"]", CLEAN)?;
+    let dir = uv_project("dependencies = [\"idna>=3\"]", CLEAN)?;
     write(dir.path(), &[("repoctl.toml", ALLOW_IDNA)])?;
-    let (code, out) = check(dir.path())?;
+    let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("deptry: passed\n"), "{out}");
     let out = missing_import_report(dir.path())?;
