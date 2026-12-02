@@ -1,6 +1,14 @@
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
-use crate::run::mise::{ensure_available, install, install_args, prepare};
+use crate::run::mise::{
+    acquire_install_lock, ensure_available, install, install_args, install_waves, lock_path_from,
+    prepare,
+};
 use crate::select::Selection;
 use crate::tools::fixtures::BASE;
 use crate::tools::{Setup, Source, Tool};
@@ -253,5 +261,117 @@ fn parse_env_extracts_string_values_and_resolve_program_finds_executable() -> Te
         crate::run::resolve_program("missing-bin".as_ref(), &env),
         std::ffi::OsStr::new("missing-bin")
     );
+    Ok(())
+}
+
+#[test]
+fn install_waves_batches_wave1_and_groups_wave2_by_runtime() {
+    let node = ("node", "26.13.1");
+    let uv = ("uv", "0.13.7");
+    let ruff = ("ruff", "0.17.4");
+    let jscpd = ("npm:jscpd", "5.4.3");
+    let mdlint = ("npm:markdownlint-cli2", "0.24.0");
+    let vulture = ("pipx:vulture", "2.16");
+
+    let packages = BTreeMap::from([
+        (ruff, vec![]),
+        (jscpd, vec![node]),
+        (mdlint, vec![node]),
+        (vulture, vec![uv]),
+    ]);
+    let runtimes = BTreeSet::from([node, uv]);
+
+    let empty = HashSet::new();
+    let waves = install_waves(&packages, &runtimes, &empty);
+    assert_eq!(
+        waves,
+        vec![
+            vec![vec![node, uv, ruff]],
+            vec![vec![node, jscpd, mdlint], vec![uv, vulture]],
+        ]
+    );
+
+    let runtimes_installed = HashSet::from([
+        ("node".to_owned(), "26.13.1".to_owned()),
+        ("uv".to_owned(), "0.13.7".to_owned()),
+        ("ruff".to_owned(), "0.17.4".to_owned()),
+    ]);
+    assert_eq!(
+        install_waves(&packages, &runtimes, &runtimes_installed),
+        vec![vec![vec![node, jscpd, mdlint], vec![uv, vulture]]]
+    );
+
+    let mut all_installed = runtimes_installed;
+    all_installed.insert(("npm:jscpd".to_owned(), "5.4.3".to_owned()));
+    all_installed.insert(("npm:markdownlint-cli2".to_owned(), "0.24.0".to_owned()));
+    all_installed.insert(("pipx:vulture".to_owned(), "2.16".to_owned()));
+    assert_eq!(install_waves(&packages, &runtimes, &all_installed).len(), 0);
+}
+
+#[test]
+fn lock_path_from_follows_mise_data_dir_precedence() {
+    let os = OsString::from;
+    assert_eq!(
+        lock_path_from(Some(os("/custom")), Some(os("/xdg")), Some(os("/home"))),
+        PathBuf::from("/custom/.repoctl-install.lock")
+    );
+    assert_eq!(
+        lock_path_from(Some(os("")), Some(os("/xdg")), Some(os("/home"))),
+        PathBuf::from("/xdg/mise/.repoctl-install.lock")
+    );
+    assert_eq!(
+        lock_path_from(None, Some(os("")), Some(os("/home"))),
+        PathBuf::from("/home/.local/share/mise/.repoctl-install.lock")
+    );
+    assert_eq!(
+        lock_path_from(None, None, None),
+        std::env::temp_dir().join(".repoctl-install.lock")
+    );
+}
+
+#[test]
+fn acquire_install_lock_serializes_concurrent_callers_and_reports_errors() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let lock = Arc::new(dir.path().join("nested/.repoctl-install.lock"));
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let lock = Arc::clone(&lock);
+            let active = Arc::clone(&active);
+            let peak = Arc::clone(&peak);
+            std::thread::spawn(move || -> bool {
+                let Ok(_guard) = acquire_install_lock(&lock) else {
+                    return false;
+                };
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(15));
+                active.fetch_sub(1, Ordering::SeqCst);
+                true
+            })
+        })
+        .collect();
+    for handle in handles {
+        assert!(handle.join().is_ok_and(|ok| ok));
+    }
+    assert_eq!(peak.load(Ordering::SeqCst), 1);
+
+    let blocker = dir.path().join("file");
+    std::fs::write(&blocker, "")?;
+    let parent_err = acquire_install_lock(&blocker.join("lock"))
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(
+        parent_err.contains("cannot create lock directory"),
+        "{parent_err}"
+    );
+
+    let open_err = acquire_install_lock(dir.path())
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(open_err.contains("cannot open lock file"), "{open_err}");
     Ok(())
 }
