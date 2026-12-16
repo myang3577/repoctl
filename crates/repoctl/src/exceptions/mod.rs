@@ -4,6 +4,8 @@ mod parse;
 mod validate;
 
 #[cfg(test)]
+mod cargo_deny_tests;
+#[cfg(test)]
 mod package_tests;
 #[cfg(test)]
 mod tests;

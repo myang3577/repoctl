@@ -1010,8 +1010,8 @@ Rules for each kind:
   stops repoctl with exit status 2.
 - **`rules`:** each tool has a list of allowed keys in its table entry (`rule_keys`). The
   list has keys that make the tool stricter, plus explicit Knip declarations, known
-  Git source declarations, and named duplicate crate versions (`bans.skip`)
-  below. repoctl adds the value at the dotted
+  Git source declarations, named duplicate crate versions (`bans.skip`), and named advisories
+  (`advisories.ignore`) below. repoctl adds the value at the dotted
   key to the generated config, then the drift check compares the result. A key that is
   not in the list, or that the embedded config of repoctl already has, stops repoctl
   with exit status 2. Several entries for the same key are merged in file order: arrays
@@ -1080,6 +1080,9 @@ Rules for each kind:
 - **Duplicate crates:** cargo-deny's `bans.skip` names one crate version, such as
   `syn@2.0.119`, with a reason. Each entry needs a non-empty `crate` and `reason`.
   `multiple-versions` stays `deny` for every other crate.
+- **Advisories:** cargo-deny's `advisories.ignore` names one advisory, such as
+  `RUSTSEC-2026-0192`, with a reason. Each entry needs a non-empty `id` and `reason`.
+  Every other advisory stays denied, and so does `yanked`.
 - **`--staged`:** the `skip` check and the `rules` check use the full file list.
 
 The file cannot turn off a rule for the full project (`allow` is for listed paths), and it

@@ -1,5 +1,5 @@
-//! Known Git sources stay subject to the source policy, and a `bans.skip` rule names one
-//! duplicate, through real cargo-deny.
+//! Known Git sources stay subject to the source policy, a `bans.skip` rule names one
+//! duplicate, and an `advisories.ignore` rule names one advisory, through real cargo-deny.
 
 use std::fs;
 use std::path::Path;
@@ -173,6 +173,26 @@ fn a_bans_skip_rule_names_one_crate_version_and_keeps_duplicates_denied() -> Tes
     assert_eq!(
         bans["skip"][0]["reason"].as_str(),
         Some("The test owns this crate.")
+    );
+    Ok(())
+}
+
+#[test]
+fn an_advisories_ignore_rule_renders_into_deny_toml() -> TestResult {
+    let dir = super::languages::rust::standalone()?;
+    let rules = "[[rules]]\ntool = \"cargo-deny\"\nkey = \"advisories.ignore\"\nvalue = [{ id = \"RUSTSEC-2026-0192\", reason = \"A transitive crate is unmaintained.\" }]\nreason = \"The test needs one named advisory exception.\"\n";
+    write(dir.path(), &[("repoctl.toml", rules)])?;
+    fixed(dir.path())?;
+    let config: toml::Table = fs::read_to_string(dir.path().join("deny.toml"))?.parse()?;
+    let advisories = &config["advisories"];
+    assert_eq!(advisories["yanked"].as_str(), Some("deny"));
+    assert_eq!(
+        advisories["ignore"][0]["id"].as_str(),
+        Some("RUSTSEC-2026-0192")
+    );
+    assert_eq!(
+        advisories["ignore"][0]["reason"].as_str(),
+        Some("A transitive crate is unmaintained.")
     );
     Ok(())
 }

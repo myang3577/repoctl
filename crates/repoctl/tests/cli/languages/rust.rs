@@ -286,6 +286,19 @@ fn cargo_deny_reports_a_vulnerable_crate() -> TestResult {
 }
 
 #[test]
+fn an_advisories_ignore_rule_lets_cargo_deny_accept_one_named_advisory() -> TestResult {
+    let checksum = "1a55ca5f3b68e41c979bf8c46a6f1da892ca4db8f94023ce0bd32407573b1ac0";
+    let dir = registry_dependency("smallvec", "1.6.0", checksum)?;
+    let rules = "[[rules]]\ntool = \"cargo-deny\"\nkey = \"advisories.ignore\"\nvalue = [{ id = \"RUSTSEC-2021-0003\", reason = \"The test accepts this advisory.\" }]\nreason = \"The test needs one named advisory exception.\"\n";
+    write(dir.path(), &[("repoctl.toml", rules)])?;
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(0), "{out}");
+    assert!(!out.contains("RUSTSEC-2021-0003"), "{out}");
+    assert!(!out.contains("cargo-deny: failed"), "{out}");
+    Ok(())
+}
+
+#[test]
 fn cargo_deny_reports_a_yanked_crate() -> TestResult {
     let checksum = "9aeec81361cbe5564f44e79538fc112002f70a448966f9160591c2bd5706dfad";
     let dir = registry_dependency("cfg-if", "1.0.2", checksum)?;
