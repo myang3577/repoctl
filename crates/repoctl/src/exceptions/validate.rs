@@ -249,8 +249,18 @@ fn files_problems(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Vec<String>
 }
 
 fn bans_skip_problem(rule: &Rule, shown: &str) -> Option<String> {
+    reasoned_tables_problem(rule, shown, "crate")
+}
+
+fn advisories_ignore_problem(rule: &Rule, shown: &str) -> Option<String> {
+    reasoned_tables_problem(rule, shown, "id")
+}
+
+/// A cargo-deny exception list is an array of tables. Each table has a non-empty name key and
+/// a non-empty `reason`.
+fn reasoned_tables_problem(rule: &Rule, shown: &str, name_key: &str) -> Option<String> {
     let message = format!(
-        "{shown}: value must be an array of tables, each with a non-empty `crate` and `reason`"
+        "{shown}: value must be an array of tables, each with a non-empty `{name_key}` and `reason`"
     );
     let Some(entries) = rule.value.as_array() else {
         return Some(message);
@@ -263,7 +273,7 @@ fn bans_skip_problem(rule: &Rule, shown: &str) -> Option<String> {
     };
     let valid = entries
         .iter()
-        .all(|entry| entry.is_table() && text(entry, "crate") && text(entry, "reason"));
+        .all(|entry| entry.is_table() && text(entry, name_key) && text(entry, "reason"));
     (!valid).then_some(message)
 }
 
@@ -329,6 +339,7 @@ fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String
         return match (tool.name, rule.key.as_str()) {
             ("knip", _) => knip_problem(rule, files, &shown),
             ("cargo-deny", "bans.skip") => bans_skip_problem(rule, &shown),
+            ("cargo-deny", "advisories.ignore") => advisories_ignore_problem(rule, &shown),
             _ => None,
         };
     }
