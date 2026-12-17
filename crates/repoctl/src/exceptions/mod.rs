@@ -1,4 +1,11 @@
-//! The exception file `repoctl.toml`: the settings that differ between projects.
+//! The exception file `repoctl.toml`: the settings that differ between projects. Each entry
+//! needs a `reason`. The file cannot turn a rule off for the whole project.
+//!
+//! - `[[skip]]` removes a path from one tool. `[[allow]]` turns one rule off for a path
+//!   (oxlint) or for one package of a project (deptry).
+//! - `[[rules]]` adds a setting to the generated config of one tool. Each tool allows only
+//!   the keys in its `rule_keys`; an oxlint entry with `files` becomes an override.
+//! - `[[words]]` adds a word for typos, and `[[licenses]]` a license for cargo-deny.
 
 mod parse;
 mod validate;

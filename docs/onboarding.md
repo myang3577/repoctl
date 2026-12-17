@@ -31,9 +31,52 @@ flowchart TD
    - a rule is wrong for a platform or library API that the project cannot change
    - a fix needs a change to a public contract or a test
    - an old tool checks something that repoctl does not check
-6. A shared exception follows the
-   [exception policy](development.md#exception-policy-and-library-profiles). An exception
-   for one library becomes a library profile in repoctl, not a project setting.
+6. A shared exception, for all projects, is a change in repoctl. It is accepted only when
+   two enabled rules contradict or duplicate each other, or when a platform or library API
+   cannot be changed, and a small probe shows the problem. "The fix is large" is never a
+   reason. An exception for one library becomes a library profile in repoctl, not a
+   project setting.
+
+## repoctl.toml
+
+`repoctl --help` lists the tables. An entry with a wrong key prints the allowed keys, and a
+`[[rules]]` key that a tool does not allow prints the keys that it allows.
+
+```toml
+[[skip]] # Removes a path from one tool. A trailing "/" means a directory.
+tool = "ruff"
+path = "data/raw/"
+reason = "Raw third-party data"
+
+[[allow]] # Turns one oxlint rule off for one path.
+tool = "oxlint"
+rule = "eslint/no-console"
+path = "src/server/logger.ts"
+reason = "The log sink. The platform reads the level from the console method."
+
+[[allow]] # Turns one deptry rule off for one package of one project.
+tool = "deptry"
+rule = "DEP002"
+path = "python/pyproject.toml"
+package = "tensorboard"
+reason = "torch.utils.tensorboard imports it at run time."
+
+[[rules]] # An import boundary for a set of files.
+tool = "oxlint"
+key = "rules.eslint/no-restricted-imports"
+files = ["src/components/**"]
+value = ["error", { patterns = [{ group = ["**/features/**"], message = "No features." }] }]
+reason = "Components must not depend on features"
+
+[[rules]] # A standalone entrypoint that Knip cannot find.
+tool = "knip"
+key = "entry"
+value = ["scripts/maintenance.ts"]
+reason = "An operator runs this command directly."
+```
+
+Do not declare an unused source file as a Knip entrypoint to hide a finding. Run
+`repoctl fix` after a change to `repoctl.toml`, to the dependencies, or to the set of files.
 
 ## Step 0: inventory and baseline
 
@@ -41,7 +84,8 @@ Do this before PR 1. It makes no pull request in the project.
 
 1. List the old tools: formatters, linters, type checkers, hooks, CI lint jobs, and custom
    check scripts. For each tool and each custom rule, find the repoctl check that replaces
-   it. See [Languages and tools](../README.md#languages-and-tools).
+   it. Run `repoctl tools` in the project: it lists the tools of each check for each
+   language, and the checks that no tool covers.
 2. If repoctl has no replacement for a check, record it as an open item. Keep the old tool
    until the owner decides. The owner can add the check to repoctl and make a release.
 3. Record a baseline on the default branch:
@@ -118,6 +162,30 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
 5. Run `repoctl fix` a second time. It must change no file.
 6. Compare with the baseline of step 0: the same test counts or more, the same coverage or
    higher, and the same build output, except for changes that the owner approved.
+
+## Fixes that pass all rules
+
+Some rule pairs look like a conflict, but valid code passes both, so repoctl has no
+exception for them:
+
+- A promise in a timer or an event handler: `setTimeout(() => { void work(); }, delay);`.
+- `forwardRef`: declare a named function with a `ForwardedRef` parameter, then
+  `export const Field = forwardRef(render);`.
+- A number with a unit: `Number(text.replace(/px$/v, ""))`.
+- A callback-only API: `Promise.withResolvers()`. For an event, `once()` from `node:events`.
+- `eslint/no-await-in-loop` where order matters: recurse, or use an async generator that
+  calls itself with `yield*` and read it with `for await`.
+- A DOM or React event, `CSSStyleDeclaration`, or `SVGSVGElement` parameter: a `Pick` of the
+  members that the function uses, such as `Pick<KeyboardEvent, "key">`. Annotate an inferred
+  callback parameter the same way. For `Date`, `Blob`, `File`, `FormData`, `URLSearchParams`,
+  `ResizeObserver`, `DOMRect`, or `Event`, use `Readonly<T>`.
+- A fake of an async interface: `async find(id) { await Promise.resolve(); return rows.get(id); }`.
+- An explicit `undefined` argument: pass a typed variable. Do not make the parameter optional.
+- "Called exactly once": `toHaveBeenCalledExactlyOnceWith(...)`.
+- `unicorn/no-null` in a React component: `return undefined`.
+
+`repoctl fix` does not apply six oxlint fixes that can change behavior. The table entry of
+oxlint names them. Fix their findings by hand, and review all other automatic fixes.
 
 ## Pull request stack
 

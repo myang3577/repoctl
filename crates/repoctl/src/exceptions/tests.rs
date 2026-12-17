@@ -73,9 +73,12 @@ fn unknown_keys_are_errors_with_their_names() {
     let text = problem(loaded(
         "other = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",
     ));
-    assert!(text.contains("unknown key `other`"), "{text}");
     assert!(
-        text.contains("[[skip]] entry 1: unknown key `extra`"),
+        text.contains("unknown key `other`. Allowed keys: skip, allow, rules, words, licenses"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[[skip]] entry 1: unknown key `extra`. Allowed keys: tool, path, reason"),
         "{text}"
     );
 }

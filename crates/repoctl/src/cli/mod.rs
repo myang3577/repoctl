@@ -13,15 +13,24 @@ Commands:
   check --staged The same, with the files of the next commit only
   fix            Write the generated config files, run the fix command of each
                  selected tool, then run check
-  tools          List the selected tools, their versions, and why each is selected
-  tools --all    List all tools of the table, one line for each tool
+  tools          List the selected tools, their versions, and why each is selected,
+                 then the tools of each check for each language of the repository
+  tools --all    List all tools of the table and their pinned versions
   hook install   Write the pre-commit hook, which runs check --staged
 
 Options:
   -h, --help     Print this help
   -V, --version  Print the version
 
-Exit status: 0 if all tools passed, 1 if a tool failed, 2 if repoctl cannot run.";
+Files:
+  repoctl.toml   The exceptions of the project, in the repository root: [[skip]],
+                 [[allow]], [[rules]], [[words]], and [[licenses]]. Each entry needs
+                 a reason. An entry with a wrong key prints the allowed keys
+
+Exit status:
+  0  All selected tools passed
+  1  A tool failed, or a generated config file is missing or not up to date
+  2  repoctl cannot run, for example with an invalid repoctl.toml";
 
 /// A command of repoctl.
 #[derive(Debug, PartialEq, Eq)]

@@ -56,7 +56,8 @@ pub(super) const OXLINT: Tool = Tool {
         "--deny-warnings",
         "--report-unused-disable-directives-severity=error",
         "--fix",
-        // These upstream fixes can change behavior, typed API calls, or test imports.
+        // These upstream fixes can change behavior, typed API calls, or test imports. The check
+        // still reports the six rules: fix their findings by hand.
         "--allow",
         "vitest/consistent-test-it",
         "--allow",

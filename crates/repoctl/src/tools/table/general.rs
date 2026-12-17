@@ -62,6 +62,9 @@ pub(super) const STRUCTLINT: Tool = Tool {
     layouts: &[],
 };
 
+/// `--force-exclude` keeps the binary exclusions of typos for explicit paths, so that
+/// `--write-changes` cannot change a binary asset. `--isolated` stops typos from reading a
+/// `_typos.toml` in a parent directory or a subdirectory.
 pub(super) const TYPOS: Tool = Tool {
     name: "typos",
     allow: None,
@@ -111,6 +114,10 @@ pub(super) const TYPOS: Tool = Tool {
     layouts: &[],
 };
 
+/// `gitleaks git`, the mode for hooks and CI. `gitleaks dir` scans the whole directory when it
+/// gets two or more paths (gitleaks issue #1888) and does not respect `.gitignore`. `protect`
+/// and `detect` are deprecated. The full history of the default branch is not scanned: that
+/// is a one-time scan in the onboarding.
 pub(super) const GITLEAKS: Tool = Tool {
     name: "gitleaks",
     allow: None,
