@@ -178,7 +178,8 @@ exception for them:
 - A DOM or React event, `CSSStyleDeclaration`, or `SVGSVGElement` parameter: a `Pick` of the
   members that the function uses, such as `Pick<KeyboardEvent, "key">`. Annotate an inferred
   callback parameter the same way. For `Date`, `Blob`, `File`, `FormData`, `URLSearchParams`,
-  `ResizeObserver`, `DOMRect`, or `Event`, use `Readonly<T>`.
+  `ResizeObserver`, `DOMRect`, or `Event`, use `Readonly<T>`. A `Pick` does not type
+  check when the event goes to a library call: that needs a library profile in repoctl.
 - A fake of an async interface: `async find(id) { await Promise.resolve(); return rows.get(id); }`.
 - An explicit `undefined` argument: pass a typed variable. Do not make the parameter optional.
 - "Called exactly once": `toHaveBeenCalledExactlyOnceWith(...)`.

@@ -1,6 +1,8 @@
 use super::shared::NODE;
 use crate::tools::{BuiltIn, CONFIG, Config, ConfigPass, Extension, Scope, Source, Tool};
 
+/// Needs the network, also in the hook. It does not read `Cargo.lock`, because cargo-deny
+/// audits Rust, so each advisory is reported one time.
 pub(super) const OSV_SCANNER: Tool = Tool {
     name: "osv-scanner",
     allow: None,

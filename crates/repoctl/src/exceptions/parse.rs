@@ -4,7 +4,7 @@ use crate::error::{Fatal, Result};
 type Entry = toml::Table;
 
 /// The tables of the exception file.
-const KINDS: [&str; 5] = ["skip", "allow", "rules", "words", "licenses"];
+pub(super) const KINDS: [&str; 5] = ["skip", "allow", "rules", "words", "licenses"];
 
 /// Reads the text of the exception file. It does not use `serde` derive. It reports each
 /// unknown key with the allowed keys, each missing key, each wrong type, and each blank reason.

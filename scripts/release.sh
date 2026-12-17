@@ -1,5 +1,23 @@
 #!/usr/bin/env bash
 # Keep release versioning and packaging the same in CI and local releases.
+#
+# A manual release, when hosted CI is unavailable. Use a clean worktree of the main commit
+# and a gh login with write access to the repository contents.
+#   mise install && mise exec -- task check
+#   git fetch origin main --tags
+#   version=$(bash scripts/release.sh next-version); sha=$(git rev-parse HEAD)
+#   bash scripts/release.sh set-version "$version"
+# Build on macOS. The Linux targets need cargo-zigbuild and `rustup target add <target>`:
+#   mise exec -- cargo build --locked --release --package repoctl --target <apple target>
+#   mise exec zig@0.14 -- cargo zigbuild --locked --release --package repoctl \
+#     --target <linux target>.2.28
+#   bash scripts/release.sh package "$version" <target>   # for each of the four targets
+#   (cd dist && shasum -a 256 --check ./*.sha256)
+#   gh release create "v$version" dist/* --target "$sha" --title "v$version" \
+#     --generate-notes --draft
+#   gh release edit "v$version" --draft=false --latest
+# If the upload or the publication fails, inspect the draft, and finish or delete it before
+# you try again. After the release, discard the version changes in the manifest and lockfile.
 set -euo pipefail
 
 python3 - "$@" <<'PY'

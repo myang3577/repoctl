@@ -69,6 +69,13 @@ fn invalid_toml_names_the_file_and_the_line() {
 }
 
 #[test]
+fn each_listed_table_is_a_known_key() {
+    for kind in super::parse::KINDS {
+        assert!(loaded(&format!("{kind} = []\n")).is_ok(), "{kind}");
+    }
+}
+
+#[test]
 fn unknown_keys_are_errors_with_their_names() {
     let text = problem(loaded(
         "other = []\n[[skip]]\ntool = \"demo\"\npath = \"a\"\nreason = \"r\"\nextra = 1\n",

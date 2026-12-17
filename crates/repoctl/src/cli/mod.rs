@@ -15,7 +15,8 @@ Commands:
                  selected tool, then run check
   tools          List the selected tools, their versions, and why each is selected,
                  then the tools of each check for each language of the repository
-  tools --all    List all tools of the table and their pinned versions
+  tools --all    List all tools of the table, with the pinned versions of the tools
+                 that repoctl installs
   hook install   Write the pre-commit hook, which runs check --staged
 
 Options:

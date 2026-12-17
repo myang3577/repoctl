@@ -5,6 +5,10 @@ code, dependencies, secrets, and structure. repoctl finds the languages of the f
 selects the tools, installs them at pinned versions, and runs them with one shared set
 of strict settings.
 
+Languages: Rust, TypeScript and JavaScript, Python, Go, Markdown, CSS, JSON, YAML, GitHub
+Actions, TOML, and HTML. The checks of each language are in
+[`languages.rs`](crates/repoctl/src/tools/languages.rs).
+
 To add repoctl to an existing repository with an agent, paste this text into the agent:
 
 ```text

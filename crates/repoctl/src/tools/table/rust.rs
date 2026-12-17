@@ -118,6 +118,9 @@ pub(super) const CARGO_MACHETE: Tool = Tool {
     layouts: &[],
 };
 
+/// The advisory check downloads the `RustSec` database, so it needs the network, also in the
+/// hook. A `sources.allow-git` entry is not a commit approval: cargo-deny compares host and
+/// path only, and `rev` does not need a full hash. Pin and review full commits in Cargo.lock.
 pub(super) const CARGO_DENY: Tool = Tool {
     name: "cargo-deny",
     allow: None,

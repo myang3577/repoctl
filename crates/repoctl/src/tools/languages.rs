@@ -1,4 +1,7 @@
 //! The language table: for each language, the tool or the reason for each category.
+//!
+//! To add a language, add its entry here, its tools in `table/`, their embedded configs in
+//! `configs/`, and CLI tests in `tests/cli/languages/`. A Go-like toolchain needs a fixture.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
