@@ -70,7 +70,9 @@ fn is_main_file(path: &Path) -> Result<bool> {
 
 /// Returns true when the package clause is `package main` and no `//go:build ignore` line
 /// comes before it. Comments and blank lines before the clause are skipped. Other build
-/// constraints are not evaluated. Reads only up to the package clause.
+/// constraints are not evaluated. Reads only up to the package clause. A `main` file that
+/// builds only with a tag thus selects `deadcode ./...`, which fails with `no main packages`:
+/// give the file `//go:build ignore`, or move it below `testdata` or a directory named `_*`.
 fn is_main_package(text: impl BufRead) -> io::Result<bool> {
     let mut before = BeforeClause::default();
     for line in text.lines() {

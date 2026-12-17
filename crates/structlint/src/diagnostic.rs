@@ -73,7 +73,8 @@ impl Rule {
             }
             Self::ParseError => {
                 "Fix the syntax. If the syntax is valid, the grammar that structlint \
-                 uses does not support it."
+                 uses does not support it. For an inline `import(...)` type in a generic \
+                 arrow function, use an `import type` statement."
             }
         }
     }

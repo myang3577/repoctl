@@ -21,6 +21,9 @@ const MODULES: &[Setup] = &[Setup {
     hint: "Run the package install of the project, such as `npm install` or `pnpm install`.",
 }];
 
+/// oxlint has no `import/no-restricted-paths`. A `no-restricted-imports` pattern from
+/// `repoctl.toml` matches the text of the import path, not the resolved file: `**/features/**`
+/// matches `../features/x`.
 pub(super) const OXLINT: Tool = Tool {
     name: "oxlint",
     allow: Some(AllowSupport::Oxlint),
@@ -56,7 +59,8 @@ pub(super) const OXLINT: Tool = Tool {
         "--deny-warnings",
         "--report-unused-disable-directives-severity=error",
         "--fix",
-        // These upstream fixes can change behavior, typed API calls, or test imports.
+        // These upstream fixes can change behavior, typed API calls, or test imports. The check
+        // still reports the six rules: fix their findings by hand.
         "--allow",
         "vitest/consistent-test-it",
         "--allow",

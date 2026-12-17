@@ -3,8 +3,11 @@ use crate::error::{Fatal, Result};
 
 type Entry = toml::Table;
 
+/// The tables of the exception file.
+pub(super) const KINDS: [&str; 5] = ["skip", "allow", "rules", "words", "licenses"];
+
 /// Reads the text of the exception file. It does not use `serde` derive. It reports each
-/// unknown key, each missing key, each wrong type, and each blank reason.
+/// unknown key with the allowed keys, each missing key, each wrong type, and each blank reason.
 pub(super) fn parse(text: &str) -> Result<Exceptions> {
     let table: toml::Table = text
         .parse()
@@ -27,7 +30,10 @@ pub(super) fn parse(text: &str) -> Result<Exceptions> {
                         named(label, entry, "license", problems)
                     });
             }
-            other => problems.push(format!("{FILE}: unknown key `{other}`")),
+            other => problems.push(format!(
+                "{FILE}: unknown key `{other}`. Allowed keys: {}",
+                KINDS.join(", ")
+            )),
         }
     }
     if problems.is_empty() {
@@ -170,7 +176,10 @@ fn globs(label: &str, value: &toml::Value, problems: &mut Vec<String>) -> Option
 fn unknown_keys(label: &str, entry: &Entry, allowed: &[&str], problems: &mut Vec<String>) {
     for key in entry.keys() {
         if !allowed.contains(&key.as_str()) {
-            problems.push(format!("{label}: unknown key `{key}`"));
+            problems.push(format!(
+                "{label}: unknown key `{key}`. Allowed keys: {}",
+                allowed.join(", ")
+            ));
         }
     }
 }
