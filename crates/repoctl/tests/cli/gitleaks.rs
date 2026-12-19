@@ -20,23 +20,25 @@ fn rules(entry: &str) -> String {
 fn an_allowlists_rule_allows_one_secret_in_one_file_only() -> TestResult {
     let dir = settled(&[("a.md", "# Title\n\nA short clean text.\n")])?;
     let entry = format!(
-        "paths = [\"data/ids.json\"]\nsecrets = [\"{SECRET}\"]\nrules = [\"generic-api-key\"]\n"
+        "paths = [\"data/ids.txt\"]\nsecrets = [\"{SECRET}\"]\nrules = [\"generic-api-key\"]\n"
     );
     write(
         dir.path(),
         &[
             ("repoctl.toml", &rules(&entry)),
-            ("data/ids.json", &format!("{ALLOWED}{OTHER}")),
+            ("data/ids.txt", &format!("{ALLOWED}{OTHER}")),
             ("other.txt", ALLOWED),
         ],
     )?;
     git(dir.path(), &["add", "."])?;
     let (code, out) = fix_output(dir.path())?;
     assert_eq!(code, Some(1), "{out}");
-    let leaks = out.split("== gitleaks").nth(1).unwrap_or_default();
+    // Only the gitleaks section: the order of the tool sections can change.
+    let after = out.split("== gitleaks").nth(1).unwrap_or_default();
+    let leaks = after.split("\n== ").next().unwrap_or_default();
     assert_eq!(leaks.matches("Finding:").count(), 2, "{out}");
     assert!(
-        leaks.contains("File:        data/ids.json\nLine:        2\n"),
+        leaks.contains("File:        data/ids.txt\nLine:        2\n"),
         "{out}"
     );
     assert!(leaks.contains("File:        other.txt\n"), "{out}");
