@@ -5,6 +5,7 @@ mod all_files;
 mod basic;
 mod common;
 mod data_files;
+mod gitleaks;
 mod hook;
 mod knip;
 mod languages;

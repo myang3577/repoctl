@@ -79,9 +79,10 @@ struct Inputs {
 
 impl Inputs {
     fn load(tools: &[Tool], root: &Path) -> Result<Self> {
-        let files = files::discover(root)?;
+        let listed = files::listed(root)?;
+        let files = files::checked(root, &listed)?;
         let exceptions = exceptions::load(root)?;
-        exceptions::validate(&exceptions, tools, &files)?;
+        exceptions::validate(&exceptions, tools, &files, &listed)?;
         Ok(Self { files, exceptions })
     }
 }

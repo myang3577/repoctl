@@ -33,7 +33,7 @@ fn problems(allows: Vec<Allow>) -> String {
         .iter()
         .map(PathBuf::from)
         .collect();
-    validate(&exceptions(allows), TOOLS, &files)
+    validate(&exceptions(allows), TOOLS, &files, &files)
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default()

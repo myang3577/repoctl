@@ -14,7 +14,7 @@ fn check(rule_key: &str, value_key: &str, text: &str) -> Option<String> {
         }],
         ..Exceptions::default()
     };
-    validate(&exceptions, crate::tools::TOOLS, &[])
+    validate(&exceptions, crate::tools::TOOLS, &[], &[])
         .err()
         .map(|fatal| fatal.to_string())
 }

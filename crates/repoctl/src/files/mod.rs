@@ -25,9 +25,9 @@ pub(crate) fn root() -> Result<PathBuf> {
 
 /// Returns the files of the repository, relative to `root` and sorted. These are the
 /// tracked files and the untracked files that Git does not ignore, without the files
-/// that exist no more and the files that `.gitattributes` marks as generated or vendored.
-pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
-    let listed = git::run(
+/// that exist no more. gitleaks also scans the generated and vendored files of this list.
+pub(crate) fn listed(root: &Path) -> Result<Vec<PathBuf>> {
+    let output = git::run(
         root,
         &[
             "ls-files",
@@ -39,7 +39,7 @@ pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
         &[],
     )?;
     let mut files = Vec::new();
-    for name in nul_separated(&listed)? {
+    for name in nul_separated(&output)? {
         // `ls-files` also lists tracked files that are deleted from the working tree,
         // and submodules/symlinks must not be treated as regular files.
         if is_regular_file(&root.join(name)) {
@@ -48,9 +48,18 @@ pub(crate) fn discover(root: &Path) -> Result<Vec<PathBuf>> {
     }
     files.sort();
     files.dedup();
-    let skipped = generated_or_vendored(root, &files)?;
-    files.retain(|file| !skipped.contains(file));
     Ok(files)
+}
+
+/// Returns the files of `listed` that the tools may check: all of them, without the files
+/// that `.gitattributes` marks as generated or vendored.
+pub(crate) fn checked(root: &Path, listed: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let skipped = generated_or_vendored(root, listed)?;
+    Ok(listed
+        .iter()
+        .filter(|file| !skipped.contains(*file))
+        .cloned()
+        .collect())
 }
 
 fn is_regular_file(path: &Path) -> bool {

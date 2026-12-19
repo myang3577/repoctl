@@ -50,6 +50,9 @@ pub(super) fn render(
     if rules.is_empty() && allows.is_empty() && !extended && project.is_empty() {
         return Ok(content.into_owned());
     }
+    if tool.name == "gitleaks" {
+        return Ok(super::gitleaks::render(&content, &rules));
+    }
     let name = tool.name;
     if config.is_json() {
         return super::render_json::render(name, &content, &rules, &allows);

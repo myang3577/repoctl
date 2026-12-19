@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 use crate::error::{Fatal, Result};
 use crate::exceptions::{FILE, Rule};
 
+#[cfg(test)]
+mod tests;
+
 const HEADER: &str =
     "// repoctl generates this file. A manual edit fails `repoctl check`. Run `repoctl fix`.\n";
 const EXTENSIONS: &[&str] = &["js", "mjs", "cjs", "jsx", "ts", "tsx", "mts", "cts"];
