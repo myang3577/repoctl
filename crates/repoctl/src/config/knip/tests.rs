@@ -106,12 +106,13 @@ fn duplicate_keys_and_invalid_entry_values_fail() -> TestResult {
         "[\"missing.ts\"]",
         "[\"README.md\"]",
     ] {
+        let listed = paths(&["run.ts", "README.md"]);
         let exceptions = Exceptions {
             rules: vec![rule_of("knip", "entry", value)?],
             ..Exceptions::default()
         };
         assert!(
-            validate(&exceptions, TOOLS, &paths(&["run.ts", "README.md"])).is_err(),
+            validate(&exceptions, TOOLS, &listed, &listed).is_err(),
             "{value}"
         );
     }
@@ -119,13 +120,15 @@ fn duplicate_keys_and_invalid_entry_values_fail() -> TestResult {
         rules: vec![rule],
         ..Exceptions::default()
     };
-    let unowned = validate(&exceptions, TOOLS, &paths(&["app/package.json", "run.ts"]));
+    let listed = paths(&["app/package.json", "run.ts"]);
+    let unowned = validate(&exceptions, TOOLS, &listed, &listed);
     assert!(unowned.is_err_and(|error| {
         error
             .to_string()
             .contains("no discovered owning package.json")
     }));
-    validate(&exceptions, TOOLS, &paths(&["package.json", "run.ts"]))?;
+    let listed = paths(&["package.json", "run.ts"]);
+    validate(&exceptions, TOOLS, &listed, &listed)?;
     Ok(())
 }
 
@@ -160,7 +163,7 @@ fn binary_names_must_be_explicit() -> TestResult {
             ..Exceptions::default()
         };
         assert_eq!(
-            validate(&exceptions, TOOLS, &[]).is_ok(),
+            validate(&exceptions, TOOLS, &[], &[]).is_ok(),
             value == "[\"task\"]"
         );
     }

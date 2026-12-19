@@ -119,6 +119,7 @@ repoctl is installed but not enforced. The CI job and the pre-commit hook come i
    needs, such as Node, Rust, Go, or uv. See [Install](../README.md#install).
 2. Add `* text=auto eol=lf` to `.gitattributes`. Mark generated and vendored files as
    `linguist-generated` or `linguist-vendored`, so that repoctl does not check them.
+   gitleaks still scans them.
 3. Remove the old tools: their config files, package dependencies, scripts, task entries,
    hooks, and CI lint jobs. Keep the CI jobs for tests and builds, and the old tools that
    step 0 kept.

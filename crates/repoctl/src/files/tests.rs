@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{discover, staged};
+use super::{checked, listed, staged};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -19,6 +19,12 @@ fn write(root: &Path, name: &str, text: &str) -> TestResult {
     }
     fs::write(path, text)?;
     Ok(())
+}
+
+/// The files that the tools may check.
+fn discover(root: &Path) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let all = listed(root).map_err(|e| e.to_string())?;
+    Ok(checked(root, &all).map_err(|e| e.to_string())?)
 }
 
 fn names(files: Vec<PathBuf>) -> Vec<String> {
@@ -84,6 +90,8 @@ fn drops_generated_and_vendored_files() -> TestResult {
             "unset.py"
         ]
     );
+    // gitleaks scans the generated and vendored files too.
+    assert_eq!(listed(root).map_err(|e| e.to_string())?.len(), 8);
     Ok(())
 }
 
@@ -102,7 +110,7 @@ fn handles_many_files() -> TestResult {
 #[test]
 fn outside_a_repository_is_an_error() -> TestResult {
     let dir = tempfile::tempdir()?;
-    assert!(discover(dir.path()).is_err());
+    assert!(listed(dir.path()).is_err());
     Ok(())
 }
 

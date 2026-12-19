@@ -6,9 +6,15 @@ use super::{Allow, Exceptions, FILE, Rule, Skip};
 use crate::error::{Fatal, Result};
 use crate::tools::{AllowSupport, Scope, Tool};
 
-/// Checks the entries against the tool table and the file list of the repository.
-/// `files` is the full list, not a staged list.
-pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf]) -> Result<()> {
+/// Checks the entries against the tool table and the file lists of the repository.
+/// `files` is the full list that the tools check, not a staged list. `listed` also has the
+/// generated and vendored files, which gitleaks scans.
+pub(crate) fn validate(
+    exceptions: &Exceptions,
+    tools: &[Tool],
+    files: &[PathBuf],
+    listed: &[PathBuf],
+) -> Result<()> {
     let mut problems = Vec::new();
     for (index, skip) in exceptions.skips.iter().enumerate() {
         problems.extend(skip_problem(skip, tools, files));
@@ -28,7 +34,7 @@ pub(crate) fn validate(exceptions: &Exceptions, tools: &[Tool], files: &[PathBuf
         ));
     }
     for rule in &exceptions.rules {
-        problems.extend(rule_problem(rule, tools, files));
+        problems.extend(rule_problem(rule, tools, files, listed));
         problems.extend(files_problems(rule, tools, files));
     }
     for (kind, names) in [
@@ -330,7 +336,12 @@ fn entry_problem(value: &str, files: &[PathBuf], shown: &str) -> Option<String> 
     None
 }
 
-fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String> {
+fn rule_problem(
+    rule: &Rule,
+    tools: &[Tool],
+    files: &[PathBuf],
+    listed: &[PathBuf],
+) -> Option<String> {
     let shown = format!("{FILE}: [[rules]] {} {}", rule.tool, rule.key);
     let Some(tool) = tools.iter().find(|tool| tool.name == rule.tool) else {
         return Some(format!("{shown}: unknown tool `{}`", rule.tool));
@@ -340,7 +351,7 @@ fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String
             ("knip", _) => knip_problem(rule, files, &shown),
             ("cargo-deny", "bans.skip") => bans_skip_problem(rule, &shown),
             ("cargo-deny", "advisories.ignore") => advisories_ignore_problem(rule, &shown),
-            ("gitleaks", "allowlists") => super::gitleaks::allowlists_problem(rule, files, &shown),
+            ("gitleaks", "allowlists") => super::gitleaks::allowlists_problem(rule, listed, &shown),
             _ => None,
         };
     }

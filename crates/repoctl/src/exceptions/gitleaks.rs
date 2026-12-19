@@ -8,8 +8,9 @@ use super::Rule;
 /// The keys of one entry. `rules` is optional.
 const KEYS: &[&str] = &["paths", "secrets", "rules", "reason"];
 
-/// The first problem of an `allowlists` value, if any.
-pub(super) fn allowlists_problem(rule: &Rule, files: &[PathBuf], shown: &str) -> Option<String> {
+/// The first problem of an `allowlists` value, if any. `listed` also has the generated and
+/// vendored files, because gitleaks scans them.
+pub(super) fn allowlists_problem(rule: &Rule, listed: &[PathBuf], shown: &str) -> Option<String> {
     let entries = rule.value.as_array().filter(|entries| !entries.is_empty());
     let Some(entries) = entries else {
         return Some(format!(
@@ -18,12 +19,12 @@ pub(super) fn allowlists_problem(rule: &Rule, files: &[PathBuf], shown: &str) ->
         ));
     };
     entries.iter().enumerate().find_map(|(index, entry)| {
-        entry_problem(entry, files)
+        entry_problem(entry, listed)
             .map(|problem| format!("{shown}: entry {}: {problem}", index + 1))
     })
 }
 
-fn entry_problem(entry: &toml::Value, files: &[PathBuf]) -> Option<String> {
+fn entry_problem(entry: &toml::Value, listed: &[PathBuf]) -> Option<String> {
     let Some(table) = entry.as_table() else {
         return Some("must be a table".to_owned());
     };
@@ -41,13 +42,8 @@ fn entry_problem(entry: &toml::Value, files: &[PathBuf]) -> Option<String> {
         Ok(paths) => paths,
         Err(problem) => return Some(problem),
     };
-    if let Some(path) = paths
-        .iter()
-        .find(|path| !files.iter().any(|file| file == Path::new(path)))
-    {
-        return Some(format!(
-            "`{path}` must name a file of the repository, not a directory or a glob"
-        ));
+    if let Some(problem) = paths.iter().find_map(|path| path_problem(path, listed)) {
+        return Some(problem);
     }
     if let Err(problem) = texts(table, "secrets") {
         return Some(problem);
@@ -58,6 +54,23 @@ fn entry_problem(entry: &toml::Value, files: &[PathBuf]) -> Option<String> {
         return Some(problem);
     }
     None
+}
+
+/// Why `path` is not one of the `listed` files, if it is not.
+fn path_problem(path: &str, listed: &[PathBuf]) -> Option<String> {
+    let exact = Path::new(path);
+    if listed.iter().any(|file| file == exact) {
+        return None;
+    }
+    let what = if path.contains(['*', '?', '[', ']', '{', '}']) {
+        "is a glob. Give each file path exactly"
+    } else if listed.iter().any(|file| file.starts_with(exact)) {
+        "is a directory. Give each file path exactly"
+    } else {
+        "is not a regular tracked file or an untracked file that Git does not ignore. Give the \
+         path from the repository root"
+    };
+    Some(format!("`{path}` {what}"))
 }
 
 /// The strings of `key`: a non-empty array of non-empty strings.

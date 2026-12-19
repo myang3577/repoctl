@@ -145,7 +145,8 @@ fn rule(tool: &str, key: &str) -> Exceptions {
 }
 
 fn invalid(exceptions: &Exceptions, names: &[&str]) -> String {
-    validate(exceptions, &[TOOL], &files(names))
+    let names = files(names);
+    validate(exceptions, &[TOOL], &names, &names)
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default()
@@ -200,7 +201,7 @@ fn a_tool_without_allowed_keys_says_none() {
         layouts: &[],
         ..TOOL
     };
-    let text = validate(&rule("demo", "a.b"), &[tool], &[])
+    let text = validate(&rule("demo", "a.b"), &[tool], &[], &[])
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default();
@@ -263,7 +264,8 @@ fn a_skip_for_a_directory_tool_is_an_error() {
         },
         ..TOOL
     };
-    let text = validate(&skip("demo", "b.py"), &[tool], &files(&["b.py"]))
+    let listed = files(&["b.py"]);
+    let text = validate(&skip("demo", "b.py"), &[tool], &listed, &listed)
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default();
@@ -316,10 +318,15 @@ fn files_that_match_a_file_are_valid() {
     };
     let names = files(&["src/ui/a.ts", "b.ts"]);
     let check = |globs: &[&str]| {
-        validate(&scoped("demo", globs), std::slice::from_ref(&json), &names)
-            .err()
-            .map(|fatal| fatal.to_string())
-            .unwrap_or_default()
+        validate(
+            &scoped("demo", globs),
+            std::slice::from_ref(&json),
+            &names,
+            &names,
+        )
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default()
     };
     assert_eq!(check(&["src/ui/**", "*.ts"]), "");
     let text = check(&["src/none/**", "src/ui/**"]);
@@ -357,7 +364,8 @@ fn allowed(entries: Vec<Allow>, names: &[&str]) -> String {
         allows: entries,
         ..Exceptions::default()
     };
-    validate(&exceptions, crate::tools::TOOLS, &files(names))
+    let names = files(names);
+    validate(&exceptions, crate::tools::TOOLS, &names, &names)
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default()
@@ -470,7 +478,8 @@ fn duplicate_skip_and_knip_rule_files_are_errors() {
         ],
         ..Exceptions::default()
     };
-    let text = validate(&exceptions, crate::tools::TOOLS, &[PathBuf::from("a.py")])
+    let listed = [PathBuf::from("a.py")];
+    let text = validate(&exceptions, crate::tools::TOOLS, &listed, &listed)
         .err()
         .map(|fatal| fatal.to_string())
         .unwrap_or_default();
@@ -485,13 +494,10 @@ fn duplicate_skip_and_knip_rule_files_are_errors() {
         }],
         ..Exceptions::default()
     };
-    let text = validate(
-        &knip_with_files,
-        crate::tools::TOOLS,
-        &[PathBuf::from("src/a.ts")],
-    )
-    .err()
-    .map(|fatal| fatal.to_string())
-    .unwrap_or_default();
+    let listed = [PathBuf::from("src/a.ts")];
+    let text = validate(&knip_with_files, crate::tools::TOOLS, &listed, &listed)
+        .err()
+        .map(|fatal| fatal.to_string())
+        .unwrap_or_default();
     assert!(text.contains("`files` works only"), "{text}");
 }

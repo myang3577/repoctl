@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use super::{Exceptions, Rule, validate};
 
 /// The validation error of one gitleaks `allowlists` rule with `value`, if any. The
-/// repository has the file `data/a.json`.
+/// repository has the files `data/a.json` and `data/gen.json`. `.gitattributes` marks
+/// `data/gen.json` as generated, so the tools do not check it, but gitleaks scans it.
 fn check(value: &str) -> Option<String> {
     let table: toml::Table = format!("value = {value}").parse().unwrap_or_default();
     let exceptions = Exceptions {
@@ -21,6 +22,7 @@ fn check(value: &str) -> Option<String> {
         &exceptions,
         crate::tools::TOOLS,
         &[PathBuf::from("data/a.json")],
+        &[PathBuf::from("data/a.json"), PathBuf::from("data/gen.json")],
     )
     .err()
     .map(|fatal| fatal.to_string())
@@ -84,12 +86,31 @@ fn an_entry_without_paths_secrets_or_a_reason_is_rejected() {
 }
 
 #[test]
+fn a_generated_file_is_a_valid_path() {
+    let value = "[{ paths = [\"data/gen.json\"], secrets = [\"x\"], reason = \"r\" }]";
+    assert_eq!(check(value), None);
+}
+
+#[test]
 fn a_path_must_name_one_file_of_the_repository() {
-    for path in ["data/", "data/*.json", "data/b.json", "data"] {
+    for (path, expected) in [
+        ("data/", "is a directory"),
+        ("data", "is a directory"),
+        ("data/*.json", "is a glob"),
+        ("data/a.[j]son", "is a glob"),
+        (
+            "data/b.json",
+            "is not a regular tracked file or an untracked file that Git does not ignore",
+        ),
+        (
+            "/data/a.json",
+            "is not a regular tracked file or an untracked file that Git does not ignore",
+        ),
+    ] {
         let value = format!("[{{ paths = [\"{path}\"], secrets = [\"x\"], reason = \"r\" }}]");
         let text = check(&value).unwrap_or_default();
         assert!(
-            text.contains(&format!("`{path}` must name a file of the repository")),
+            text.contains(&format!("entry 1: `{path}` {expected}")),
             "{path}: {text}"
         );
     }
