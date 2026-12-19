@@ -150,7 +150,9 @@ pub(super) const GITLEAKS: Tool = Tool {
         pass: ConfigPass::Flag("--config"),
     }),
     others: &[".gitleaks.toml", ".gitleaksignore"],
-    rule_keys: &[],
+    // Each `allowlists` entry becomes an `[[allowlists]]` table that allows exact secrets in
+    // named files only, optionally for named rules.
+    rule_keys: &["allowlists"],
     extension: None,
     project_check: None,
     fails_on_output: false,

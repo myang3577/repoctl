@@ -73,9 +73,22 @@ tool = "knip"
 key = "entry"
 value = ["scripts/maintenance.ts"]
 reason = "An operator runs this command directly."
+
+[[rules]] # A gitleaks false positive: exact secrets in exact files. `rules` is optional.
+tool = "gitleaks"
+key = "allowlists"
+reason = "Generated data has ids that gitleaks reads as keys."
+
+[[rules.value]]
+paths = ["data/ids.json"]
+secrets = ["<exact secret>"]
+rules = ["generic-api-key"]
+reason = "A generated id from the pinned upstream data."
 ```
 
-Do not declare an unused source file as a Knip entrypoint to hide a finding. Run
+Do not declare an unused source file as a Knip entrypoint to hide a finding. A gitleaks
+`allowlists` entry is for a verified false positive only. Get the exact secret and rule from
+`gitleaks git` without `--redact`, and do not commit a real secret to `repoctl.toml`. Run
 `repoctl fix` after a change to `repoctl.toml`, to the dependencies, or to the set of files.
 
 ## Step 0: inventory and baseline
@@ -95,8 +108,8 @@ Do this before PR 1. It makes no pull request in the project.
 4. Scan the full history for secrets one time, because repoctl scans only new commits. Use the
    `.gitleaks.toml` that `repoctl fix` writes (do not commit it in step 0), and run
    `mise exec gitleaks@<version> -- gitleaks git --config .gitleaks.toml --redact`
-   (use the version in `repoctl tools --all`). Fix each finding, or add it to
-   `.gitleaksignore`, before PR 4.
+   (use the version in `repoctl tools --all`). Fix each finding before PR 4. For a verified
+   false positive, add a gitleaks `allowlists` rule (see [repoctl.toml](#repoctltoml)).
 
 ## PR 1: add repoctl and remove the old tools
 

@@ -340,6 +340,7 @@ fn rule_problem(rule: &Rule, tools: &[Tool], files: &[PathBuf]) -> Option<String
             ("knip", _) => knip_problem(rule, files, &shown),
             ("cargo-deny", "bans.skip") => bans_skip_problem(rule, &shown),
             ("cargo-deny", "advisories.ignore") => advisories_ignore_problem(rule, &shown),
+            ("gitleaks", "allowlists") => super::gitleaks::allowlists_problem(rule, files, &shown),
             _ => None,
         };
     }

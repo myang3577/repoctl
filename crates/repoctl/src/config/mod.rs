@@ -1,6 +1,7 @@
 //! Generated config files: the drift check, the write, the check for other config files,
 //! and the removal of generated files that no selected tool uses.
 
+mod gitleaks;
 pub(crate) mod knip;
 mod merge;
 mod others;
@@ -11,8 +12,6 @@ pub(crate) mod stale;
 
 #[cfg(test)]
 mod extension_tests;
-#[cfg(test)]
-mod knip_tests;
 #[cfg(test)]
 mod profiles_tests;
 #[cfg(test)]

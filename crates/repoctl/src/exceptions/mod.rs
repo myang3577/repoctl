@@ -7,11 +7,14 @@
 //!   the keys in its `rule_keys`; an oxlint entry with `files` becomes an override.
 //! - `[[words]]` adds a word for typos, and `[[licenses]]` a license for cargo-deny.
 
+mod gitleaks;
 mod parse;
 mod validate;
 
 #[cfg(test)]
 mod cargo_deny_tests;
+#[cfg(test)]
+mod gitleaks_tests;
 #[cfg(test)]
 mod package_tests;
 #[cfg(test)]

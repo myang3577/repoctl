@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::knip::{render, scope};
-use super::render_json::parse;
-use super::render_tests::rule_of;
+use super::{render, scope};
+use crate::config::render_json::parse;
+use crate::config::render_tests::rule_of;
+use crate::config::{check_drift, render_all, write};
 use crate::exceptions::{Exceptions, validate};
 use crate::tools::TOOLS;
 
@@ -186,10 +187,10 @@ fn scope_is_written_and_checked_in_each_package_root() -> TestResult {
     for name in ["one", "two"] {
         std::fs::create_dir(dir.path().join(name))?;
     }
-    let rendered = super::render_all(TOOLS, &Exceptions::default(), &BTreeSet::new(), &[])?;
-    super::write(dir.path(), &selections, &rendered, &files)?;
+    let rendered = render_all(TOOLS, &Exceptions::default(), &BTreeSet::new(), &[])?;
+    write(dir.path(), &selections, &rendered, &files)?;
     assert_eq!(
-        super::check_drift(dir.path(), &selections, &rendered, &files),
+        check_drift(dir.path(), &selections, &rendered, &files),
         Vec::<String>::new()
     );
     files.extend(paths(&[
@@ -198,11 +199,11 @@ fn scope_is_written_and_checked_in_each_package_root() -> TestResult {
         "one/.oxlintrc.json",
     ]));
     assert_eq!(
-        super::check_drift(dir.path(), &selections, &rendered, &files),
+        check_drift(dir.path(), &selections, &rendered, &files),
         Vec::<String>::new()
     );
     files.push(PathBuf::from("one/new.ts"));
-    let drift = super::check_drift(dir.path(), &selections, &rendered, &files);
+    let drift = check_drift(dir.path(), &selections, &rendered, &files);
     assert_eq!(drift.len(), 1);
     assert!(drift[0].starts_with("one/knip.jsonc differs"));
     Ok(())
