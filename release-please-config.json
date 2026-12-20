@@ -29,7 +29,7 @@
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name == 'repoctl')].version"
+          "jsonpath": "$.package[?(@.name.value === 'repoctl')].version"
         }
       ]
     }
