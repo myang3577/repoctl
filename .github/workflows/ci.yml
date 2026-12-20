@@ -16,8 +16,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.detect.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed files
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          scope="$(bash scripts/ci/changes.sh "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA")"
+          echo "Detected CI scope: $scope"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+
   check:
     name: Check (${{ matrix.os }})
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
@@ -72,17 +94,20 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-
       - run: task repoctl
-      - if: matrix.coverage
+      - if: needs.changes.outputs.scope != 'docs-only' && matrix.coverage
         run: |
           cargo llvm-cov clean --workspace
           cargo llvm-cov --no-report --locked --bins --lib
           cargo llvm-cov --no-report --locked -p structlint --tests
-      - if: ${{ !matrix.coverage }}
+      - if: needs.changes.outputs.scope != 'docs-only' && !matrix.coverage
         run: |
           cargo test --locked --bins --lib
           cargo test --locked -p structlint --tests
-      - run: task release:test
-      - if: matrix.coverage
+      - if: needs.changes.outputs.scope != 'docs-only'
+        run: task release:test
+      - if: needs.changes.outputs.scope != 'docs-only'
+        run: task ci:test
+      - if: needs.changes.outputs.scope != 'docs-only' && matrix.coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: profraw-unit
@@ -91,6 +116,8 @@ jobs:
 
   cli:
     name: CLI (${{ matrix.os }}, ${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.scope != 'docs-only'
     strategy:
       fail-fast: false
       matrix:
@@ -166,7 +193,8 @@ jobs:
 
   coverage:
     name: Coverage
-    needs: [check, cli]
+    needs: [changes, check, cli]
+    if: needs.changes.outputs.scope != 'docs-only'
     runs-on: ubuntu-latest
     env:
       MISE_DISABLE_TOOLS: cargo:cargo-edit,go,python,task
@@ -224,3 +252,25 @@ jobs:
             done
           done
           cargo llvm-cov report --fail-under-lines 95
+
+  # Required-check gate for branch protection. Fails when any needed job fails or is cancelled;
+  # success and skipped pass so docs-only PRs stay green.
+  ci-passed:
+    name: CI passed
+    needs: [changes, check, cli, coverage]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify all jobs passed or were skipped
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if ! printf '%s\n' "$NEEDS_JSON" | jq -e '
+            length > 0 and all(.[]; .result == "success" or .result == "skipped")
+          ' >/dev/null; then
+            echo "CI gate failed: one or more jobs did not succeed or skip." >&2
+            exit 1
+          fi

@@ -38,6 +38,22 @@ or numeric lint limits into it. Refer to `mise.toml`, `Taskfile.yml`, `Cargo.tom
 8. Develop in isolated worktrees. Never force-push an already-pushed pull request branch; use a
    merge commit or follow-up commits instead.
 
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`.
+
+- **Required-check gate**: `CI passed` depends on all other jobs in `ci.yml` (`if: always()`). It
+  passes when every needed job succeeds or is skipped, and fails when any job fails or is
+  cancelled. Branch protection should require only `CI passed` so skipped jobs on docs-only pull
+  requests do not block merge.
+- **Change detection**: `scripts/ci/changes.sh` prints `docs-only` only on `pull_request` when
+  every changed file matches the skip list: `*.md` anywhere, `docs/**`, `.agents/**`, or root
+  `LICENSE*`.
+- **Fail-safe rule**: any other path, an empty diff, a diff error, or any non-`pull_request` event
+  (such as `push` to `main` or `workflow_call`) prints `full` and runs all jobs.
+- **Docs-only scope**: `task repoctl` still runs in `Check`; test steps, `CLI` shards, and
+  `Coverage` are skipped.
+
 ## Writing style
 
 Follow ASD-STE100 Simplified Technical English in documentation, comments, commit messages, and
