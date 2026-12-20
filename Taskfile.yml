@@ -8,6 +8,12 @@ tasks:
       - task: repoctl
       - task: test
       - task: release:test
+      - task: ci:test
+
+  ci:test:
+    desc: Test CI helper scripts
+    cmds:
+      - bash scripts/ci/test-changes.sh
 
   release:test:
     desc: Test release archives and checksums
