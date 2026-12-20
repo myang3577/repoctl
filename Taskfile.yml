@@ -10,7 +10,7 @@ tasks:
       - task: release:test
 
   release:test:
-    desc: Test release version selection, stamping, and archives
+    desc: Test release archives and checksums
     cmds:
       - bash scripts/test-release.sh
 

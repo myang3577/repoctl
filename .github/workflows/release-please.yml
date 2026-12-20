@@ -1,0 +1,38 @@
+---
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Never cancel a run: a cancelled run can leave a merged release PR without its release.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Create release branches, tags, and draft GitHub Releases.
+      pull-requests: write # Create, update, and label release PRs.
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  release:
+    name: Release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write # Passed to release.yml so its publish job can upload and publish.
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

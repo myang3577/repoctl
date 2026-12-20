@@ -1,3 +1,6 @@
 # All text files have LF line endings on all platforms. oxfmt formats with LF only, and the
 # generated config files are compared with LF.
 * text=auto eol=lf
+# release-please writes these files. They stay out of the repoctl file inventory.
+/CHANGELOG.md linguist-generated
+/.release-please-manifest.json linguist-generated
