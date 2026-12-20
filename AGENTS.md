@@ -31,9 +31,10 @@ or numeric lint limits into it. Refer to `mise.toml`, `Taskfile.yml`, `Cargo.tom
    when two enabled rules contradict or duplicate each other, or when a platform or library API
    cannot be changed. Add a probe test that shows the problem. "The fix is large" is never a
    reason. An exception for one npm package is a library profile in `oxlint.profiles.json`.
-7. `.github/workflows/release.yml` releases each push to `main`. To release by hand when hosted
-   CI is unavailable, follow the steps at the top of `scripts/release.sh`. Do not run it while
-   the automatic release runs, and never replace the assets of a published version.
+7. release-please releases repoctl. It reads the squash-merge PR titles, so each PR title must be
+   a conventional commit (`.github/workflows/pr-title.yml` checks it). Merge its release PR to
+   release. To release by hand when hosted CI is unavailable, follow the steps at the top of
+   `scripts/release.sh`. Never replace the assets of a published version.
 8. Develop in isolated worktrees. Never force-push an already-pushed pull request branch; use a
    merge commit or follow-up commits instead.
 

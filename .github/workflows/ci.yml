@@ -3,16 +3,17 @@ name: ci
 
 on:
   pull_request:
-  # The release workflow calls this workflow for each push to main.
-  workflow_call:
+  push:
+    branches: [main]
 
 # Each job reads the repository only.
 permissions:
   contents: read
 
+# Cancel superseded PR runs. Each main commit keeps its own result.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:

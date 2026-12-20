@@ -1,41 +1,22 @@
 ---
 name: release
 
+# release-please.yml calls this workflow after it creates the draft release of a merged release PR.
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag of the draft GitHub Release to build, upload, and publish
+        required: true
+        type: string
 
 # The publish job sets its own permission to write the release.
 permissions:
   contents: read
 
-# Cancel superseded main runs so only the latest commit builds and publishes.
-concurrency:
-  group: repoctl-release
-  cancel-in-progress: true
-
 jobs:
-  ci:
-    name: CI
-    uses: ./.github/workflows/ci.yml
-
-  version:
-    name: Version
-    needs: ci
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: version
-        run: echo "version=$(bash scripts/release.sh next-version)" >> "$GITHUB_OUTPUT"
-
   build:
     name: Build (${{ matrix.target }})
-    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +33,7 @@ jobs:
     env:
       # Release builds need only Rust, not the development check tools.
       MISE_DISABLE_TOOLS: aqua:taiki-e/cargo-llvm-cov,cargo:cargo-edit,go,python,task
-      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ inputs.tag }}
       TARGET: ${{ matrix.target }}
     defaults:
       run:
@@ -60,12 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
-      - run: bash scripts/release.sh set-version "$RELEASE_VERSION"
       - run: rustup target add "$TARGET"
       - run: cargo build --locked --release --package repoctl --target "$TARGET"
-      - run: bash scripts/release.sh package "$RELEASE_VERSION" "$TARGET"
+      - run: bash scripts/release.sh package "${TAG#v}" "$TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repoctl-${{ matrix.target }}
@@ -74,15 +55,14 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, build]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
-      contents: write # gh creates and publishes the release.
+      contents: write # gh uploads the archives and publishes the release.
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_VERSION: ${{ needs.version.outputs.version }}
-      RELEASE_SHA: ${{ github.sha }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -92,16 +72,14 @@ jobs:
       - name: Verify checksums
         working-directory: dist
         run: sha256sum --check -- *.sha256
-      - name: Publish complete release
+      # The release stays a draft until all archives are uploaded, so a published version always
+      # has all of its archives. A rerun replaces the assets of a draft only.
+      - name: Upload archives and publish the release
         run: |
-          tag="v$RELEASE_VERSION"
-          is_draft="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null || true)"
+          is_draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
           if [ "$is_draft" = "false" ]; then
-            echo "Release $tag already published; skipping."
+            echo "Release $TAG already published; skipping."
             exit 0
           fi
-          gh release delete "$tag" --yes 2>/dev/null || true
-          gh release create "$tag" dist/* \
-            --target "$RELEASE_SHA" --title "$tag" \
-            --generate-notes --draft
-          gh release edit "$tag" --draft=false --latest
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --latest
