@@ -12,7 +12,7 @@ mod parse;
 mod validate;
 
 #[cfg(test)]
-mod cargo_deny_tests;
+mod exception_list_tests;
 #[cfg(test)]
 mod gitleaks_tests;
 #[cfg(test)]

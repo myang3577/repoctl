@@ -208,6 +208,24 @@ fn ty_reports_a_type_error_and_ignores_a_nested_config() -> TestResult {
 }
 
 #[test]
+fn an_ignored_vulns_rule_lets_osv_scanner_accept_one_named_advisory() -> TestResult {
+    let advisory = "GHSA-jjg7-2v4v-x38h";
+    let dir = uv_project("dependencies = [\"idna==3.6\"]", USES_IDNA)?;
+    let (code, out) = fix_output(dir.path())?;
+    assert_eq!(code, Some(1), "{out}");
+    let row = format!("osv.dev/{advisory}");
+    assert!(out.contains(&row), "{out}");
+    let rules = format!(
+        "[[rules]]\ntool = \"osv-scanner\"\nkey = \"IgnoredVulns\"\nvalue = [{{ id = \"{advisory}\", ignoreUntil = 2100-01-01, reason = \"The test accepts this advisory.\" }}]\nreason = \"The test needs one named advisory exception.\"\n"
+    );
+    write(dir.path(), &[("repoctl.toml", &rules)])?;
+    let (_, out) = fix_output(dir.path())?;
+    assert!(out.contains("== osv-scanner"), "{out}");
+    assert!(!out.contains(&row), "{out}");
+    Ok(())
+}
+
+#[test]
 fn deptry_reports_an_unused_and_a_missing_dependency() -> TestResult {
     let dir = uv_project("dependencies = [\"idna>=3\"]", CLEAN)?;
     let (code, out) = fix_output(dir.path())?;
