@@ -215,13 +215,16 @@ fn an_ignored_vulns_rule_lets_osv_scanner_accept_one_named_advisory() -> TestRes
     assert_eq!(code, Some(1), "{out}");
     let row = format!("osv.dev/{advisory}");
     assert!(out.contains(&row), "{out}");
+    let other = "osv.dev/GHSA-65pc-fj4g-8rjx";
+    assert!(out.contains(other), "{out}");
     let rules = format!(
-        "[[rules]]\ntool = \"osv-scanner\"\nkey = \"IgnoredVulns\"\nvalue = [{{ id = \"{advisory}\", ignoreUntil = 2100-01-01, reason = \"The test accepts this advisory.\" }}]\nreason = \"The test needs one named advisory exception.\"\n"
+        "[[rules]]\ntool = \"osv-scanner\"\nkey = \"IgnoredVulns\"\nvalue = [{{ id = \"{advisory}\", effectiveUntil = 2100-01-01, reason = \"The test accepts this advisory.\" }}]\nreason = \"The test needs one named advisory exception.\"\n"
     );
     write(dir.path(), &[("repoctl.toml", &rules)])?;
     let (_, out) = fix_output(dir.path())?;
-    assert!(out.contains("== osv-scanner"), "{out}");
     assert!(!out.contains(&row), "{out}");
+    assert!(out.contains(other), "{out}");
+    assert!(!out.contains("deprecated"), "{out}");
     Ok(())
 }
 

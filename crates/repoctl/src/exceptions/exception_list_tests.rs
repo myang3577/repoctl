@@ -62,3 +62,23 @@ fn an_ignored_advisory_needs_a_table_with_an_id_and_a_reason() {
         }
     }
 }
+
+#[test]
+fn an_ignored_osv_advisory_has_no_unknown_key_and_a_date() {
+    let entry = |rest: &str| {
+        let text = format!("ignore = [{{ id = \"GHSA-1\", reason = \"x\", {rest} }}]");
+        check("osv-scanner", "IgnoredVulns", "ignore", &text)
+    };
+    assert_eq!(entry("effectiveUntil = 2027-03-01"), None);
+    for bad in [
+        "ID = \"GHSA-2\"",
+        "ignoreUntil = 2027-03-01",
+        "effectiveUntil = \"2027-03-01\"",
+    ] {
+        let text = entry(bad).unwrap_or_default();
+        assert!(
+            text.contains("an entry can have only `id`"),
+            "{bad}: {text}"
+        );
+    }
+}

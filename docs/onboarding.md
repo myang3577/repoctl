@@ -91,12 +91,12 @@ reason = "A generated id from the pinned upstream data."
 tool = "osv-scanner"
 key = "IgnoredVulns"
 value = [
-  { id = "GHSA-xxxx-xxxx-xxxx", ignoreUntil = 2027-03-01, reason = "No code uses the function." },
+  { id = "GHSA-xxxx-xxxx-xxxx", effectiveUntil = 2027-03-01, reason = "No code uses the function." },
 ]
 reason = "The package has no fixed version."
 ```
 
-The scan reports the advisory again after `ignoreUntil`, which is optional.
+The scan reports the advisory again after `effectiveUntil`, which is optional.
 
 Do not declare an unused source file as a Knip entrypoint to hide a finding. A gitleaks
 `allowlists` entry is for a verified false positive only. Get the exact secret and rule from
