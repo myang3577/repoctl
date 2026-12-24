@@ -31,7 +31,7 @@ pub(super) const OSV_SCANNER: Tool = Tool {
         pass: ConfigPass::Flag("--config"),
     }),
     others: &["osv-scanner.toml"],
-    rule_keys: &[],
+    rule_keys: &["IgnoredVulns"],
     extension: None,
     project_check: None,
     fails_on_output: false,

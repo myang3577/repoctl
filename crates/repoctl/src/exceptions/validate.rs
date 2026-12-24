@@ -262,8 +262,24 @@ fn advisories_ignore_problem(rule: &Rule, shown: &str) -> Option<String> {
     reasoned_tables_problem(rule, shown, "id")
 }
 
-/// A cargo-deny exception list is an array of tables. Each table has a non-empty name key and
-/// a non-empty `reason`.
+/// osv-scanner ignores the case of a key, so an entry with `id` and `ID` can hide either advisory.
+fn ignored_vulns_problem(rule: &Rule, shown: &str) -> Option<String> {
+    let entries = rule.value.as_array().into_iter().flatten();
+    let mut keys = entries.filter_map(toml::Value::as_table).flatten();
+    let is_known = |(key, value): (&String, &toml::Value)| match key.as_str() {
+        "id" | "reason" => true,
+        "effectiveUntil" => value.is_datetime(),
+        _ => false,
+    };
+    advisories_ignore_problem(rule, shown).or_else(|| {
+        (!keys.all(is_known)).then(|| {
+            format!("{shown}: an entry can have only `id`, `reason`, and the date `effectiveUntil`")
+        })
+    })
+}
+
+/// An exception list of cargo-deny or osv-scanner is an array of tables. Each table has a
+/// non-empty name key and a non-empty `reason`.
 fn reasoned_tables_problem(rule: &Rule, shown: &str, name_key: &str) -> Option<String> {
     let message = format!(
         "{shown}: value must be an array of tables, each with a non-empty `{name_key}` and `reason`"
@@ -351,6 +367,7 @@ fn rule_problem(
             ("knip", _) => knip_problem(rule, files, &shown),
             ("cargo-deny", "bans.skip") => bans_skip_problem(rule, &shown),
             ("cargo-deny", "advisories.ignore") => advisories_ignore_problem(rule, &shown),
+            ("osv-scanner", "IgnoredVulns") => ignored_vulns_problem(rule, &shown),
             ("gitleaks", "allowlists") => super::gitleaks::allowlists_problem(rule, listed, &shown),
             _ => None,
         };
