@@ -229,7 +229,13 @@ fn the_prefix_counts_in_the_size_of_a_batch() {
     // The fixed part is mise, x, node@9.9.9, npm:demo@2.0.0, --, and demo: 89. Each file
     // costs 14 and its prefix 1.
     let almost_fits_two = 89 + 29;
-    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], almost_fits_two);
+    let jobs = jobs(
+        &selections,
+        Mode::Check,
+        Path::new("."),
+        &[],
+        almost_fits_two,
+    );
     assert_eq!(jobs.len(), 2);
 }
 
