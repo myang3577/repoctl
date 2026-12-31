@@ -118,8 +118,8 @@ fn a_tool_without_a_fix_command_has_no_fix_job() {
 fn a_long_file_list_makes_batches_with_the_fixed_part_counted() {
     let selections = [selection(&MANAGED, &["a1.py", "a2.py", "a3.py"])];
     // The fixed part is mise, x, demo-package@1.2.3, --, demo, check, --config,
-    // demo.toml, and --quiet: 85. Each file costs 8.
-    let fits_two = 85 + 16;
+    // demo.toml, and --quiet: 139. Each file costs 14.
+    let fits_two = 139 + 28;
     let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], fits_two);
     let details: Vec<&str> = jobs.iter().map(|job| job.detail.as_str()).collect();
     assert_eq!(details, ["2 files", "1 files"]);
@@ -226,10 +226,10 @@ fn a_runtime_package_comes_before_the_tool_and_the_prefix_is_in_each_file() {
 #[test]
 fn the_prefix_counts_in_the_size_of_a_batch() {
     let selections = [selection(&NPM, &["a1.md", "a2.md"])];
-    // The fixed part is mise, x, node@9.9.9, npm:demo@2.0.0, --, and demo: 53. Each file
-    // costs 8 and its prefix 1.
-    let fits_one = 53 + 9;
-    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], fits_one);
+    // The fixed part is mise, x, node@9.9.9, npm:demo@2.0.0, --, and demo: 89. Each file
+    // costs 14 and its prefix 1.
+    let almost_fits_two = 89 + 29;
+    let jobs = jobs(&selections, Mode::Check, Path::new("."), &[], almost_fits_two);
     assert_eq!(jobs.len(), 2);
 }
 

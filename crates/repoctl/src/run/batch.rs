@@ -1,18 +1,23 @@
 use std::path::PathBuf;
 
-/// Command-line length budget: 256 KiB minus the environment size.
-const LIMIT: usize = 256 * 1024;
+/// The size limit of a command line with its environment. macOS allows 1 MiB, and Linux more.
+/// The rest is a reserve for the variables that a tool or its launcher adds.
+const LIMIT: usize = 960 * 1024;
 
-/// The characters that one argument uses: its length, and the quotes and the separator.
+/// The NUL after a string, and the pointer to it. The kernel counts both.
+const OVERHEAD: usize = 1 + size_of::<usize>();
+
+/// The size that one argument uses on a command line.
 pub(crate) fn cost(argument: &std::ffi::OsStr) -> usize {
-    argument.len() + 3
+    argument.len() + OVERHEAD
 }
 
-/// The size limit of a command line. The environment shares the space of the arguments, so
-/// its size is subtracted.
+/// The size limit of the arguments. The environment shares their space, so its size is
+/// subtracted.
 pub(crate) fn limit() -> usize {
     let environment: usize = std::env::vars_os()
-        .map(|(name, value)| name.len() + value.len() + 2)
+        // Each variable also has an equals sign.
+        .map(|(name, value)| cost(&name) + 1 + value.len())
         .sum();
     LIMIT.saturating_sub(environment)
 }
